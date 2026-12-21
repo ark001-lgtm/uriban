@@ -348,3 +348,7 @@ table.t th { font-size: 13.5px; color: var(--sub); font-weight: 600; background:
   .bento > .s8 { grid-column: span 7; }
   .bento > .qrun { grid-column: span 5; }
 }
+.tline { display: flex; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+.tline:first-of-type { border-top: 0; }
+.tline > .small { flex: none; width: 52px; padding-top: 1px; }
+.totals.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
