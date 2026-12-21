@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>우리 반 선생님</title>
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#264678">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="우리 반 선생님">
+<link rel="stylesheet" href="../common/ub.css">
+<!-- 구글 OTP 등록용 QR 코드 (qrcode-generator 1.4.4, MIT). 못 불러오면 키를 직접 넣게 안내한다 -->
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
+</head>
+<body class="teacher">
+<div id="inapp" role="alert" hidden></div>
+<header id="top"><span class="app" id="appname">우리 반 · 선생님</span><span class="who" id="who"></span></header>
+<nav id="tabs" hidden></nav>
+<main id="main"><p class="empty">불러오는 중…</p></main>
+<script src="../common/inapp.js"></script>
+<script src="../common/config.js"></script>
+<script>self.UB = { APP: 't' };</script>
+<script src="../common/ub.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

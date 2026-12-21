@@ -1,0 +1,67 @@
+// 앱 껍데기 시험 : 설치 정보 · 서비스 워커가 기억할 파일 · 화면이 부르는 파일이 모두 있는지
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const ROOT = new URL('..', import.meta.url);
+const read = (p) => fs.readFileSync(new URL(p, ROOT), 'utf8');
+const has = (p) => fs.existsSync(new URL(p, ROOT));
+
+for (const app of ['s', 't']) {
+  test(app + '/ : 설치 정보와 아이콘', () => {
+    const m = JSON.parse(read(app + '/manifest.webmanifest'));
+    assert.equal(m.id, '/uriban/' + app + '/');
+    assert.equal(m.start_url, './');
+    assert.equal(m.scope, './');
+    assert.equal(m.display, 'standalone');
+    for (const i of m.icons) assert.ok(has(app + '/' + i.src), i.src);
+    assert.ok(m.icons.some((i) => i.purpose === 'maskable'));
+    assert.ok(has(app + '/icons/icon-180.png') && has(app + '/icons/badge-72.png'));
+  });
+
+  test(app + '/ : 서비스 워커가 기억할 파일이 모두 있다', () => {
+    const ctx = { self: {}, importScripts() {} };
+    vm.runInNewContext(read(app + '/sw.js'), ctx);
+    const sw = ctx.self.UB_SW;
+    assert.ok(sw.cache.startsWith(sw.prefix));
+    assert.equal(sw.log, 'uriban-' + app + '-log');   // ub.js 가 로그인을 적어 두는 곳과 같아야 한다
+    for (const f of sw.files) if (f !== './') assert.ok(has(app + '/' + f), f);
+  });
+
+  test(app + '/ : 화면이 부르는 파일이 있고 순서가 맞다', () => {
+    const html = read(app + '/index.html');
+    const srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map((x) => x[1]).filter((s) => !/^https:/.test(s));
+    for (const s of srcs) assert.ok(has(app + '/' + s), s);
+    assert.deepEqual(srcs, ['../common/inapp.js', '../common/config.js', '../common/ub.js', 'app.js']);
+    assert.match(html, new RegExp("self\\.UB = \\{ APP: '" + app + "' \\}"));
+    assert.ok(html.indexOf("APP: '" + app + "'") < html.indexOf('ub.js'), 'APP 을 ub.js 보다 먼저');
+    for (const l of html.matchAll(/(?:href|src)="((?!https?:|#)[^"]+)"/g)) assert.ok(has(app + '/' + l[1]), l[1]);
+  });
+}
+
+test('바깥에서 불러오는 파일은 무결성 확인(SRI)을 한다', () => {
+  for (const app of ['s', 't']) {
+    for (const tag of read(app + '/index.html').matchAll(/<script src="https:[^>]+>/g)) {
+      assert.match(tag[0], /integrity="sha384-/);
+      assert.match(tag[0], /crossorigin="anonymous"/);
+    }
+  }
+});
+
+test('첫 주소는 학생 앱으로 보내고 학부모 코드(#p=)를 잃지 않는다', () => {
+  assert.match(read('index.html'), /location\.replace\('s\/' \+ location\.search \+ location\.hash\)/);
+});
+
+test('화면 파일에 Apps Script 주소 말고 다른 서버가 없다', () => {
+  const cfg = read('common/config.js');
+  assert.match(cfg, /self\.UB_EXEC = 'https:\/\/script\.google\.com\/macros\/s\/[^']+\/exec';/);
+  for (const f of ['common/ub.js', 's/app.js', 't/app.js', 'common/sw-core.js']) {
+    const urls = [...read(f).matchAll(/https?:\/\/[^\s'"`)]+/g)].map((x) => x[0]);
+    for (const u of urls) assert.match(u, /^https:\/\/(ark001-lgtm\.github\.io|script\.google\.com)/, f + ' : ' + u);
+  }
+});
+
+test('학생 앱에 window.confirm · alert 가 없다 (두 번 누르기로)', () => {
+  for (const f of ['s/app.js', 't/app.js', 'common/ub.js']) assert.doesNotMatch(read(f), /(^|[^.\w])(confirm|alert|prompt)\(|window\.(confirm|alert|prompt)/m, f);
+});

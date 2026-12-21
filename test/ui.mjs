@@ -1,0 +1,257 @@
+// 화면 시험 : 진짜 크롬으로 학생 · 학부모 · 선생님 화면을 눌러 보고 크기별로 찍는다.
+//  서버는 가짜 Apps Script(fake-gas.mjs) 위의 진짜 서버 코드. 화면 파일은 https://app.test/uriban/ 로 가로채 이 폴더에서 준다.
+//  쓰는 법 : node test/ui.mjs [찍은 그림 폴더]   (playwright-core 는 C:\Users\user\work\test 에 있음)
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { readyClass, makeServer, totp, parentCode } from './fake-gas.mjs';
+
+const require = createRequire('C:/Users/user/work/test/package.json');
+const { chromium } = require('playwright-core');
+const ROOT = new URL('..', import.meta.url);
+const OUT = process.argv[2] || 'shots';
+fs.mkdirSync(OUT, { recursive: true });
+const EXEC = 'https://exec.test/exec';
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+
+const neis = (url) => {
+  if (/schoolInfo/.test(url)) return { schoolInfo: [{ head: [{ list_total_count: 1 }, { RESULT: { CODE: 'INFO-000' } }] }, { row: [{ SCHUL_NM: '평택여자고등학교', ATPT_OFCDC_SC_CODE: 'J10', SD_SCHUL_CODE: '7530000' }] }] };
+  if (/SchoolSchedule/.test(url)) return { SchoolSchedule: [{ head: [{ list_total_count: 3 }, { RESULT: { CODE: 'INFO-000' } }] }, { row: [
+    { AA_YMD: '20270302', EVENT_NM: '개학식' }, { AA_YMD: '20270303', EVENT_NM: '진단평가' }, { AA_YMD: '20270301', EVENT_NM: '삼일절', SBTR_DD_SC_NM: '공휴일' }] }] };
+  if (/mealServiceDietInfo/.test(url)) return { mealServiceDietInfo: [{ head: [{ list_total_count: 2 }, { RESULT: { CODE: 'INFO-000' } }] }, { row: [
+    { MLSV_YMD: '20270302', MMEAL_SC_NM: '중식', DDISH_NM: '현미밥<br/>쇠고기미역국 (5.6.16.)<br/>닭갈비 (5.6.13.15.)<br/>배추김치 (9.)<br/>요구르트' },
+    { MLSV_YMD: '20270303', MMEAL_SC_NM: '중식', DDISH_NM: '카레라이스<br/>유부장국<br/>깍두기' }] }] };
+  return { RESULT: { CODE: 'INFO-200' } };
+};
+
+const roster = Array.from({ length: 24 }, (_, i) => `${i + 1}\t${['김하나', '이두리', '박세나', '최네모', '정다섯', '강여섯', '조일곱', '윤여덟', '장아홉', '임열', '한별', '오솔', '서윤', '신비', '권하늘', '황보람', '안나래', '송이', '전소리', '홍가을', '유겨울', '고은', '문채', '양지'][i]}\t${20301 + i}`).join('\n');
+const { srv, T } = readyClass({ neis, roster });
+
+// 미리 넣어 둔 자료
+const S = (r) => { if (!r.ok) throw new Error(r.error); return r; };
+S(srv.call('t.settingsSave', { values: { '앱 이름': '2학년 3반', '자리 크기': '4x6', '자리 짝': '2', '자리 앞쪽': '3', '자리 떨어뜨리기': '4/9' } }, T));
+const n1 = S(srv.call('t.noticeSave', { notice: { kind: '가정통신문', title: '현장체험학습 참가 동의서', target: '전체', ack: '동의', body: '3월 20일(금) 에버랜드로 현장체험학습을 갑니다.\n참가 여부를 3월 10일까지 알려 주세요.\n자세한 안내 : https://www.pyeongtaek.hs.kr' } }, T)).notice;
+S(srv.call('t.noticeSave', { notice: { title: '내일 진단평가 · 체육복 챙기기', target: '학생', ack: '확인', body: '1교시 국어부터 시작합니다.' } }, T));
+S(srv.call('t.noticeSave', { notice: { title: '학부모 상담 주간 안내', target: '학부모', body: '3월 16일 ~ 20일' } }, T));
+S(srv.call('t.save', { tab: 'events', row: { date: '2027-03-05', title: '학급 회의 (반장 선거)' } }, T));
+S(srv.call('t.save', { tab: 'events', row: { date: '2027-03-04', title: '상담 준비', target: '선생님' } }, T));
+S(srv.call('t.save', { tab: 'attendance', row: { date: '2027-03-02', sid: '20301', type: '지각', reason: '질병', period: '1', doc: '제출', memo: '병원 진료 확인서' } }, T));
+S(srv.call('t.save', { tab: 'todos', row: { title: '학생 기초 조사서 걷기', due: '2027-03-02', important: true, tag: '담임' } }, T));
+S(srv.call('t.save', { tab: 'todos', row: { title: '생기부 진로 희망 입력', due: '2027-03-12', tag: '생기부' } }, T));
+const kim = S(srv.call('login', { sid: '20301', first: '1234' })).token;
+S(srv.call('contact', { kind: '결석', date: '2027-03-03', text: '열이 나서 병원에 갑니다. 진료 확인서 내겠습니다.' }, S(srv.call('parent', { code: parentCode(srv, '20302') })).token));
+S(srv.call('write', { board: '건의함', title: '사물함 자물쇠가 고장 났어요', body: '12번 사물함이 안 잠깁니다.' }, kim));
+S(srv.call('write', { board: '자유게시판', title: '반티 투표해요!', body: '색깔 정해요 🙂' }, kim));
+const mix = S(srv.call('t.seatsShuffle', {}, T));
+S(srv.call('t.seatsApply', { grid: mix.grid }, T));
+
+const fail = [];
+const check = (cond, what) => { console.log((cond ? '✓ ' : '✗ ') + what); if (!cond) fail.push(what); };
+
+async function dump(page, e) { console.log('--- 화면 ---\n' + (await page.innerText('body').catch(() => '?')).slice(0, 1500) + '\n--- 오류 --- ' + page.errors.join(' | ')); throw e; }
+const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+async function open(kind, size, opt = {}) {
+  const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 1, isMobile: !!opt.mobile, hasTouch: !!opt.mobile, userAgent: opt.ua, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+  await ctx.addInitScript((now) => { const real = Date.now.bind(Date); const off = now - real(); Date.now = () => real() + off; }, srv.now);
+  await ctx.route('https://app.test/**', (route) => {
+    const u = new URL(route.request().url());
+    let p = decodeURIComponent(u.pathname.replace(/^\/uriban\//, ''));
+    if (!p || p.endsWith('/')) p += 'index.html';
+    if (p === 'common/config.js') return route.fulfill({ contentType: 'text/javascript', body: `self.UB_EXEC = '${EXEC}';` });
+    const f = new URL(p, ROOT);
+    if (!fs.existsSync(f)) return route.fulfill({ status: 404, body: 'none' });
+    route.fulfill({ contentType: TYPES[path.extname(p)] || 'application/octet-stream', body: fs.readFileSync(f) });
+  });
+  await ctx.route(EXEC + '**', (route) => {
+    const req = JSON.parse(route.request().postData() || '{}');
+    const { action, token, ...body } = req;
+    const out = srv.call(action, body, token);
+    if (action === 't.otpBegin' && out.ok) srv.lastOtp = out.secret;
+    if (!out.ok && process.env.UI_DEBUG) console.log('[서버]', action, out.error, (srv.errors || []).slice(-1).join(''));
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(out), headers: { 'Access-Control-Allow-Origin': '*' } });
+  });
+  await ctx.route('https://cdn.jsdelivr.net/**', (r) => r.abort());
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ServiceWorker|service worker|net::ERR|error occurred when fetching the script/i.test(m.text())) errors.push(m.text()); });
+  page.errors = errors;
+  if (opt.token) await page.addInitScript(([k, t]) => localStorage.setItem(k, t), ['uriban:' + kind + ':token', opt.token]);
+  return page;
+}
+process.on('unhandledRejection', () => {});
+const shot = (page, name) => page.screenshot({ path: path.join(OUT, name + '.png'), fullPage: false });
+const settle = (page) => page.waitForFunction(() => !document.querySelector('main .empty') || !/불러오는 중/.test(document.querySelector('main').innerText), null, { timeout: 8000 }).catch(() => {});
+
+const PHONE = { width: 390, height: 844 }, IPAD = { width: 1180, height: 820 }, PC = { width: 1920, height: 1080 }, LAPTOP = { width: 1440, height: 900 };
+const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+
+// ① 학생 : 로그인 (학번 + 1234) → 비밀번호 바꾸기 → 홈
+{
+  const page = await open('s', PHONE, { mobile: true, ua: IPHONE_UA });
+  await page.goto('https://app.test/uriban/');
+  await page.waitForSelector('form input[inputmode=numeric]');
+  await shot(page, '1-학생-로그인-폰');
+  await page.fill('form input[inputmode=numeric]', '20305');
+  await page.fill('form input[type=password]', '1234');
+  await page.click('form button[type=submit]');
+  await page.waitForFunction(() => /비밀번호 바꾸기/.test(document.body.innerText), null, { timeout: 15000 });
+  check(page.url().endsWith('#pw'), '학생 처음 로그인 → 비밀번호 바꾸기 화면');
+  const pws = await page.$$('form input[type=password]');
+  await pws[0].fill('haneul-2027!');
+  await pws[1].fill('haneul-2027!');
+  await page.click('form button[type=submit]');
+  await page.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 15000 }).catch((e) => dump(page, e));
+  check(true, '비밀번호를 바꾸고 홈으로');
+  check(S(srv.call('t.students', {}, T)).list.find((s) => s.sid === '20305').pw === '바꿈', '서버에도 "바꿈"');
+  await settle(page);
+  await shot(page, '2-학생-홈-폰');
+  await page.reload(); await settle(page);
+  await page.waitForSelector('text=새 소식');
+  check(await page.$('form input[inputmode=numeric]') === null, '로그인 유지 : 새로 고침해도 그대로');
+  await page.evaluate(() => localStorage.removeItem('uriban:s:token'));
+  await page.reload();
+  await page.waitForFunction(() => /새 소식/.test(document.body.innerText) || document.querySelector('form input[inputmode=numeric]'), null, { timeout: 15000 });
+  check(await page.$('form input[inputmode=numeric]') === null, '로그인 유지 : 저장 한 곳이 지워져도 되살림');
+  await page.click('text=현장체험학습 참가 동의서');
+  await page.waitForSelector('text=동의합니다');
+  await page.click('text=동의합니다');
+  await page.waitForFunction(() => /보낸 답 : 동의/.test(document.body.innerText), null, { timeout: 8000 });
+  check(true, '가정통신문에 동의 답');
+  await shot(page, '3-학생-가정통신문-폰');
+  await page.goto('https://app.test/uriban/s/#cal/meal'); await settle(page);
+  await page.waitForSelector('text=이번 주 급식');
+  await shot(page, '4-학생-일정급식-폰');
+  await page.goto('https://app.test/uriban/s/#seats'); await settle(page);
+  await page.waitForSelector('.seat.mine');
+  check(await page.$('.seat.mine') !== null, '자리 : 내 자리 표시');
+  await shot(page, '5-학생-자리-폰');
+  await page.goto('https://app.test/uriban/s/#board/자유게시판'); await settle(page);
+  await page.waitForSelector('text=반티 투표해요!');
+  await shot(page, '6-학생-게시판-폰');
+  check(page.errors.length === 0, '학생 화면 오류 없음 ' + page.errors.join(' | '));
+  await page.context().close();
+}
+
+// ② 학부모 : 링크 (#p=코드) → 홈 · 연락 보내기
+{
+  const page = await open('s', PHONE, { mobile: true });
+  await page.goto('https://app.test/uriban/#p=' + parentCode(srv, '20301'));
+  await page.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 15000 });
+  check(/1번 김하나|김하나 학부모/.test(await page.innerText('#who')), '학부모 링크로 바로 들어옴');
+  check(!/게시판/.test(await page.innerText('#nav')), '학부모에게는 게시판 메뉴 없음');
+  await settle(page);
+  await shot(page, '7-학부모-홈-폰');
+  await page.goto('https://app.test/uriban/s/#contacts'); await settle(page);
+  await page.fill('textarea', '내일 가족 행사로 조퇴하겠습니다.');
+  await page.click('text=조퇴');
+  await page.click('text=선생님께 보내기');
+  await page.waitForFunction(() => /가족 행사/.test(document.body.innerText) && /보낸 연락/.test(document.body.innerText), null, { timeout: 8000 });
+  check(S(srv.call('t.contacts', {}, T)).list.some((c) => /가족 행사/.test(c.text) && c.who === '학부모'), '학부모 연락이 선생님께');
+  await shot(page, '8-학부모-연락-폰');
+  await page.goto('https://app.test/uriban/s/');
+  await page.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 15000 }).catch((e) => dump(page, e));
+  check(true, '학부모 : 링크 없이 다시 열어도 들어가 있음');
+  await page.evaluate(async () => { localStorage.removeItem('uriban:s:token'); const c = await caches.open('uriban-s-log'); await c.delete('token'); });
+  await page.reload();
+  await page.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 15000 }).catch((e) => dump(page, e));
+  check(true, '학부모 : 로그인이 모두 지워져도 저장된 코드로 다시 들어옴');
+  await page.goto('https://app.test/uriban/s/#more'); await settle(page);
+  await page.click('button:has-text("로그아웃")');
+  await page.click('button:has-text("한 번 더 누르면 로그아웃")');
+  await page.waitForSelector('text=학부모 링크');
+  await page.reload();
+  await page.waitForSelector('text=학부모 링크');
+  check(await page.$('#nav:not([hidden])') === null, '학부모 : 로그아웃하면 저절로 다시 들어오지 않음');
+  check(page.errors.length === 0, '학부모 화면 오류 없음 ' + page.errors.join(' | '));
+  await page.context().close();
+}
+
+// ③ 학생 : 아이패드 가로
+{
+  const page = await open('s', IPAD, { token: kim });
+  await page.goto('https://app.test/uriban/s/'); await settle(page);
+  await page.waitForSelector('text=새 소식');
+  await shot(page, '9-학생-홈-아이패드');
+  await page.context().close();
+}
+
+// ④ 선생님 : PC (1920 · 1440)
+{
+  const page = await open('t', PC, { token: T });
+  await page.goto('https://app.test/uriban/t/'); await settle(page);
+  await page.waitForSelector('text=확인할 것');
+  await shot(page, '10-선생님-홈-PC');
+  await page.goto('https://app.test/uriban/t/#n'); await settle(page);
+  await page.waitForSelector('text=새 공지');
+  await shot(page, '11-선생님-공지쓰기-PC');
+  await page.goto('https://app.test/uriban/t/#n/' + n1.id); await settle(page);
+  await page.waitForSelector('text=누가 답했나');
+  check(/동의/.test(await page.innerText('table')), '공지 답 현황에 학생 동의가 보임');
+  await shot(page, '12-선생님-공지현황-PC');
+  await page.goto('https://app.test/uriban/t/#push'); await settle(page);
+  await page.click('text=골라서');
+  await page.check('label.check:has-text("3번 박세나") input');
+  await page.click('label:has-text("학생 + 학부모")');
+  await page.fill('textarea', '박세나 학생 · 학부모님 내일 상담 시간 확인해 주세요');
+  await page.click('form button[type=submit]');
+  await page.waitForFunction(() => /보냄 0대/.test(document.body.innerText), null, { timeout: 8000 });
+  check(/3번 박세나 학부모/.test(await page.innerText('main')), '골라서 보내기 : 기기 없는 사람 알려 줌');
+  await shot(page, '13-선생님-알림보내기-PC');
+  await page.goto('https://app.test/uriban/t/#seats'); await settle(page);
+  await page.click('text=섞어 보기');
+  await page.waitForSelector('text=섞은 자리');
+  await shot(page, '14-선생님-자리-PC');
+  check(page.errors.length === 0, '선생님 PC 화면 오류 없음 ' + page.errors.join(' | '));
+  await page.setViewportSize(LAPTOP);
+  await page.goto('https://app.test/uriban/t/#students'); await settle(page);
+  await page.waitForSelector('text=학부모 링크 복사');
+  await shot(page, '15-선생님-학생-노트북');
+  await page.goto('https://app.test/uriban/t/#att'); await settle(page);
+  await page.waitForSelector('text=출결 적기');
+  await shot(page, '16-선생님-출결-노트북');
+  await page.context().close();
+}
+
+// ⑤ 선생님 : 폰
+{
+  const page = await open('t', PHONE, { mobile: true, token: T });
+  await page.goto('https://app.test/uriban/t/#contacts'); await settle(page);
+  await page.waitForSelector('text=가족 행사');
+  await shot(page, '17-선생님-연락-폰');
+  await page.goto('https://app.test/uriban/t/'); await settle(page);
+  await page.waitForSelector('text=확인할 것');
+  await shot(page, '18-선생님-홈-폰');
+  check(page.errors.length === 0, '선생님 폰 화면 오류 없음 ' + page.errors.join(' | '));
+  await page.context().close();
+}
+
+// ⑥ 선생님 처음 설정 : 코드 → 비밀번호 → OTP (새 서버)
+{
+  const fresh = makeServer();
+  fresh.run('setup()');
+  const code = fresh.logs.join('\n').match(/처음 설정 코드 : (\d{4}-\d{4})/)[1];
+  const real = srv.call;
+  srv.call = fresh.call;   // 이 시험만 새 서버로
+  const page = await open('t', PHONE, { mobile: true });
+  await page.goto('https://app.test/uriban/t/');
+  await page.waitForSelector('text=처음 설정 코드');
+  await shot(page, '19-선생님-처음설정-폰');
+  const ins = await page.$$('form input');
+  await ins[0].fill(code); await ins[1].fill('my-teacher-pass'); await ins[2].fill('my-teacher-pass');
+  await page.click('form button[type=submit]');
+  await page.waitForSelector('text=QR 코드 만들기', { timeout: 15000 });
+  await page.click('button:has-text("QR 코드 만들기")');
+  await page.waitForSelector('text=키 직접 넣기');
+  await page.fill('form input', totp(srv.lastOtp, fresh.now));
+  await page.click('text=확인하고 등록');
+  await page.waitForSelector('text=확인할 것', { timeout: 15000 });
+  check(true, '선생님 처음 설정 → OTP 등록 → 홈');
+  check(page.errors.length === 0, '처음 설정 화면 오류 없음 ' + page.errors.join(' | '));
+  srv.call = real;
+  await page.context().close();
+}
+
+await browser.close();
+console.log(fail.length ? '\n실패 ' + fail.length + '개' : '\n모두 통과');
+process.exit(fail.length ? 1 : 0);

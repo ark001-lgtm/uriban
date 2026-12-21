@@ -34,15 +34,15 @@
     var menu = isIOS ? '오른쪽 아래 [⋯] 또는 [공유]' : '오른쪽 위 [⋮]';
     box.innerHTML =
       '<b>' + app.name + ' 안에서는 앱 설치와 알림이 되지 않습니다. ' + where + ' 열어 주세요.</b>' +
-      '<div class="row">' +
-      (app.kakao ? '<button id="openout" type="button">' + (isIOS ? '사파리로 열기' : '브라우저로 열기') + '</button>' : '') +
-      '<button id="copyurl" type="button" class="light">주소 복사</button></div>' +
-      '<p id="inappmsg" class="sub">안 되면 화면 ' + menu + ' 메뉴에서 [다른 브라우저로 열기]' + (isIOS ? ' 또는 [Safari로 열기]' : '') + '를 누르세요.</p>';
+      '<div class="btns">' +
+      (app.kakao ? '<button id="openout" type="button" class="btn small">' + (isIOS ? '사파리로 열기' : '브라우저로 열기') + '</button>' : '') +
+      '<button id="copyurl" type="button" class="btn small ghost">주소 복사</button></div>' +
+      '<p id="inappmsg" class="small">안 되면 화면 ' + menu + ' 메뉴에서 [다른 브라우저로 열기]' + (isIOS ? ' 또는 [Safari로 열기]' : '') + '를 누르세요.</p>';
     box.hidden = false;
     var out = document.getElementById('openout');
     if (out) out.onclick = openOutside;
     document.getElementById('copyurl').onclick = function () {
-      var url = location.href.split('#')[0];
+      var url = location.href;   // 학부모 링크는 # 뒤 코드까지 있어야 한다
       var msg = document.getElementById('inappmsg');
       function manual() {
         msg.textContent = '아래 주소를 길게 눌러 복사한 뒤 ' + where + ' 붙여 넣으세요 : ';
@@ -70,7 +70,7 @@
   // 카카오톡 : 처음 한 번은 바로 바깥 브라우저로 연다 (돌아와도 다시 열지 않게 이 창에서 한 번만)
   if (app.kakao) {
     var tried = false;
-    try { tried = sessionStorage.getItem('hr-open-outside') === '1'; sessionStorage.setItem('hr-open-outside', '1'); } catch (e) { tried = false; }
+    try { tried = sessionStorage.getItem('ub-open-outside') === '1'; sessionStorage.setItem('ub-open-outside', '1'); } catch (e) { tried = false; }
     if (!tried) setTimeout(openOutside, 400);
   }
 })();
