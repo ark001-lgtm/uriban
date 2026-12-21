@@ -82,6 +82,7 @@
   function start() {
     if (UB.view) return viewStart();
     UB.swStart();
+    UB.installTop($('bell'));
     var m = /[#&]p=([A-Za-z0-9]{6,12})/.exec(location.hash);
     if (m) {
       history.replaceState(null, '', location.pathname);
@@ -283,7 +284,7 @@
 
   /**
    * 홈 : 되도록 간단하게 — ① 지금 할 일 하나(진하게) ② 새 소식 ③ 오늘 (일정 · 급식 · 자리)
-   * 할 일 차례 : 처음 비밀번호 → 답해야 할 공지 → 알림 켜기(또는 아이폰 홈 화면에 추가) → 안 읽은 소식 → 없으면 빈 칸
+   * 할 일 차례 : 처음 비밀번호 → 답해야 할 공지 → 앱 설치(안드로이드 · PC) → 알림 켜기(또는 아이폰 홈 화면에 추가) → 안 읽은 소식 → 없으면 빈 칸
    */
   function home() {
     show('home', null, function (r, cached) {
@@ -298,7 +299,10 @@
       var focus = null;
       if (me.first && !UB.view) focus = big('lock', '비밀번호를 바꿔 주세요', '처음 비밀번호(1234)를 쓰고 있어요.', h('a.btn', { href: '#pw' }, '비밀번호 바꾸기'));
       else if (ackN) focus = big('task', ackN.ack === '동의' ? '동의 여부를 알려 주세요' : '확인을 눌러 주세요', h('a', { href: '#n/' + ackN.id }, ackN.title), h('a.btn', { href: '#n/' + ackN.id }, '열어서 답하기'));
-      else if (push === 'default') {
+      else if (UB.canInstall()) {
+        var ins = h('button.btn', { type: 'button', onclick: function () { UB.install().then(function (ok) { if (ok) home(); }); } }, '앱 설치');
+        focus = big('download', '앱으로 설치해 주세요', '한 번 누르면 홈 화면에 우리 반 앱이 생겨요.', ins);
+      } else if (push === 'default') {
         var on = h('button.btn', { type: 'button', onclick: function () { UB.busy(on, UB.push.enable()).then(function () { UB.toast('알림을 켰습니다'); home(); }).catch(UB.oops); } }, '알림 켜기');
         focus = big('bell', '알림을 켜 주세요', '새 공지 · 가정통신문이 오면 바로 알려 드려요.', on);
       } else if (push === 'unsupported' && UB.isIOS && !UB.standalone) {

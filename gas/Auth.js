@@ -4,11 +4,13 @@
  *    서버는 학생마다 다른 소금 + 서버 열쇠로 한 번 더 잠가 스크립트 속성에만 둔다 (시트 · 선생님 · Claude 모두 볼 수 없음).
  *  · 학부모 : 선생님이 보낸 링크 (학부모 코드). 링크를 새로 만들면 예전 링크로 로그인한 기기는 풀린다.
  *  · 선생님 : 비밀번호 + 구글 OTP. 처음에는 setup 이 실행 로그에 보여 준 '처음 설정 코드'로 비밀번호를 정한다.
- *  · 로그인 표(토큰)는 서버 열쇠로 서명한 글. 학생 1년 · 학부모 1년 · 선생님 30일, 쓰는 동안 7일마다 새로 준다.
+ *  · 로그인 표(토큰)는 서버 열쇠로 서명한 글. 학생 1년 · 학부모 1년 (쓰는 동안 7일마다 새로).
+ *    선생님은 12시간 (쓰는 동안 1시간마다 새로) — 화면도 선생님 표는 창(앱)에만 두어, 앱을 껐다 켜면 다시 로그인한다.
  *    비밀번호를 바꾸면(또는 선생님이 1234 로 되돌리면) 예전 표는 모두 쓸 수 없다.
  */
 var PARENT_ALPHA_ = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 var DAY_SEC_ = 86400;
+var T_SEC_ = 12 * 3600;   // 선생님 로그인 표 : 12시간
 
 /** 무작위 바이트 (0~255) */
 function randBytes_(n) {
@@ -55,7 +57,7 @@ function unsign_(tok) {
 /** r : 's' 학생 · 'p' 학부모 · 't' 선생님, u : 학번 (선생님은 't'), v : 비밀번호 판 */
 function issue_(r, u, v) {
   var now = Math.floor(Date.now() / 1000);
-  return sign_({ r: r, u: u, v: v, i: now, e: now + (r === 't' ? 30 : 365) * DAY_SEC_ });
+  return sign_({ r: r, u: u, v: v, i: now, e: now + (r === 't' ? T_SEC_ : 365 * DAY_SEC_) });
 }
 
 /**
@@ -98,7 +100,7 @@ function auth_(token) {
   } else {
     fail_('다시 로그인해 주세요.', true);
   }
-  if (now - p.i > 7 * DAY_SEC_) who.fresh = issue_(p.r, p.u, p.v);
+  if (now - p.i > (p.r === 't' ? 3600 : 7 * DAY_SEC_)) who.fresh = issue_(p.r, p.u, p.v);
   return who;
 }
 

@@ -361,3 +361,8 @@ table.t th { font-size: 13.5px; color: var(--sub); font-weight: 600; background:
 .tline:first-of-type { border-top: 0; }
 .tline > .small { flex: none; width: 52px; padding-top: 1px; }
 .totals.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* 위 막대 [앱 설치] : 설치할 수 있을 때만 보임 */
+.iconbtn.install { background: var(--highlight); color: var(--action); font-weight: 700; font-size: 14px; }
+.iconbtn.install .ic { width: 20px; height: 20px; }
+@media (max-width: 380px) { .iconbtn.install .lb { display: none; } }

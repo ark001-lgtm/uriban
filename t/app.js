@@ -83,6 +83,7 @@
 
   function start() {
     UB.swStart();
+    UB.installTop($('topTools'));
     UB.restoreToken().then(function (tok) {
       if (!tok) return showLogin();
       // 저장해 둔 내 정보가 있으면 서버를 기다리지 않고 바로 연다
@@ -111,6 +112,7 @@
           UB.busy(btn, hashPw(pw.value).then(function (x) { return UB.api('tlogin', { h: x, otp: otp.value }); }))
             .then(function (r) { UB.setToken(r.token); start(); }).catch(function (e2) { err.textContent = e2.message; });
         } }, h('label.f', '선생님 비밀번호'), pw, st.otp ? [h('label.f', '구글 OTP (Google Authenticator 의 "우리 반" 6자리)'), otp] : null, err, h('div.btns', btn),
+          h('p.small', '안전을 위해 선생님 앱은 앱(창)을 닫았다 다시 열면 로그인을 한 번 더 합니다. 학생 · 학부모 앱은 한 번 로그인하면 계속 됩니다.'),
           h('p.small', '비밀번호나 OTP 를 잃어버렸으면 Apps Script 편집기에서 resetTeacher 를 실행하세요. 학생 자료는 그대로입니다.')))));
     }).catch(function (e) { page(h('div.card.warn', h('b', '서버에 닿지 못했습니다'), h('p', e.message), h('button.btn', { onclick: function () { showLogin(); } }, '다시 해 보기'))); });
   }

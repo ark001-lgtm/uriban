@@ -20,16 +20,23 @@
   }
   var LS = UB.view ? memStore() : (function () { try { return self.localStorage; } catch (e) { return memStore(); } })();
   UB.ls = LS;
+  /* 선생님 로그인은 더 조심 : 이 창(앱)에만 둔다 → 앱을 껐다 켜면 다시 로그인. 학생 · 학부모 로그인은 기기에 남아 계속 된다 */
+  var TEACHER = UB.APP === 't' && !UB.view;
+  var TS = TEACHER ? (function () { try { return self.sessionStorage; } catch (e) { return memStore(); } })() : LS;
+  if (TEACHER) {   // 예전 판이 기기에 남긴 선생님 로그인은 지운다
+    try { self.localStorage.removeItem(KEY); } catch (e) { /* 없어도 된다 */ }
+    if ('caches' in self) caches.open('uriban-t-log').then(function (c) { return c.delete('token'); }).catch(function () {});
+  }
   var VIEW_READ = ['hello', 'me', 'home', 'notices', 'notice', 'calendar', 'board', 'post', 'seats', 'attendance', 'contacts', 'file', 'many'];
 
   /* ───────── 로그인 표 ───────── */
-  UB.token = function () { try { return LS.getItem(KEY) || ''; } catch (e) { return ''; } };
+  UB.token = function () { try { return TS.getItem(KEY) || ''; } catch (e) { return ''; } };
   var LOG = 'uriban-' + (UB.APP || 's') + '-log';
   UB.setToken = function (t) {
     var before = owner();
-    try { if (t) LS.setItem(KEY, t); else LS.removeItem(KEY); } catch (e) { /* 사생활 보호 모드 */ }
+    try { if (t) TS.setItem(KEY, t); else TS.removeItem(KEY); } catch (e) { /* 사생활 보호 모드 */ }
     if (!t || (before && before !== owner())) UB.forgetSaved();   // 로그아웃 · 다른 사람이 로그인 → 저장해 둔 화면 내용을 지운다
-    if (UB.view) return;
+    if (UB.view || TEACHER) return;   // 선생님 로그인은 다른 곳(Cache)에 적어 두지 않는다
     // 서비스 워커도 알 수 있게 (알림 등록이 바뀔 때 다시 등록하려고). 로그인을 한 번 더 적어 두는 곳도 된다
     if ('caches' in self) caches.open(LOG).then(function (c) { return t ? c.put('token', new Response(t)) : c.delete('token'); }).catch(function () {});
     if (t) UB.keep();
@@ -43,7 +50,7 @@
   /** 앱을 열 때 : localStorage 가 비었으면 적어 둔 다른 곳(Cache)에서 로그인을 되살린다 */
   UB.restoreToken = function () {
     var t = UB.token();
-    if (t || UB.view || !('caches' in self)) return Promise.resolve(t);
+    if (t || UB.view || TEACHER || !('caches' in self)) return Promise.resolve(t);
     return caches.open(LOG).then(function (c) { return c.match('token'); }).then(function (r) { return r ? r.text() : ''; })
       .then(function (x) { if (x) { try { LS.setItem(KEY, x); } catch (e) { /* 그래도 이번에는 쓴다 */ } } return x || ''; })
       .catch(function () { return ''; });
@@ -434,7 +441,32 @@
 
   /* ───────── 홈 화면 설치 ───────── */
   UB.installPrompt = null;
-  self.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); UB.installPrompt = e; if (UB.onInstallable) UB.onInstallable(); });
+  var installWatch = [];   // 설치할 수 있게 되거나 · 설치가 끝나면 다시 그릴 것들
+  function installChanged() { installWatch.forEach(function (f) { try { f(); } catch (e) { /* 다음 */ } }); }
+  self.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); UB.installPrompt = e; installChanged(); });
+  self.addEventListener('appinstalled', function () { UB.installPrompt = null; installChanged(); if (UB.toast) UB.toast('앱을 설치했습니다. 홈 화면(바탕 화면)의 아이콘으로 여세요.'); });
+  UB.canInstall = function () { return !!UB.installPrompt && !UB.standalone && !UB.view; };
+  /** 설치 창 띄우기 (크롬이 허락한 때만) */
+  UB.install = function () {
+    var p = UB.installPrompt;
+    if (!p) return Promise.resolve(false);
+    p.prompt();
+    return p.userChoice.then(function (c) { UB.installPrompt = null; installChanged(); return c && c.outcome === 'accepted'; });
+  };
+  /** el 을 설치할 수 있을 때만 보이게 */
+  UB.showWhenInstallable = function (el) {
+    var f = function () { el.hidden = !UB.canInstall(); };
+    installWatch.push(f);
+    f();
+    return el;
+  };
+  /** 위 막대의 [앱 설치] 단추 : 한 번만 만든다 (before 앞에 끼움) */
+  UB.installTop = function (before) {
+    if (UB.view || document.getElementById('installTop') || !before || !before.parentNode) return;
+    var b = UB.h('button.iconbtn.install#installTop', { type: 'button', title: '이 기기에 앱으로 설치', onclick: function () { UB.install(); } }, UB.icon('download'), UB.h('span.lb', '앱 설치'));
+    before.parentNode.insertBefore(b, before);
+    UB.showWhenInstallable(b);
+  };
   /** 설치 안내 카드 (이미 앱으로 열었으면 null) */
   UB.installCard = function (what) {
     if (UB.standalone || UB.view) return null;
@@ -444,12 +476,7 @@
         h('p', '사파리 아래(아이패드는 위)의 ', h('b', '공유 버튼 ⬆'), ' → ', h('b', '홈 화면에 추가'), ' → ', h('b', '추가'), '를 누르세요.'),
         h('p.small', '아이폰 · 아이패드는 홈 화면에 둔 앱에서만 ' + (what || '알림') + '을 받을 수 있습니다. 홈 화면의 아이콘으로 다시 들어와 로그인하세요.'));
     }
-    var btn = h('button.btn', { type: 'button', hidden: !UB.installPrompt, onclick: function () {
-      if (!UB.installPrompt) return;
-      UB.installPrompt.prompt();
-      UB.installPrompt.userChoice.then(function () { UB.installPrompt = null; btn.hidden = true; });
-    } }, '앱 설치');
-    UB.onInstallable = function () { btn.hidden = false; };
+    var btn = UB.showWhenInstallable(h('button.btn', { type: 'button', onclick: function () { UB.install(); } }, '앱 설치'));
     return h('div.card.tip', h('b', '📲 홈 화면에 앱으로 두기'),
       h('p', UB.isAndroid ? '크롬 오른쪽 위 ⋮ 메뉴 → ' : '주소창 오른쪽의 설치 아이콘 또는 ⋮ 메뉴 → ', h('b', '앱 설치'), '(또는 홈 화면에 추가)를 누르세요.'),
       h('p.small', '앱으로 설치하면 알림에 크롬 대신 우리 반 아이콘이 보입니다.'), btn);
@@ -484,6 +511,7 @@
 
   /** 선 아이콘 (24px, 굵기 1.8). 글자와 함께 쓴다 : 아이콘만으로 뜻을 전하지 않는다 */
   var ICONS = {
+    download: 'M12 3v12M7 10l5 5 5-5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
     home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
     class: 'M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M17 11.5a2.5 2.5 0 1 0 0-5M17.5 14.6c2.3.3 3.6 2 4 4.9',
     cal: 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M8 3v4M16 3v4',

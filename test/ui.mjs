@@ -78,7 +78,7 @@ async function open(kind, size, opt = {}) {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ServiceWorker|service worker|net::ERR|error occurred when fetching the script/i.test(m.text())) errors.push(m.text()); });
   page.errors = errors;
-  if (opt.token) await page.addInitScript(([k, t]) => localStorage.setItem(k, t), ['uriban:' + kind + ':token', opt.token]);
+  if (opt.token) await page.addInitScript(([k, t, tt]) => (tt ? sessionStorage : localStorage).setItem(k, t), ['uriban:' + kind + ':token', opt.token, kind === 't']);
   return page;
 }
 process.on('unhandledRejection', () => {});
@@ -373,6 +373,15 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.waitForSelector('text=오늘의 업무', { timeout: 15000 });
   check(true, '선생님 처음 설정 → OTP 등록 → 홈');
   check(page.errors.length === 0, '처음 설정 화면 오류 없음 ' + page.errors.join(' | '));
+  check(await page.evaluate(async () => !localStorage.getItem('uriban:t:token') && !!sessionStorage.getItem('uriban:t:token') && !(await (await caches.open('uriban-t-log')).match('token'))),
+    '선생님 로그인은 이 창에만 (기기 저장소 · Cache 에 없음)');
+  await page.reload(); await page.waitForSelector('text=오늘의 업무', { timeout: 15000 });
+  check(true, '선생님 : 새로 고침해도 로그인 그대로');
+  const again = await page.context().newPage();   // 앱을 껐다 다시 켬 = 새 창
+  await again.goto('https://app.test/uriban/t/');
+  await again.waitForSelector('text=선생님 비밀번호', { timeout: 15000 });
+  check(/다시 열면 로그인을 한 번 더/.test(await again.innerText('main')), '선생님 : 앱을 껐다 켜면 다시 로그인 (안내 글도)');
+  await shot(again, '19b-선생님-다시로그인-폰');
   srv.call = real;
   await page.context().close();
 }
@@ -409,7 +418,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await fr.locator('#viewbar:has-text("미리 보기")').waitFor({ timeout: 10000 }).catch((e) => dump(page, e));
   await fr.locator('text=새 소식').first().waitFor({ timeout: 10000 });
   check(/김하나/.test(await fr.locator('#who').innerText()), '화면 보기 : 김하나 학생 화면이 열림 (위에 "미리 보기" 띠)');
-  check(await page.evaluate((t) => localStorage.getItem('uriban:t:token') === t, T), '화면 보기 : 선생님 로그인은 그대로');
+  check(await page.evaluate((t) => sessionStorage.getItem('uriban:t:token') === t, T), '화면 보기 : 선생님 로그인은 그대로');
   check(page.url().indexOf('u1.') < 0 && !(await page.evaluate(() => Object.keys(localStorage).some((k) => k.indexOf('uriban:s:') === 0))), '화면 보기 : 주소 · 기기 저장소에 학생 로그인을 남기지 않음');
   await shot(page, '31-선생님-학생화면보기-PC');
   const statBefore = S(srv.call('t.noticeStatus', { id: n1.id }, T)).people.find((p) => p.sid === '20301');
@@ -476,6 +485,36 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   const tr = await rm.evaluate(() => getComputedStyle(document.querySelector('#nav .pill')).transitionDuration);
   check(/^0s/.test(tr), '움직임 줄이기 설정이면 움직임 없음 (' + tr + ')');
   await rm.context().close();
+}
+
+// ⑧ 앱 설치 : 크롬이 설치를 허락하면 위 막대 [앱 설치] · 학생 홈 첫 카드, 누르면 설치 창
+{
+  const page = await open('s', PHONE, { mobile: true, token: kim });
+  await page.goto('https://app.test/uriban/s/'); await settle(page);
+  await page.waitForSelector('text=새 소식');
+  check(await page.$eval('#installTop', (b) => b.hidden), '설치할 수 없을 때는 [앱 설치] 숨김');
+  await page.evaluate(() => {
+    const e = new Event('beforeinstallprompt', { cancelable: true });
+    e.prompt = () => { window.__prompted = true; };
+    e.userChoice = new Promise((ok) => setTimeout(() => ok({ outcome: 'accepted' }), 50));
+    window.dispatchEvent(e);
+  });
+  check(!(await page.$eval('#installTop', (b) => b.hidden)), '위 막대에 [앱 설치]');
+  await shot(page, '50-학생-앱설치-폰');
+  await page.goto('https://app.test/uriban/s/#more');
+  await page.waitForSelector('.card.tip button:has-text("앱 설치")');
+  await page.click('.card.tip button:has-text("앱 설치")');
+  await page.waitForFunction(() => window.__prompted === true);
+  await page.waitForFunction(() => document.getElementById('installTop').hidden);
+  check(true, '[앱 설치]를 누르면 설치 창, 설치하면 단추가 사라짐');
+  check(page.errors.length === 0, '앱 설치 화면 오류 없음 ' + page.errors.join(' | '));
+  await page.context().close();
+  const tp = await open('t', PC, { token: T });
+  await tp.goto('https://app.test/uriban/t/'); await settle(tp);
+  await tp.waitForSelector('text=오늘의 업무');
+  await tp.evaluate(() => { const e = new Event('beforeinstallprompt'); e.prompt = () => {}; e.userChoice = Promise.resolve({ outcome: 'dismissed' }); window.dispatchEvent(e); });
+  check(!(await tp.$eval('#installTop', (b) => b.hidden)), '선생님 위 막대에도 [앱 설치]');
+  await tp.context().close();
 }
 
 await browser.close();
