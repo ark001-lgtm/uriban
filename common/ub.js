@@ -8,7 +8,9 @@
   UB.token = function () { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
   var LOG = 'uriban-' + (UB.APP || 's') + '-log';
   UB.setToken = function (t) {
+    var before = owner();
     try { if (t) localStorage.setItem(KEY, t); else localStorage.removeItem(KEY); } catch (e) { /* 사생활 보호 모드 */ }
+    if (!t || (before && before !== owner())) UB.forgetSaved();   // 로그아웃 · 다른 사람이 로그인 → 저장해 둔 화면 내용을 지운다
     // 서비스 워커도 알 수 있게 (알림 등록이 바뀔 때 다시 등록하려고). 로그인을 한 번 더 적어 두는 곳도 된다
     if ('caches' in self) caches.open(LOG).then(function (c) { return t ? c.put('token', new Response(t)) : c.delete('token'); }).catch(function () {});
     if (t) UB.keep();
@@ -28,12 +30,18 @@
       .catch(function () { return ''; });
   };
 
+  /** 로그인한 사람 ('s:20301', 'p:20301', 't:t') — 저장해 둔 내용이 그 사람 것인지 확인하려고 */
+  function owner() {
+    var p = UB.token().split('.')[1];
+    if (!p) return '';
+    try { var o = JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/'))); return o.r + ':' + o.u; } catch (e) { return ''; }
+  }
+
   /* ───────── 서버 부르기 ───────── */
   // text/plain 으로 보낸다 (구글 Apps Script 는 미리 묻는 요청(OPTIONS)을 받지 못한다)
-  // 화면을 옮기면(UB.gen 이 바뀌면) 옮기기 전에 부른 것의 답은 버린다 : 늦게 온 답이 새 화면을 덮지 않게
+  // 화면을 옮길 때마다 UB.gen 이 바뀐다 : UB.get 은 옮기기 전에 부른 것의 답으로 새 화면을 덮지 않는다
   UB.gen = 0;
   UB.api = function (action, body) {
-    var gen = UB.gen;
     var req = Object.assign({}, body || {}, { action: action, token: UB.token() });
     var once = function () {
       return fetch(self.UB_EXEC, { method: 'POST', body: JSON.stringify(req), headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
@@ -46,7 +54,6 @@
       throw new Error(e && /서버|인터넷/.test(e.message) ? e.message : '서버에 닿지 못했습니다. 잠시 뒤 다시 해 주세요.');
     }).then(function (j) {
       if (j.token) UB.setToken(j.token);
-      if (gen !== UB.gen && j.ok) return new Promise(function () {});
       if (!j.ok) {
         var err = new Error(j.error || '오류가 났습니다.');
         err.login = !!j.login;
@@ -56,6 +63,137 @@
       return j;
     });
   };
+
+  /* ───────── 기다림 없이 보이기 ─────────
+   * 구글 서버는 한 번 부를 때마다 1~2초 걸린다. 그래서
+   *  ① 화면 내용을 이 기기에 적어 두었다가 다음에 열 때 먼저 보여 주고, 새것이 오면 조용히 바꾼다 (UB.get)
+   *  ② 다른 화면 내용은 한 번에 묶어 미리 받아 둔다 (UB.prefetch)
+   * 로그아웃하거나 다른 사람이 로그인하면 지운다. 앱 화면 파일 자체는 서비스 워커가 기기에 둔다 (sw-core.js). */
+  var SKEY = 'uriban:' + (UB.APP || 's') + ':s:';
+  UB.keyOf = function (action, body) { return action + (body && Object.keys(body).length ? JSON.stringify(body) : ''); };
+  UB.saved = function (key) {
+    try { var s = JSON.parse(localStorage.getItem(SKEY + key) || 'null'); return s && s.o === owner() ? s : null; } catch (e) { return null; }
+  };
+  UB.save = function (key, data) {
+    var clean = Object.assign({}, data);
+    delete clean.token; delete clean.ok;
+    var rec = JSON.stringify({ o: owner(), at: Date.now(), data: clean });
+    try { localStorage.setItem(SKEY + key, rec); } catch (e) {
+      UB.forgetSaved();   // 기기 저장 공간이 차면 비우고 다시
+      try { localStorage.setItem(SKEY + key, rec); } catch (x) { /* 저장 못 해도 화면은 된다 */ }
+    }
+    return clean;
+  };
+  /** 방금 바꾼 것 : 저장해 둔 것은 그대로 바로 보이되, 다음에 열 때 서버에 꼭 다시 묻게 (key 로 시작하는 것 모두) */
+  UB.stale = function () {
+    var pre = Array.prototype.slice.call(arguments);
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || k.indexOf(SKEY) !== 0) continue;
+        var name = k.slice(SKEY.length);
+        if (!pre.some(function (p) { return name.indexOf(p) === 0; })) continue;
+        var s = JSON.parse(localStorage.getItem(k) || 'null');
+        if (s && s.at) { s.at = 0; localStorage.setItem(k, JSON.stringify(s)); }
+      }
+    } catch (e) { /* 없어도 된다 */ }
+  };
+  /** 저장해 둔 내용을 바로 고친다 (방금 쓴 것을 기다림 없이 보이게) */
+  UB.patchSaved = function (key, fn) { var s = UB.saved(key); if (s) { fn(s.data); UB.save(key, s.data); } };
+  UB.forgetSaved = function () {
+    try {
+      for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf(SKEY) === 0) localStorage.removeItem(k); }
+    } catch (e) { /* 없어도 된다 */ }
+  };
+  /**
+   * 읽기 : 저장해 둔 것이 있으면 바로 draw(내용, true). 서버에서 새것이 오면 다를 때만 draw(내용, false).
+   * opt.fresh(ms) 안에 받아 둔 것이면 서버에 묻지 않는다 (기본 30초). opt.always : 언제나 묻는다.
+   */
+  UB.get = function (action, body, draw, opt) {
+    opt = opt || {};
+    var key = UB.keyOf(action, body);
+    var s = UB.saved(key);
+    var gen = UB.gen;
+    if (s) draw(s.data, true);
+    if (s && !opt.always && Date.now() - s.at < (opt.fresh || 30000)) return Promise.resolve(s.data);
+    return UB.api(action, body).then(function (j) {
+      var data = UB.save(key, j);
+      if (gen !== UB.gen) return data;   // 그 사이 다른 화면으로 옮김
+      if (s && JSON.stringify(s.data) === JSON.stringify(data)) return data;
+      if (s && UB.dirty()) { UB.newer(function () { draw(data, false); }); return data; }
+      draw(data, false);
+      return data;
+    }, function (e) {
+      if (gen !== UB.gen) return new Promise(function () {});
+      if (s && !e.login) { UB.toast('인터넷이 잘 안 됩니다. 저장해 둔 내용을 보여 드립니다.', true); return s.data; }
+      throw e;
+    });
+  };
+  /** 여러 가지를 한 화면에 : UB.get 과 같되 [[요청, 내용], ...] 을 한 번에 묶어 받는다. draw([내용...], 저장해둔것인지) */
+  UB.getMany = function (calls, draw, opt) {
+    opt = opt || {};
+    var keys = calls.map(function (c) { return UB.keyOf(c[0], c[1]); });
+    var saved = keys.map(UB.saved);
+    var all = saved.every(Boolean);
+    var gen = UB.gen;
+    var old = all ? saved.map(function (s) { return s.data; }) : null;
+    if (all) draw(old, true);
+    if (all && !opt.always && saved.every(function (s) { return Date.now() - s.at < (opt.fresh || 30000); })) return Promise.resolve(old);
+    return UB.api('many', { calls: calls }).then(function (j) {
+      var datas = keys.map(function (k, i) {
+        var r = j.results && j.results[i];
+        if (!r || !r.ok) throw new Error((r && r.error) || '불러오지 못했습니다');
+        return UB.save(k, r);
+      });
+      if (gen !== UB.gen) return datas;
+      if (all && JSON.stringify(old) === JSON.stringify(datas)) return datas;
+      if (all && UB.dirty()) { UB.newer(function () { draw(datas, false); }); return datas; }
+      draw(datas, false);
+      return datas;
+    }, function (e) {
+      if (gen !== UB.gen) return new Promise(function () {});
+      if (all && !e.login) { UB.toast('인터넷이 잘 안 됩니다. 저장해 둔 내용을 보여 드립니다.', true); return old; }
+      throw e;
+    });
+  };
+  /** 다른 화면 내용을 한 번에 미리 받아 둔다. calls = [[요청, 내용], ...] (maxAge 안에 받아 둔 것은 빼고) */
+  UB.prefetch = function (calls, maxAge) {
+    var need = calls.filter(function (c) { var s = UB.saved(UB.keyOf(c[0], c[1])); return !s || Date.now() - s.at > (maxAge || 60000); });
+    if (!need.length || !UB.token()) return Promise.resolve(0);
+    return UB.api('many', { calls: need }).then(function (j) {
+      need.forEach(function (c, i) { var r = j.results && j.results[i]; if (r && r.ok) UB.save(UB.keyOf(c[0], c[1]), r); });
+      return need.length;
+    }).catch(function () { return 0; });
+  };
+  /** 쓰고 있는 중인지 (글을 치는 중에는 새 내용으로 화면을 바꾸지 않는다) */
+  // data-free 안의 칸(빠른 추가 · 찾기)은 화면을 새로 그려도 남아 있으므로 빼고 센다
+  var free = function (el) { return !!(el && el.closest && el.closest('[data-free]')); };
+  // 체크 · 고르기처럼 누르면 바로 끝나는 것은 "쓰는 중"이 아니다
+  var typing = function (el) { return el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|file|range|color)$/.test(el.type)); };
+  document.addEventListener('input', function (e) { var m = document.getElementById('main'); if (m && m.contains(e.target) && !free(e.target) && typing(e.target)) m.dataset.dirty = '1'; }, true);
+  UB.dirty = function () {
+    var m = document.getElementById('main');
+    var a = document.activeElement;
+    if (!m) return false;
+    if (m.dataset.dirty) return true;
+    return !!(a && m.contains(a) && !free(a) && a.tagName !== 'SELECT' && typing(a));
+  };
+  /** 새 내용이 왔는데 쓰는 중이면 : 위에 [새 내용 보기] 띠 */
+  UB.newer = function (fn) {
+    var bar = document.getElementById('newer') || document.body.appendChild(UB.h('button#newer', { type: 'button' }));
+    bar.textContent = '↻ 새 내용이 있습니다 · 눌러서 보기';
+    bar.hidden = false;
+    bar.onclick = function () { bar.hidden = true; fn(); };
+  };
+  /** 화면을 새로 그릴 때 (앱의 page() 가 부른다) */
+  UB.cleared = function () {
+    var m = document.getElementById('main');
+    if (m) delete m.dataset.dirty;
+    var bar = document.getElementById('newer');
+    if (bar) bar.hidden = true;
+  };
+  /** 처음 받는 동안 보이는 빈 틀 */
+  UB.skeleton = function () { return UB.h('div', { 'aria-busy': 'true' }, UB.h('div.card.skel'), UB.h('div.card.skel'), UB.h('div.card.skel.short')); };
 
   /* ───────── 비밀번호 (기기에서 PBKDF2 20만 번 → 서버에는 비밀번호 글자가 가지 않는다) ───────── */
   var te = new TextEncoder();

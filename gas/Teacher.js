@@ -231,6 +231,7 @@ function tSends_() {
 
 var ATT_TYPES_ = ['결석', '지각', '조퇴', '결과'];
 var ATT_REASONS_ = ['질병', '미인정', '기타', '출석인정'];
+function noteOut_(n) { return { id: n.id, title: n.title, body: n.body, tag: n.tag, pinned: n.pinned === 'O', created: n.created, updated: n.updated }; }
 function todoOut_(t) { return { id: t.id, title: t.title, memo: t.memo, due: t.due, tag: t.tag, important: t.important === 'O', done: t.done === 'O', doneAt: t.doneAt, created: t.created }; }
 
 var CRUD_ = {
@@ -247,7 +248,12 @@ var CRUD_ = {
     if (!isDay_(r.date)) fail_('날짜를 골라 주세요.');
     var title = str_(r.title, 60);
     if (!title) fail_('제목을 적어 주세요.');
-    return { date: r.date, end: isDay_(r.end) && r.end > r.date ? r.end : '', title: title, body: text_(r.body, 500), target: r.target === '선생님' ? '선생님' : '모두' };
+    var time = str_(r.time, 5);
+    if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) fail_('시각은 15:30 처럼 적어 주세요.');
+    return { date: r.date, end: isDay_(r.end) && r.end > r.date ? r.end : '', title: title, body: text_(r.body, 500), target: r.target === '선생님' ? '선생님' : '모두', time: time };
+  },
+  notes: function (r) {
+    return { title: str_(r.title, 100) || '제목 없음', body: text_(r.body, 20000), tag: str_(r.tag, 20), pinned: r.pinned ? 'O' : '' };
   },
   todos: function (r) {
     var title = str_(r.title, 100);
@@ -270,6 +276,11 @@ function tList_(req) {
     list = list.map(function (a) { var o = attOut_(a); o.sid = a.sid; o.name = a.name; o.no = (student_(a.sid) || {}).no || 0; o.memo = a.memo; return o; });
   } else if (tab === 'events') {
     list = list.filter(function (e) { return isDay_(e.date); }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  } else if (tab === 'notes') {
+    list = list.map(noteOut_).sort(function (a, b) {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      return a.updated < b.updated ? 1 : -1;
+    });
   } else {
     list = list.map(todoOut_).sort(function (a, b) {
       if (a.done !== b.done) return a.done ? 1 : -1;
@@ -283,13 +294,15 @@ function tSave_(req) {
   var r = req.row || {};
   var row = CRUD_[tab](r);
   var id = str_(r.id, 20);
+  if (tab === 'notes') row.updated = stamp_();
   var saved = withLock_(function () {
     if (id) { var u = update_(tab, id, row); if (!u) fail_('없는 줄입니다. 새로 고쳐 주세요.'); return u; }
     if (tab === 'attendance') row.created = stamp_();
     if (tab === 'todos') row.created = stamp_();
+    if (tab === 'notes') row.created = row.updated;
     return insert_(tab, row);
   });
-  return { row: tab === 'todos' ? todoOut_(saved) : saved };
+  return { row: tab === 'todos' ? todoOut_(saved) : tab === 'notes' ? noteOut_(saved) : saved };
 }
 function tDel_(req) {
   var tab = crudKey_(req.tab);
@@ -396,6 +409,8 @@ function tSeatsApply_(req) {
     insert_('seatlog', { at: stamp_(), grid: seatText_(grid), memo: str_(req.memo, 100) });
     delete MEMO_.seats;
     CacheService.getScriptCache().remove('seats');
+    wrote_();
+    seatGrid_();   // 바로 다시 그려 기억해 둔다 (학생이 열 때 기다리지 않게)
   });
   var push = null;
   if (req.notify) {

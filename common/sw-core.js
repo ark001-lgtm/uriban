@@ -15,14 +15,21 @@ self.addEventListener('activate', function (e) {
   }).then(function () { return self.clients.claim(); }));
 });
 
-// 화면 파일은 새것을 먼저(no-cache : GitHub Pages 의 10분 기억을 건너뛰고 바뀌었는지 묻는다), 안 되면 기억한 것
+// 앱 화면 파일(글자 · 버튼 · 모양)은 기기에 둔 것을 바로 쓴다 → 인터넷을 기다리지 않고 열린다.
+// 뒤에서 몰래 새것을 받아 두어, 바뀐 것은 다음에 열 때 보인다. (화면을 고치면 sw.js 의 cache 번호를 올려 한꺼번에 바꾼다)
 self.addEventListener('fetch', function (e) {
   var url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  e.respondWith(fetch(e.request.url, { cache: 'no-cache' }).then(function (res) {
-    if (res.ok) { var copy = res.clone(); caches.open(C.cache).then(function (c) { c.put(e.request, copy); }); }
-    return res;
-  }).catch(function () { return caches.match(e.request, { ignoreSearch: true }); }));
+  e.respondWith(caches.open(C.cache).then(function (c) {
+    return c.match(e.request, { ignoreSearch: true }).then(function (hit) {
+      var net = fetch(e.request.url, { cache: 'no-cache' }).then(function (res) {
+        if (res.ok) c.put(e.request, res.clone());
+        return res;
+      });
+      if (hit) { e.waitUntil(net.catch(function () {})); return hit; }
+      return net.catch(function () { return caches.match(e.request, { ignoreSearch: true }); });
+    });
+  }));
 });
 
 function logEvent(text) {

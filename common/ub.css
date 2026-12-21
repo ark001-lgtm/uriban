@@ -125,3 +125,86 @@ table.t th { font-size: 13.5px; color: var(--sub); font-weight: 600; background:
   .teacher .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
   .teacher .cols > .card { margin: 0; }
 }
+
+/* 기다림 없이 보이기 */
+.skel { min-height: 120px; background: linear-gradient(90deg, #eef2f0 25%, #f7f9f8 50%, #eef2f0 75%); background-size: 200% 100%; animation: skel 1.2s infinite linear; border: none; }
+.skel.short { min-height: 70px; }
+@keyframes skel { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+#newer { position: fixed; top: calc(56px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 30; border: none; border-radius: 20px; padding: 8px 16px;
+  background: var(--main); color: #fff; font-size: 14px; font-weight: 700; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+#newer[hidden] { display: none; }
+
+/* 교무수첩 (선생님) */
+.quick .qrow { display: flex; gap: 8px; }
+.quick .qinput { flex: 1; min-width: 0; font-size: 17px; }
+.quick .btn { flex: none; }
+.qpills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.qpill { border: 1.5px solid var(--line); background: #fff; border-radius: 18px; padding: 5px 12px; font: inherit; font-size: 14.5px; cursor: pointer; color: var(--ink); }
+.qpill.on { border-color: var(--main); background: var(--main-2); color: var(--main); font-weight: 700; }
+.qpill.lock { margin-left: auto; }
+.qchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; min-height: 22px; align-items: center; }
+.chip { font-size: 13.5px; background: var(--main-2); color: var(--main); border-radius: 12px; padding: 2px 10px; font-weight: 600; }
+.chip.gray { background: #eef1ef; color: var(--sub); font-weight: 400; }
+.chip.bad { background: #fdecea; color: var(--bad); }
+.nbquick { position: sticky; top: calc(96px + env(safe-area-inset-top)); z-index: 5; box-shadow: 0 4px 14px rgba(0,0,0,.06); }
+.nbseg { display: flex; gap: 6px; margin: 4px 0 12px; }
+.nbseg a { flex: 1; text-align: center; padding: 9px 6px; border-radius: 11px; background: #fff; border: 1.5px solid var(--line); color: var(--sub); text-decoration: none; font-weight: 600; font-size: 15.5px; }
+.nbseg a.on { border-color: var(--main); background: var(--main); color: #fff; }
+.find input { width: 100%; }
+.find { margin-bottom: 10px; }
+.nbtools { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 10px; }
+.nbtools .find { flex: 1; margin: 0; }
+.grp .head { margin-bottom: 2px; }
+.grp.late h3 { color: var(--bad); }
+.todo .row { min-height: 50px; }
+.todo-box { width: 24px; height: 24px; flex: none; accent-color: var(--main); margin: 0; }
+.todo.done b { text-decoration: line-through; color: #8a948f; }
+.todo .late { color: var(--bad); font-weight: 700; }
+.todo-edit { padding: 0 0 12px 34px; }
+.todo-edit input, .todo-edit textarea { margin-bottom: 8px; }
+.todo-edit .two { display: flex; gap: 8px; flex-wrap: wrap; }
+.todo-edit .two > * { flex: 1 1 150px; }
+.todo-edit textarea { min-height: 70px; }
+.ev .when { flex: none; width: 76px; font-size: 13.5px; color: var(--main); font-weight: 700; white-space: nowrap; }
+.ev .btn { min-height: 30px; padding: 0 9px; }
+.dayhead { font-size: 13.5px; font-weight: 700; color: var(--sub); padding: 10px 0 2px; border-top: 0 !important; }
+.donebox summary { cursor: pointer; font-weight: 700; color: var(--sub); padding: 4px 0; }
+.cal7 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-top: 10px; }
+.cal7 .w { text-align: center; font-size: 13px; color: var(--sub); font-weight: 700; padding: 2px 0; }
+.cal7 .sun, .cal7 .sun .n { color: var(--bad); }
+.cal7 .sat, .cal7 .sat .n { color: #2b5fb4; }
+.cal7 .cell { min-height: 84px; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 3px; display: flex; flex-direction: column; gap: 2px; align-items: stretch; text-align: left; font: inherit; cursor: pointer; overflow: hidden; color: var(--ink); }
+.cal7 .cell.empty { border: 0; background: transparent; cursor: default; }
+.cal7 .cell .n { font-size: 13px; font-weight: 700; color: var(--ink); }
+.cal7 .cell.today { border: 2px solid var(--main); }
+.cal7 .cell.sel { background: var(--main-2); border-color: var(--main); }
+.it { display: block; font-size: 11.5px; line-height: 1.35; border-radius: 4px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.it.me { background: #fff3d6; }
+.it.cls { background: var(--main-2); }
+.it.sch { background: #eef1ef; }
+.it.td { background: #fff; border: 1px solid var(--line); }
+.it.td.done { text-decoration: line-through; color: #8a948f; }
+.cal7 .more { font-size: 11px; color: var(--sub); }
+.legend .it { display: inline-block; margin-right: 4px; }
+.notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.note-card { display: block; color: inherit; text-decoration: none; margin: 0; }
+.note-card b { display: block; font-size: 17px; }
+.note-card p { margin: 4px 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.note, .note-top { max-width: 880px; margin-left: auto; margin-right: auto; }
+.note-top { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.note-top a:first-child { margin-right: auto; }
+.saved { font-size: 13.5px; color: var(--sub); }
+.saved.bad { color: var(--bad); cursor: pointer; text-decoration: underline; }
+.note .note-title { border: 0; font-size: 24px; font-weight: 700; padding: 4px 0; background: transparent; }
+.note .note-tag { border: 0; border-bottom: 1px dashed var(--line); border-radius: 0; font-size: 14px; padding: 4px 0; margin-bottom: 10px; background: transparent; }
+.note .note-body { border: 0; resize: none; font-size: 17px; line-height: 1.7; padding: 4px 0; min-height: 280px; background: transparent; }
+.note .note-title:focus, .note .note-tag:focus, .note .note-body:focus { outline: none; box-shadow: none; }
+@media (max-width: 520px) {
+  .cal7 { gap: 2px; }
+  .cal7 .cell { min-height: 62px; padding: 2px; }
+  .it { font-size: 10px; padding: 0 2px; }
+  .cal7 .cell .it:nth-of-type(3) { display: none; }
+  .ev .when { width: 62px; font-size: 12.5px; }
+  .qpill.lock { margin-left: 0; }
+  .nbquick { position: static; box-shadow: none; }
+}

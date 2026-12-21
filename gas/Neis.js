@@ -163,6 +163,11 @@ function tomorrowPush_() {
 function todoPush_() {
   var day = today_();
   var due = rows_('todos', true).filter(function (t) { return t.done !== 'O' && t.due && t.due <= day; });
-  if (!due.length) return;
-  pushTeacher_('오늘까지 할 일 ' + due.length + '개', due.slice(0, 3).map(function (t) { return t.title; }).join(', '), '#todos');
+  var ev = rows_('events', true).filter(function (e) { return e.date === day && e.target === '선생님'; })
+    .sort(function (a, b) { return (a.time || '') < (b.time || '') ? -1 : 1; });
+  if (!due.length && !ev.length) return;
+  var head = [ev.length ? '오늘 일정 ' + ev.length + '개' : '', due.length ? '할 일 ' + due.length + '개' : ''].filter(String).join(' · ');
+  var body = ev.slice(0, 3).map(function (e) { return (e.time ? e.time + ' ' : '') + e.title; })
+    .concat(due.slice(0, 3).map(function (t) { return '☐ ' + t.title; })).join(', ');
+  pushTeacher_(head, body, '#todos');
 }

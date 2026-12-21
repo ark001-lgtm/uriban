@@ -18,13 +18,13 @@ test('setup : 시트 탭 · 설정 · 15분 자동 일 · 처음 설정 코드',
   const srv = makeServer();
   srv.run('setup()');
   const names = srv.book().getSheets().map((s) => s.getName());
-  for (const t of ['설정', '학생', '공지', '공지 확인', '출결', '연락', '학급 일정', '교무수첩', '게시판', '댓글', '자리 기록', '알림 기록', '자리']) assert.ok(names.includes(t), t);
+  for (const t of ['설정', '학생', '공지', '공지 확인', '출결', '연락', '학급 일정', '교무수첩', '메모', '게시판', '댓글', '자리 기록', '알림 기록', '자리']) assert.ok(names.includes(t), t);
   assert.ok(!names.includes('시트1'), '빈 첫 탭은 지운다');
-  assert.equal(srv.triggers.length, 1);
-  assert.equal(srv.triggers[0].fn, 'tick');
+  const kinds = () => srv.triggers.map((t) => t.fn + ':' + t.kind).sort();
+  assert.deepEqual(kinds(), ['onSheetEdit:change', 'onSheetEdit:edit', 'tick:time']);
   assert.match(srv.logs.join('\n'), /처음 설정 코드 : \d{4}-\d{4}/);
   srv.run('setup()');
-  assert.equal(srv.triggers.length, 1, '두 번 실행해도 자동 일은 하나');
+  assert.deepEqual(kinds(), ['onSheetEdit:change', 'onSheetEdit:edit', 'tick:time'], '두 번 실행해도 자동 일은 그대로');
   assert.equal(srv.tab('설정').getLastRow(), 20, '설정 19줄 + 머리줄 (두 번 넣지 않음)');
 });
 
@@ -414,4 +414,82 @@ test('선생님 첫 화면 · 설정 · 다른 기기 로그아웃', () => {
   no(srv.call('t.home', {}, T), /다시 로그인/);
   ok(srv.call('t.home', {}, r.token));
   assert.deepEqual(srv.errors, []);
+});
+
+test('빠르게 : 쓴 뒤에도 시트를 다시 읽지 않는다 · 묶어 받기 · 시트 직접 고치면 바로 · 15분마다 미리 읽기', () => {
+  const { srv, T } = readyClass();
+  const kim = ok(srv.call('login', { sid: '20301', first: '1234' })).token;
+  ok(srv.call('home', {}, kim));
+  ok(srv.call('t.list', { tab: 'todos' }, T));
+  // 쓰기 : 시트에 한 번 쓰고, 읽기는 기억에서
+  ok(srv.call('t.save', { tab: 'todos', row: { title: '생기부 입력' } }, T));
+  const before = srv.reads;
+  const l = ok(srv.call('t.list', { tab: 'todos' }, T));
+  assert.equal(srv.reads, before, '쓴 뒤 목록은 시트를 다시 읽지 않음');
+  assert.ok(l.list.some((t) => t.title === '생기부 입력'));
+
+  // 묶어 받기 : 한 번에 여러 화면, 읽기만
+  const m = ok(srv.call('many', { calls: [['notices', {}], ['seats', {}], ['attendance', {}], ['notice', { id: 'x' }], ['t.students', {}]] }, kim));
+  assert.equal(m.results.length, 5);
+  assert.ok(m.results[0].ok && Array.isArray(m.results[0].list));
+  assert.ok(m.results[1].ok && m.results[2].ok);
+  assert.match(m.results[3].error, /묶어 부를 수 없는/, '공지 열기(읽음 남김)는 묶지 않음');
+  assert.match(m.results[4].error, /묶어 부를 수 없는/, '학생은 선생님 것을 못 부름');
+  const mt = ok(srv.call('many', { calls: [['t.home', {}], ['t.list', { tab: 'todos' }], ['t.students', {}]] }, T));
+  assert.ok(mt.results.every((r) => r.ok));
+  no(srv.call('many', { calls: [['notices', {}]] }, 'u1.bad.token'), /로그인/);
+
+  // 선생님이 시트를 직접 고침 → onSheetEdit 가 기억을 지움 → 바로 보임
+  const sh = srv.tab('교무수첩');
+  const head = sh.data[0];
+  sh.data[1][head.indexOf('할 일')] = '시트에서 고친 할 일';
+  assert.ok(!ok(srv.call('t.list', { tab: 'todos' }, T)).list.some((t) => t.title === '시트에서 고친 할 일'), '트리거 전에는 기억한 것');
+  srv.run('onSheetEdit({})');
+  assert.ok(ok(srv.call('t.list', { tab: 'todos' }, T)).list.some((t) => t.title === '시트에서 고친 할 일'));
+
+  // 트리거가 놓쳐도 : 15분 자동 일이 드라이브 수정 시각을 보고 새로 읽음
+  sh.data[1][head.indexOf('할 일')] = '트리거가 놓친 고침';
+  srv.advance(60000);
+  srv.touch();
+  srv.run('tick()');
+  assert.ok(ok(srv.call('t.list', { tab: 'todos' }, T)).list.some((t) => t.title === '트리거가 놓친 고침'));
+
+  // 미리 읽기 : 기억이 비어도 15분 자동 일이 채워 둠 → 앱 요청은 시트를 읽지 않음
+  srv.cache.clear();
+  srv.run('tick()');
+  const r0 = srv.reads;
+  ok(srv.call('home', {}, kim));
+  ok(srv.call('t.home', {}, T));
+  ok(srv.call('notices', {}, kim));
+  assert.equal(srv.reads, r0, '미리 읽어 둔 뒤에는 시트를 읽지 않음');
+  assert.deepEqual(srv.errors, []);
+});
+
+test('교무수첩 : 메모 · 시각 있는 내 일정', () => {
+  const { srv, T } = readyClass();
+  const n = ok(srv.call('t.save', { tab: 'notes', row: { title: '학부모 상담 메모', body: '1. 진로\n2. 성적', tag: '상담' } }, T)).row;
+  assert.ok(n.id && n.created && n.updated);
+  srv.advance(60000);
+  ok(srv.call('t.save', { tab: 'notes', row: { title: '고정 메모', pinned: true } }, T));
+  ok(srv.call('t.save', { tab: 'notes', row: { id: n.id, title: '학부모 상담 메모', body: '1. 진로\n2. 성적\n3. 교우' } }, T));
+  const list = ok(srv.call('t.list', { tab: 'notes' }, T)).list;
+  assert.equal(list[0].title, '고정 메모', '고정한 메모가 위');
+  assert.match(list[1].body, /교우/);
+  assert.equal(list[1].created, n.created, '고쳐도 만든 시각은 그대로');
+  ok(srv.call('t.save', { tab: 'events', row: { date: '2027-03-04', time: '15:30', title: '학부모 상담', target: '선생님' } }, T));
+  no(srv.call('t.save', { tab: 'events', row: { date: '2027-03-04', time: '25:00', title: 'x' } }, T), /시각/);
+  const cal = ok(srv.call('calendar', { from: '2027-03-01', to: '2027-03-31' }, T));
+  const ev = cal.events.find((e) => e.title === '학부모 상담');
+  assert.equal(ev.time, '15:30');
+  const kim = ok(srv.call('login', { sid: '20301', first: '1234' })).token;
+  assert.ok(!ok(srv.call('calendar', { from: '2027-03-01', to: '2027-03-31' }, kim)).events.some((e) => e.title === '학부모 상담'), '학생에게 안 보임');
+  // 아침 알림에 오늘 내 일정도
+  ok(srv.call('t.save', { tab: 'events', row: { date: '2027-03-02', time: '16:00', title: '학년 협의회', target: '선생님' } }, T));
+  ok(srv.call('subscribe', { sub: fakeSub(), label: 'PC' }, T));
+  srv.now = Date.UTC(2027, 2, 1, 22, 45);   // 3/2 07:45 (서울)
+  srv.run('tick()');
+  const d = srv.devs().find((x) => x.r === 't');
+  assert.ok(d.inbox.some((m) => /학년 협의회/.test(m.body) && /16:00/.test(m.body)), JSON.stringify(d.inbox));
+  ok(srv.call('t.del', { tab: 'notes', id: n.id }, T));
+  assert.equal(ok(srv.call('t.list', { tab: 'notes' }, T)).list.length, 1);
 });

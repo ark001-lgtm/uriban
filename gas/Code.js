@@ -10,7 +10,7 @@
  *         Notify.js(휴대폰 알림) · Push.js(알림 서명) · Seats.js(자리 바꾸기) · Neis.js(나이스 학사일정 · 급식)
  *  주의 : Apps Script 는 0n 같은 BigInt 글자, ?. · ?? · ** 를 쓰지 않는다 (시험으로 막아 둠).
  */
-var VERSION = '1.0.0';
+var VERSION = '1.1.0';
 var SHELL_URL = 'https://ark001-lgtm.github.io/uriban/';
 var TZ = 'Asia/Seoul';
 
@@ -76,6 +76,7 @@ function handle_(req) {
     var pub = publicActions_()[act];
     if (pub) return ok_(pub(req));
     var who = auth_(req.token);
+    if (act === 'many') return ok_(many_(req, who));
     var fn;
     if (act.indexOf('t.') === 0) {
       if (who.r !== 't') fail_('선생님만 할 수 있습니다.');
@@ -96,6 +97,36 @@ function handle_(req) {
 }
 function ok_(o) { o = o || {}; o.ok = true; return o; }
 
+/**
+ * 여러 화면 내용을 한 번에 (앱이 미리 받아 두려고) : { calls: [[요청, 내용], ...] } → { results: [...] }
+ * 읽기만 하는 요청만 된다 (공지 열기처럼 '읽음'을 남기는 것은 안 됨). 구글은 한 번 부를 때마다 1초 넘게 걸려서 묶는다.
+ */
+var MANY_ = {
+  s: ['me', 'home', 'notices', 'calendar', 'board', 'post', 'seats', 'attendance', 'contacts'],
+  t: ['me', 'home', 'calendar', 'seats', 'post', 't.home', 't.notices', 't.noticeStatus', 't.contacts', 't.list', 't.board', 't.students',
+    't.settings', 't.devices', 't.sends'],
+};
+function many_(req, who) {
+  var calls = Object.prototype.toString.call(req.calls) === '[object Array]' ? req.calls.slice(0, 16) : [];
+  var allowed = MANY_[who.r === 't' ? 't' : 's'];
+  var results = calls.map(function (c) {
+    var a = str_(c && c[0], 40);
+    var body = c && c[1] && typeof c[1] === 'object' ? c[1] : {};
+    try {
+      if (allowed.indexOf(a) < 0) fail_('묶어 부를 수 없는 요청입니다.');
+      if (a.indexOf('t.') === 0 && !who.otp) fail_('구글 OTP 를 먼저 등록해 주세요.');
+      var f = a.indexOf('t.') === 0 ? teacherActions_()[a] : userActions_()[a];
+      return ok_(f(body, who) || {});
+    } catch (err) {
+      if (err && err.user && !err.login) return { ok: false, error: err.message };
+      throw err;
+    }
+  });
+  var out = { results: results };
+  if (who.fresh) out.token = who.fresh;
+  return out;
+}
+
 /* ───────── 처음 설정 · 자동 일 ───────── */
 
 /**
@@ -109,6 +140,8 @@ function setup() {
   ensureTabs_();
   folder_(true);
   installTick_();
+  installSheetTriggers_();
+  props_().setProperty('sheetTrig', VERSION);
   Logger.log('준비 끝 (우리 반 ' + VERSION + ')');
   Logger.log('데이터 시트 : ' + ss.getUrl());
   if (!teacher_()) {
@@ -156,4 +189,10 @@ function tick() {
   if (hm >= 19 * 60 && hm < 21 * 60 && on_(cfg['내일 일정 알림'])) once('tomorrow', tomorrowPush_);
   if (hm >= 7 * 60 + 30 && hm < 11 * 60 && on_(cfg['할 일 아침 알림'])) once('todos', todoPush_);
   if (hm >= 4 * 60 && hm < 6 * 60) once('neis', function () { neisClear_(); neisEvents_(day, addDays_(day, 40)); });
+  // 빠르게 : 시트를 직접 고친 것을 알아채고, 앱이 쓸 내용을 미리 읽어 기억해 둔다
+  try {
+    if (props_().getProperty('sheetTrig') !== VERSION) { installSheetTriggers_(); props_().setProperty('sheetTrig', VERSION); }
+  } catch (e) { console.error('시트 트리거', e); }
+  try { staleCheck_(); } catch (e) { console.error('시트 바뀜 확인', e); }
+  warm_();
 }

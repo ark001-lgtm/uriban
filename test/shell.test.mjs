@@ -31,9 +31,14 @@ for (const app of ['s', 't']) {
 
   test(app + '/ : 화면이 부르는 파일이 있고 순서가 맞다', () => {
     const html = read(app + '/index.html');
+    const ctx = { self: {}, importScripts() {} };
+    vm.runInNewContext(read(app + '/sw.js'), ctx);
+    const sw = ctx.self.UB_SW;
     const srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map((x) => x[1]).filter((s) => !/^https:/.test(s));
     for (const s of srcs) assert.ok(has(app + '/' + s), s);
-    assert.deepEqual(srcs, ['../common/inapp.js', '../common/config.js', '../common/ub.js', 'app.js']);
+    const order = ['../common/inapp.js', '../common/config.js', '../common/ub.js'].concat(app === 't' ? ['../common/quick.js'] : [], ['app.js']);
+    assert.deepEqual(srcs, order);
+    if (app === 't') assert.ok(sw.files.includes('../common/quick.js'), '선생님 앱 서비스 워커가 quick.js 도 기기에 둔다');
     assert.match(html, new RegExp("self\\.UB = \\{ APP: '" + app + "' \\}"));
     assert.ok(html.indexOf("APP: '" + app + "'") < html.indexOf('ub.js'), 'APP 을 ub.js 보다 먼저');
     for (const l of html.matchAll(/(?:href|src)="((?!https?:|#)[^"]+)"/g)) assert.ok(has(app + '/' + l[1]), l[1]);

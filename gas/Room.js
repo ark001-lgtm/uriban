@@ -29,6 +29,7 @@ function byTimeDesc_(a, b) { return noticeTime_(a) < noticeTime_(b) ? 1 : notice
 function visible_(who) {
   return rows_('notices').filter(function (n) { return noticeLive_(n) && targetOk_(n, who.r); }).sort(byTimeDesc_);
 }
+function fileList_(n) { return files_(n).map(function (f) { return { id: f.id, name: f.name, size: f.size, type: f.type }; }); }
 function files_(n) { try { var f = JSON.parse(n.files || '[]'); return Array.isArray(f) ? f : []; } catch (e) { return []; } }
 /** 내가 읽은 · 답한 것 { 공지 ID: 줄 } */
 function myReads_(who) {
@@ -46,7 +47,12 @@ function brief_(n, read) {
 }
 function notices_(req, who) {
   var reads = myReads_(who);
-  return { list: visible_(who).slice(0, 150).map(function (n) { return brief_(n, reads[n.id]); }) };
+  // 최근 30개는 내용까지 : 앱이 공지를 열 때 기다리지 않게 (열면 '읽음'은 따로 남긴다)
+  return { list: visible_(who).slice(0, 150).map(function (n, i) {
+    var b = brief_(n, reads[n.id]);
+    if (i < 30) { b.body = n.body; b.fileList = fileList_(n); }
+    return b;
+  }) };
 }
 function canSee_(n, who) { return n && n.state !== GONE_ && (who.r === 't' || (noticeLive_(n) && targetOk_(n, who.r))); }
 
@@ -63,7 +69,7 @@ function notice_(req, who) {
   }
   var out = brief_(n, mine);
   out.body = n.body;
-  out.fileList = files_(n).map(function (f) { return { id: f.id, name: f.name, size: f.size, type: f.type }; });
+  out.fileList = fileList_(n);
   return { notice: out };
 }
 
@@ -107,13 +113,17 @@ function calendar_(req, who) {
     var end = isDay_(e.end) && e.end > e.date ? e.end : e.date;
     return end >= from && e.date <= to;
   }).map(function (e) {
-    return { id: e.id, date: e.date, end: isDay_(e.end) && e.end > e.date ? e.end : '', title: e.title, body: e.body, kind: e.target === '선생님' ? '선생님만' : '학급' };
+    return { id: e.id, date: e.date, end: isDay_(e.end) && e.end > e.date ? e.end : '', time: e.time || '', title: e.title, body: e.body, kind: e.target === '선생님' ? '선생님만' : '학급' };
   });
   var out = { from: from, to: to };
   try {
     neisEvents_(from, to).forEach(function (e) { events.push({ date: e.date, title: e.title, body: e.body, kind: '학교', off: e.off }); });
   } catch (e) { out.neisError = String(e.message || e); }
-  events.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.kind === '학교' ? -1 : 1); });
+  events.sort(function (a, b) {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    if (a.kind === '학교' || b.kind === '학교') return a.kind === '학교' ? -1 : 1;
+    return (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0;
+  });
   out.events = events;
   if (req.meal && on_(settings_()['급식 보이기'])) {
     try { out.meals = neisMeals_(from, addDays_(from, 13) < to ? addDays_(from, 13) : to); } catch (e) { out.mealError = String(e.message || e); }

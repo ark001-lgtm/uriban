@@ -1,8 +1,9 @@
 /**
  * Data.js — 구글 시트 「우리 반 데이터」 읽고 쓰기
  *  · 탭마다 1행이 머리줄. 서버는 머리줄 글자로 열을 찾으므로 선생님이 열 순서를 바꾸거나 열을 더해도 된다.
- *  · 읽기는 10분 동안 기억해 두고 (구글 시트는 느리다), 앱에서 쓸 때와 선생님 앱의 [다시 불러오기] 때 새로 읽는다.
- *    선생님이 시트를 직접 고치면 10분 안에 앱에 보인다.
+ *  · 읽기는 6시간 기억해 둔다 (구글 시트는 느리다). 앱에서 쓰면 시트를 다시 읽지 않고 기억도 같이 고친다.
+ *    선생님이 시트를 직접 고치면 onSheetEdit(설치형 트리거)가 기억을 바로 지우고,
+ *    그래도 놓친 것은 15분마다 tick 이 드라이브 수정 시각을 보고 새로 읽어 둔다 (그래서 앱 쪽은 거의 늘 기억에서 바로 읽는다).
  *  · 모든 칸은 글자로 쓴다 (날짜 · 학번이 숫자 · 날짜로 바뀌지 않게).
  */
 var TABS_ = {
@@ -21,11 +22,12 @@ var TABS_ = {
     title: '연락', cols: [['id', 'ID'], ['at', '시각'], ['sid', '학번'], ['name', '이름'], ['who', '누가'], ['kind', '종류'], ['date', '날짜'],
       ['text', '내용'], ['done', '확인'], ['reply', '선생님 답']],
   },
-  events: { title: '학급 일정', cols: [['id', 'ID'], ['date', '날짜'], ['end', '끝'], ['title', '제목'], ['body', '내용'], ['target', '대상']] },
+  events: { title: '학급 일정', cols: [['id', 'ID'], ['date', '날짜'], ['end', '끝'], ['title', '제목'], ['body', '내용'], ['target', '대상'], ['time', '시각']] },
   todos: {
     title: '교무수첩', cols: [['id', 'ID'], ['title', '할 일'], ['memo', '메모'], ['due', '마감'], ['tag', '분류'], ['important', '중요'],
       ['done', '완료'], ['doneAt', '완료 시각'], ['created', '만든 시각']],
   },
+  notes: { title: '메모', cols: [['id', 'ID'], ['title', '제목'], ['body', '내용'], ['tag', '태그'], ['pinned', '고정'], ['created', '만든 시각'], ['updated', '고친 시각']] },
   posts: {
     title: '게시판', cols: [['id', 'ID'], ['board', '게시판'], ['title', '제목'], ['body', '내용'], ['sid', '학번'], ['name', '이름'],
       ['state', '상태'], ['answer', '선생님 답'], ['answerAt', '답 시각'], ['created', '시각']],
@@ -64,7 +66,7 @@ var SETTINGS_ = [
 ];
 
 var MEMO_ = {};     // 요청 하나 안에서 다시 읽지 않게
-var CACHE_SEC_ = 600, CHUNK_ = 90000;
+var CACHE_SEC_ = 21600, CHUNK_ = 90000;   // 6시간 (구글 기억이 허락하는 가장 긴 시간)
 
 /** 데이터 시트 (create : 없으면 만든다 — setup 에서만) */
 function book_(create) {
@@ -166,9 +168,64 @@ function rows_(key, fresh) {
     var hit = cacheGet_(cache, 't:' + key);
     if (hit) return (MEMO_['t:' + key] = hit);
   }
+  var t0 = Date.now();
   var list = toObjs_(key, readSheet_(key));
-  cachePut_(cache, 't:' + key, list);
+  // 읽는 동안 누가 썼으면(또는 선생님이 시트를 고쳤으면) 이 읽은 것은 기억하지 않는다 : 옛것이 6시간 남지 않게
+  if ((+cache.get('wrote') || 0) < t0) cachePut_(cache, 't:' + key, list);
   return (MEMO_['t:' + key] = list);
+}
+
+/** 시트에 쓴 뒤 : 다시 읽지 않고 방금 쓴 모양으로 기억을 고친다 (다음 사람이 시트 읽기를 기다리지 않게) */
+function remember_(key, r) {
+  var list = toObjs_(key, r);
+  var cache = CacheService.getScriptCache();
+  wrote_();
+  cachePut_(cache, 't:' + key, list);
+  MEMO_['t:' + key] = list;
+  if (key === 'students') { cache.remove('seats'); delete MEMO_.seats; }   // 자리 그림에 이름이 들어 있다
+}
+/** 언제 마지막으로 썼는지 (읽는 중이던 것이 옛것을 기억하지 않게) */
+function wrote_() {
+  try { CacheService.getScriptCache().put('wrote', String(Date.now() + 1), CACHE_SEC_); } catch (e) { /* 없어도 된다 */ }
+}
+
+/**
+ * 선생님이 시트를 직접 고치면 (설치형 트리거 : 고칠 때 · 줄을 넣고 뺄 때) 기억을 지운다 → 앱에 바로 보인다.
+ * 이름 끝에 _ 가 없어야 트리거가 부를 수 있다.
+ */
+function onSheetEdit(e) {
+  wrote_();
+  forgetAll_();
+  try { if (e && e.range && e.range.getSheet().getName() === TABS_.settings.title) neisClear_(); } catch (x) { /* 없어도 된다 */ }
+}
+function installSheetTriggers_() {
+  var mine = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'onSheetEdit'; });
+  if (mine.length >= 2) return;
+  mine.forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  var ss = book_();
+  ScriptApp.newTrigger('onSheetEdit').forSpreadsheet(ss).onEdit().create();
+  ScriptApp.newTrigger('onSheetEdit').forSpreadsheet(ss).onChange().create();
+}
+
+/** 15분마다 : 시트가 바뀌었으면(드라이브 수정 시각) 기억을 새로 하고, 빠진 기억을 미리 채운다 */
+function staleCheck_() {
+  var at = DriveApp.getFileById(book_().getId()).getLastUpdated().getTime();
+  var seen = +props_().getProperty('sheetSeen') || 0;
+  if (at <= seen) return false;
+  props_().setProperty('sheetSeen', String(at));
+  // 앱이 방금 쓴 것(기억도 같이 고침)이면 그대로 둔다. 그보다 뒤에 바뀌었으면 누가 시트를 직접 고친 것
+  var w = +CacheService.getScriptCache().get('wrote') || 0;
+  if (at <= w + 3000) return false;
+  wrote_();
+  forgetAll_();
+  return true;
+}
+function warm_() {
+  Object.keys(TABS_).forEach(function (k) { try { rows_(k); } catch (e) { console.error('미리 읽기', k, e); } });
+  try { seatGrid_(); } catch (e) { console.error('미리 읽기 자리', e); }
+  var day = today_();
+  try { neisEvents_(day.slice(0, 8) + '01', addDays_(day, 40)); } catch (e) { /* 나이스가 잠깐 안 돼도 된다 */ }
+  try { if (on_(settings_()['급식 보이기'])) neisMeals_(day, addDays_(day, 13)); } catch (e) { /* 위와 같다 */ }
 }
 
 /** 큰 값은 90KB 씩 나눠 기억한다 (구글 기억 한 칸은 100KB 까지) */
@@ -214,7 +271,8 @@ function insert_(key, obj) {
   var rng = r.sh.getRange(at, 1, 1, width);
   rng.setNumberFormat('@');
   rng.setValues([row]);
-  forget_(key);
+  r.values.push(row);
+  remember_(key, r);
   return obj;
 }
 
@@ -231,7 +289,8 @@ function update_(key, id, patch) {
     var rng = r.sh.getRange(i + 1, 1, 1, row.length);
     rng.setNumberFormat('@');
     rng.setValues([row]);
-    forget_(key);
+    r.values[i] = row;
+    remember_(key, r);
     var o = {};
     T.cols.forEach(function (c) { var j = r.col[c[0]]; o[c[0]] = j >= 0 ? row[j] : ''; });
     return o;
@@ -245,7 +304,7 @@ function remove_(key, id) {
   var r = readSheet_(key);
   var idCol = r.col[T.id || 'id'];
   for (var i = r.values.length - 1; i >= 1; i--) {
-    if (idCol >= 0 && cell_(r.values[i][idCol]) === String(id)) { r.sh.deleteRow(i + 1); forget_(key); return true; }
+    if (idCol >= 0 && cell_(r.values[i][idCol]) === String(id)) { r.sh.deleteRow(i + 1); r.values.splice(i, 1); remember_(key, r); return true; }
   }
   return false;
 }

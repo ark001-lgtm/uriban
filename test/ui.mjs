@@ -63,6 +63,8 @@ async function open(kind, size, opt = {}) {
     route.fulfill({ contentType: TYPES[path.extname(p)] || 'application/octet-stream', body: fs.readFileSync(f) });
   });
   await ctx.route(EXEC + '**', (route) => {
+    if (srv.down) return route.abort();   // 인터넷이 끊긴 것처럼
+    srv.hits = (srv.hits || 0) + 1;
     const req = JSON.parse(route.request().postData() || '{}');
     const { action, token, ...body } = req;
     const out = srv.call(action, body, token);
@@ -129,6 +131,26 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.goto('https://app.test/uriban/s/#board/자유게시판'); await settle(page);
   await page.waitForSelector('text=반티 투표해요!');
   await shot(page, '6-학생-게시판-폰');
+  // 기다림 없이 : 한 번 본 화면 · 미리 받아 둔 화면은 서버가 안 되어도 바로 보인다
+  await page.goto('https://app.test/uriban/s/#home'); await settle(page);
+  await page.waitForTimeout(1500);   // 뒤에서 미리 받기
+  const keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.indexOf('uriban:s:s:') === 0).map((k) => k.slice(11)));
+  check(['me', 'home', 'notices', 'seats', 'attendance'].every((k) => keys.includes(k)), '미리 받기 : 다른 화면 내용도 기기에 (' + keys.length + '개)');
+  srv.down = true;
+  await page.reload();
+  await page.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 5000 }).catch((e) => dump(page, e));
+  check(true, '서버가 안 되어도 앱을 열면 지난 내용이 바로 보임');
+  await page.click('#nav a[data-k="#more"]');
+  await page.click('text=자리');
+  await page.waitForSelector('.seat.mine', { timeout: 3000 }).catch((e) => dump(page, e));
+  check(true, '서버가 안 되어도 미리 받아 둔 자리 화면이 바로 보임');
+  await page.goto('https://app.test/uriban/s/#n');
+  await page.waitForSelector('text=현장체험학습 참가 동의서', { timeout: 3000 });
+  await page.click('text=현장체험학습 참가 동의서');
+  await page.waitForSelector('text=에버랜드', { timeout: 3000 }).catch((e) => dump(page, e));
+  check(true, '공지 내용도 목록에 받아 둔 것으로 바로 보임');
+  srv.down = false;
+  page.errors.splice(0);   // 일부러 끊었던 동안의 오류는 빼고 센다
   check(page.errors.length === 0, '학생 화면 오류 없음 ' + page.errors.join(' | '));
   await page.context().close();
 }
@@ -202,6 +224,54 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.click('text=섞어 보기');
   await page.waitForSelector('text=섞은 자리');
   await shot(page, '14-선생님-자리-PC');
+  // 교무수첩 : 한 줄로 넣기 (일정 · 할 일) → 바로 보이고 서버에도
+  await page.goto('https://app.test/uriban/t/#todos'); await settle(page);
+  await page.waitForSelector('text=학생 기초 조사서 걷기');
+  await page.fill('.nbquick .qinput', '내일 3시 학부모 상담 #상담');
+  check(/오후 3시/.test(await page.innerText('.nbquick')) && /일정/.test(await page.innerText('.qpill.on')), '빠른 추가 : 시각을 알아보고 일정으로 고름');
+  await shot(page, '20-선생님-교무수첩-빠른추가-PC');
+  const before = srv.hits;
+  await page.press('.nbquick .qinput', 'Enter');
+  await page.waitForSelector('main .ev:has-text("학부모 상담")', { timeout: 300 }).catch((e) => dump(page, e));
+  check(true, '빠른 추가 : 일정이 기다림 없이 바로 보임');
+  await page.waitForFunction(() => !/저장 중/.test(document.querySelector('main').innerText), null, { timeout: 8000 });
+  const ev = S(srv.call('t.list', { tab: 'events' }, T)).list.find((e) => e.title === '학부모 상담');
+  check(ev && ev.time === '15:00' && ev.target === '선생님', '빠른 추가 : 서버에 "나만 보기" 일정 15:00 으로 저장 ' + JSON.stringify(ev));
+  check(srv.hits - before === 1, '빠른 추가 : 서버는 한 번만 부름 (' + (srv.hits - before) + ')');
+  await page.fill('.nbquick .qinput', '금요일까지 생기부 마감 !');
+  await page.press('.nbquick .qinput', 'Enter');
+  await page.waitForSelector('main .todo:has-text("생기부 마감")', { timeout: 300 }).catch((e) => dump(page, e));
+  await page.waitForFunction(() => !/저장 중/.test(document.querySelector('main').innerText), null, { timeout: 8000 });
+  const td = S(srv.call('t.list', { tab: 'todos' }, T)).list.find((t) => t.title === '생기부 마감');
+  check(td && td.important && /^\d{4}-\d\d-\d\d$/.test(td.due), '빠른 추가 : 할 일 (마감 · 중요) 저장 ' + JSON.stringify(td && { due: td.due, important: td.important }));
+  await page.check('main .todo:has-text("학생 기초 조사서 걷기") input[type=checkbox]');
+  await page.waitForSelector('details.donebox', { timeout: 300 });
+  await page.waitForTimeout(600);
+  check(S(srv.call('t.list', { tab: 'todos' }, T)).list.find((t) => t.title === '학생 기초 조사서 걷기').done, '할 일 끝냄 : 바로 옮겨지고 서버에도');
+  await shot(page, '21-선생님-교무수첩-할일-PC');
+  await page.click('.nbseg a:has-text("달력")');
+  await page.waitForSelector('.cal7 .cell');
+  await page.click('.cal7 .cell.today');
+  await page.waitForSelector('.cal7 .cell.sel');
+  await shot(page, '22-선생님-교무수첩-달력-PC');
+  await page.click('.nbseg a:has-text("메모")');
+  await page.click('button:has-text("새 메모")');
+  await page.waitForSelector('.note-title');
+  await page.fill('.note-title', '1학기 학부모 상담 정리');
+  await page.fill('.note-body', '김하나 : 진로 고민 (간호학과)\n이두리 : 수학 학원 상담 원함');
+  await page.waitForFunction(() => /저장됨/.test(document.querySelector('.saved').innerText), null, { timeout: 8000 }).catch((e) => dump(page, e));
+  const note = S(srv.call('t.list', { tab: 'notes' }, T)).list.find((n) => n.title === '1학기 학부모 상담 정리');
+  check(note && /간호학과/.test(note.body), '메모 : 치는 대로 저절로 저장');
+  check(/#todos\/note\/./.test(page.url()) && !/new$/.test(page.url()), '메모 : 저장하면 주소가 메모 번호로');
+  await shot(page, '23-선생님-교무수첩-메모-PC');
+  await page.fill('.note-body', '김하나 : 진로 고민 (간호학과)\n이두리 : 수학 학원 상담 원함\n박세나 : 교우 관계');
+  await page.click('.note-top a');   // 1.2초를 기다리지 않고 바로 나가도 저장
+  await page.waitForSelector('.note-card');
+  await page.waitForTimeout(500);
+  check(/교우 관계/.test(S(srv.call('t.list', { tab: 'notes' }, T)).list.find((n) => n.id === note.id).body), '메모 : 쓰다가 바로 나가도 저장');
+  await shot(page, '24-선생님-교무수첩-메모목록-PC');
+  await page.goto('https://app.test/uriban/t/#home'); await settle(page);
+  check(await page.$('main .quick .qinput') !== null, '홈에도 교무수첩 빠른 추가 칸');
   check(page.errors.length === 0, '선생님 PC 화면 오류 없음 ' + page.errors.join(' | '));
   await page.setViewportSize(LAPTOP);
   await page.goto('https://app.test/uriban/t/#students'); await settle(page);
@@ -222,6 +292,12 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.goto('https://app.test/uriban/t/#seats'); await settle(page);
   await page.waitForSelector('text=지금 자리');
   await shot(page, '14b-선생님-자리-아이패드');
+  await page.goto('https://app.test/uriban/t/#todos'); await settle(page);
+  await page.waitForSelector('main .todo');
+  await shot(page, '21b-선생님-교무수첩-아이패드');
+  await page.goto('https://app.test/uriban/t/#todos/cal'); await settle(page);
+  await page.waitForSelector('.cal7 .cell');
+  await shot(page, '22b-선생님-달력-아이패드');
   check(page.errors.length === 0, '선생님 아이패드 화면 오류 없음 ' + page.errors.join(' | '));
   await page.context().close();
 }
@@ -235,6 +311,15 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.goto('https://app.test/uriban/t/'); await settle(page);
   await page.waitForSelector('text=확인할 것');
   await shot(page, '18-선생님-홈-폰');
+  await page.goto('https://app.test/uriban/t/#todos'); await settle(page);
+  await page.waitForSelector('main .todo');
+  await shot(page, '21c-선생님-교무수첩-폰');
+  await page.goto('https://app.test/uriban/t/#todos/cal'); await settle(page);
+  await page.waitForSelector('.cal7 .cell');
+  await page.click('.cal7 .cell.today');
+  await shot(page, '22c-선생님-달력-폰');
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+  check(wide <= 390, '폰 : 달력이 화면 밖으로 넘치지 않음 (' + wide + ')');
   check(page.errors.length === 0, '선생님 폰 화면 오류 없음 ' + page.errors.join(' | '));
   await page.context().close();
 }

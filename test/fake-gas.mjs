@@ -38,6 +38,7 @@ class Range {
   setNumberFormat() { return this; }
   setFontWeight() { return this; }
 }
+let sheetReads = 0;
 class Sheet {
   constructor(name) { this.name = name; this.data = []; }
   getName() { return this.name; }
@@ -45,7 +46,7 @@ class Sheet {
   getLastColumn() { let n = 0; this.data.forEach((row) => row && row.forEach((v, j) => { if (v !== '' && v !== undefined && v !== null) n = Math.max(n, j + 1); })); return n; }
   getMaxRows() { return Math.max(1000, this.data.length); }
   getMaxColumns() { return Math.max(26, this.getLastColumn()); }
-  getDataRange() { return new Range(this, 1, 1, Math.max(this.getLastRow(), 1), Math.max(this.getLastColumn(), 1)); }
+  getDataRange() { sheetReads++; return new Range(this, 1, 1, Math.max(this.getLastRow(), 1), Math.max(this.getLastColumn(), 1)); }
   getRange(r, c, nr = 1, nc = 1) { return new Range(this, r, c, nr, nc); }
   setFrozenRows() { return this; }
   deleteRow(i) { this.data.splice(i - 1, 1); }
@@ -77,6 +78,7 @@ export function makeServer(opt = {}) {
   const tries = new Map();
   let now = Date.UTC(2027, 2, 2, 0, 0, 0);   // 2027-03-02 09:00 (서울)
   let lockDepth = 0;
+  let sheetUpdated = now;   // 드라이브가 아는 시트 수정 시각 (선생님이 직접 고친 것을 흉내 : srv.touch())
   const checkSize = (k, v) => { if (String(v).length > 9000) throw new Error('스크립트 속성 하나는 9KB 까지 : ' + k); };
   const totalSize = () => [...props].reduce((n, [k, v]) => n + k.length + v.length, 0);
 
@@ -151,12 +153,22 @@ export function makeServer(opt = {}) {
       getFolderById: () => ({
         createFile: (b) => { const id = 'file' + crypto.randomBytes(10).toString('hex'); files.set(id, b); return { getId: () => id }; },
       }),
-      getFileById: (id) => { if (!files.has(id)) throw new Error('파일 없음'); return { getBlob: () => files.get(id) }; },
+      getFileById: (id) => {
+        if (books.has(id)) return { getLastUpdated: () => new FakeDate(sheetUpdated) };
+        if (!files.has(id)) throw new Error('파일 없음');
+        return { getBlob: () => files.get(id) };
+      },
     },
     ScriptApp: {
       getProjectTriggers: () => triggers.slice(),
       deleteTrigger: (t) => triggers.splice(triggers.indexOf(t), 1),
-      newTrigger: (fn) => ({ timeBased: () => ({ everyMinutes: (n) => ({ create: () => { const t = { fn, n, getHandlerFunction: () => fn }; triggers.push(t); return t; } }) }) }),
+      newTrigger: (fn) => {
+        const make = (kind, n) => ({ create: () => { const t = { fn, n, kind, getHandlerFunction: () => fn }; triggers.push(t); return t; } });
+        return {
+          timeBased: () => ({ everyMinutes: (n) => make('time', n) }),
+          forSpreadsheet: (ss) => { if (!ss || !books.has(ss.getId())) throw new Error('시트가 아님'); return { onEdit: () => make('edit'), onChange: () => make('change') }; },
+        };
+      },
     },
     UrlFetchApp: {
       fetch: (url, r = {}) => answer(url, r),
@@ -179,6 +191,8 @@ export function makeServer(opt = {}) {
   const tab = (name) => book().getSheetByName(name);
   return {
     ctx, call, run, props, cache, logs, errors, fetched, triggers, files, book, tab,
+    get reads() { return sheetReads; },
+    touch: () => { sheetUpdated = now; },
     get now() { return now; }, set now(v) { now = v; }, advance: (ms) => { now += ms; },
     devs: () => [...props.keys()].filter((k) => k.startsWith('dev:')).map((k) => JSON.parse(props.get(k))),
   };
