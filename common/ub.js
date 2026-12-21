@@ -277,6 +277,12 @@
       return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: te.encode('uriban/pw/v1|' + String(sid).trim()), iterations: 200000 }, key, 256);
     }).then(b64url);
   };
+  /** 교과 앱(학업 관리 · 에세이 · 실험)과 같은 비밀번호 값 : 글자 그대로 SHA-256, 16진수 (수업만 듣는 학생 로그인 · 비밀번호 바꾸기) */
+  UB.schoolHash = function (pw) {
+    return crypto.subtle.digest('SHA-256', te.encode(String(pw))).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) { return (b < 16 ? '0' : '') + b.toString(16); }).join('');
+    });
+  };
   var COMMON = ['12345678', '123456789', '1234567890', '87654321', 'password', 'qwerty12', 'qwer1234', 'asdf1234', 'abcd1234', '1q2w3e4r', '1qaz2wsx', 'iloveyou', '11111111'];
   /** 새 비밀번호 규칙. 괜찮으면 '' */
   UB.pwProblem = function (pw, sid, min) {
@@ -292,6 +298,21 @@
 
   /* ───────── 기기 ───────── */
   var ua = navigator.userAgent;
+  /**
+   * 다른 앱(교과 앱)을 새 창으로 : 누르자마자 빈 창을 열어 두고(창 막힘을 피하려고) 링크가 오면 그 창을 옮긴다.
+   * get() → 링크 주소(Promise). 창을 못 열었으면(막힘 · 아이폰 홈 화면 앱) 눌러서 여는 [열기] 링크를 돌려준다.
+   */
+  UB.openLink = function (get, label) {
+    var w = null;
+    if (!(UB.isIOS && UB.standalone)) {
+      try { w = window.open('', '_blank'); } catch (e) { w = null; }
+      if (w) { try { w.opener = null; w.document.title = '여는 중…'; w.document.body.innerHTML = '<p style="font:16px sans-serif;padding:24px;color:#555">여는 중…</p>'; } catch (e) { /* 그래도 옮길 수는 있다 */ } }
+    }
+    return Promise.resolve().then(get).then(function (url) {
+      if (w && !w.closed) { w.location.replace(url); return null; }
+      return UB.h('a.btn', { href: url, target: '_blank', rel: 'noopener' }, label || '열기');
+    }, function (e) { if (w) { try { w.close(); } catch (x) { /* 이미 닫힘 */ } } throw e; });
+  };
   UB.isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   UB.isAndroid = /Android/.test(ua);
   UB.standalone = (self.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
@@ -512,6 +533,8 @@
   /** 선 아이콘 (24px, 굵기 1.8). 글자와 함께 쓴다 : 아이콘만으로 뜻을 전하지 않는다 */
   var ICONS = {
     download: 'M12 3v12M7 10l5 5 5-5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
+    open: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+    flask: 'M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9',
     home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
     class: 'M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M17 11.5a2.5 2.5 0 1 0 0-5M17.5 14.6c2.3.3 3.6 2 4 4.9',
     cal: 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M8 3v4M16 3v4',

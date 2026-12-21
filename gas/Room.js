@@ -9,7 +9,7 @@ function userActions_() {
     home: home_, notices: notices_, notice: notice_, answer: answer_, file: file_, calendar: calendar_,
     attendance: myAttendance_, contact: contact_, contacts: myContacts_,
     board: board_, post: post_, write: write_, comment: comment_, delMine: delMine_,
-    seats: seats_, subscribe: subscribe_, unsubscribe: unsubscribe_, pushTest: pushTest_, password: password_,
+    seats: seats_, subscribe: subscribe_, unsubscribe: unsubscribe_, pushTest: pushTest_, password: password_, subject: subject_,
   };
 }
 function whoWord_(r) { return r === 'p' ? '학부모' : '학생'; }

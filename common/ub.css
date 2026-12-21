@@ -366,3 +366,21 @@ table.t th { font-size: 13.5px; color: var(--sub); font-weight: 600; background:
 .iconbtn.install { background: var(--highlight); color: var(--action); font-weight: 700; font-size: 14px; }
 .iconbtn.install .ic { width: 20px; height: 20px; }
 @media (max-width: 380px) { .iconbtn.install .lb { display: none; } }
+
+/* 교과 앱 (학업 관리 · 에세이 · 실험) — 학생 : 카드의 줄 단추, 선생님 : 이 화면 안에 띄우는 틀 (다른 메뉴에 다녀와도 쓰던 것이 그대로) */
+button.row { width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: var(--r-input); }
+button.row:hover { background: var(--soft); }
+button.row .t .small { display: block; }
+.subjslot:not(:empty) { margin: 8px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.shead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+.shead h2 { margin: 0; font-size: 20px; }
+.shead .sp { flex: 1; }
+.shead .btn { white-space: nowrap; }
+body.subj main { padding-bottom: 8px; }
+#sframes { max-width: 1280px; margin: 0 auto; padding: 0 var(--pad) calc(var(--nav-h) + 20px + env(safe-area-inset-bottom)); }
+#sframes iframe { display: block; width: 100%; height: calc(100vh - var(--top-h) - var(--nav-h) - 120px); min-height: 480px; border: 1px solid var(--border); border-radius: var(--r-card); background: #fff; }
+@media (min-width: 1024px) {
+  .teacher #sframes { margin-left: var(--side-w); margin-right: 0; max-width: 1680px; padding-bottom: 20px; }
+  #sframes iframe { height: calc(100vh - var(--top-h) - 110px); min-height: 560px; }
+}
+#sframes[hidden], #sframes iframe[hidden] { display: none !important; }

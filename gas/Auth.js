@@ -54,7 +54,7 @@ function unsign_(tok) {
     return JSON.parse(Utilities.base64DecodeWebSafe(s).map(function (b) { return String.fromCharCode(b & 255); }).join(''));
   } catch (e) { return null; }
 }
-/** r : 's' 학생 · 'p' 학부모 · 't' 선생님, u : 학번 (선생님은 't'), v : 비밀번호 판 */
+/** r : 's' 학생 · 'k' 수업만 듣는 학생(교과 앱 계정) · 'p' 학부모 · 't' 선생님, u : 학번 (선생님은 't'), v : 비밀번호 판 */
 function issue_(r, u, v) {
   var now = Math.floor(Date.now() / 1000);
   return sign_({ r: r, u: u, v: v, i: now, e: now + (r === 't' ? T_SEC_ : 365 * DAY_SEC_) });
@@ -97,6 +97,11 @@ function auth_(token) {
     if (p.r === 's' && pwRec_(st.sid).v !== p.v) fail_('비밀번호가 바뀌어서 다시 로그인해야 합니다.', true);
     if (p.r === 'p' && (!st.pcode || ptag_(st.pcode) !== p.v)) fail_('학부모 링크가 바뀌었습니다. 선생님께 새 링크를 받아 주세요.', true);
     who.st = st; who.sid = st.sid; who.no = st.no; who.name = st.name;
+  } else if (p.r === 'k') {
+    var ku = schoolOn_() ? schoolUser_(p.u) : null;
+    if (!ku) fail_('교과 앱 계정을 찾지 못했습니다. 선생님께 여쭤 보세요.', true);
+    if (ktag_(ku.hash) !== p.v) fail_('비밀번호가 바뀌어서 다시 로그인해야 합니다.', true);
+    who.sid = ku.sid; who.no = ''; who.name = ku.name; who.ku = ku;
   } else {
     fail_('다시 로그인해 주세요.', true);
   }
@@ -212,6 +217,7 @@ function login_(req) {
   if (!sid) fail_('학번을 넣어 주세요.');
   limit_('s:' + sid);
   var st = student_(sid);
+  if (!st && schoolOn_()) return schoolLogin_(sid, req.sh);   // 수업만 듣는 학생 (School.js)
   var rec = st ? pwRec_(sid) : null;
   var ok = false;
   if (st) ok = rec.h ? pwMatch_(rec, str_(req.h, 60)) : req.first === '1234';
@@ -280,11 +286,18 @@ function meOf_(who) {
   var c = settings_();
   var me = { role: who.r, app: str_(c['앱 이름'], 30) || '우리 반', cls: hello_().cls, teacher: str_(c['담임 이름'], 30) };
   if (who.r === 't') {
-    me.name = '선생님'; me.otp = !!who.otp;
+    me.name = '선생님'; me.otp = !!who.otp; me.school = schoolOn_();
+  } else if (who.r === 'k') {   // 수업만 듣는 학생 : 우리 반 기능 없이 교과 앱만
+    me.sid = who.sid; me.no = ''; me.name = who.name; me.cls = '';
+    me.first = who.ku.hash === SCHOOL_DEFAULT_HASH_;
+    me.board = false;
+    me.subjects = subjectsOf_(who);
+    return me;
   } else {
     me.sid = who.sid; me.no = who.no; me.name = who.name;
     me.first = who.r === 's' && !pwRec_(who.sid).h;
     me.board = who.r === 's' && (on_(c['건의함']) || on_(c['자유게시판']));
+    if (who.r === 's') me.subjects = subjectsOf_(who);
   }
   me.contact = on_(c['연락 받기']);
   me.meal = on_(c['급식 보이기']);
@@ -293,6 +306,7 @@ function meOf_(who) {
 
 /** 학생 비밀번호 바꾸기 : old · h 는 기기에서 바꾼 값 (처음 1234 일 때는 old 없이) */
 function password_(req, who) {
+  if (who.r === 'k') return schoolPassword_(req, who);
   if (who.r !== 's') fail_('학생만 바꿀 수 있습니다.');
   var h = str_(req.h, 60);
   if (!looksHashed_(h)) fail_('새 비밀번호를 다시 넣어 주세요.');

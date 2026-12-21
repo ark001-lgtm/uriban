@@ -1,7 +1,7 @@
 // 시험 : 서버(gas/)를 가짜 Apps Script 위에서 돌려 로그인 · 누가 무엇을 보나 · 알림 · 자리 · 일정을 확인한다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeServer, readyClass, clientHash, totp, fakeSub, studentLogin, parentCode, gasFiles, readGas } from './fake-gas.mjs';
+import { makeServer, readyClass, clientHash, totp, fakeSub, studentLogin, parentCode, gasFiles, readGas, withSchool, sha } from './fake-gas.mjs';
 
 const ok = (r) => { assert.equal(r.ok, true, r.error); return r; };
 const no = (r, re) => { assert.equal(r.ok, false, '막혀야 함'); if (re) assert.match(r.error, re); return r; };
@@ -524,4 +524,109 @@ test('학생 · 학부모 화면 보기 : 선생님만, 읽기만, 읽음 안 �
   no(srv.call('home', {}, v2.viewToken), /미리 보기 시간이 끝났습니다/);
   // 학생 본인 로그인은 그대로
   ok(srv.call('home', {}, studentLogin(srv, '20301').token));
+});
+
+/* ───────── 교과 앱 잇기 (School.js) ───────── */
+import crypto from 'node:crypto';
+const hmac = (payload, key) => crypto.createHmac('sha256', Buffer.from(key, 'utf8')).update(payload).digest('base64url');
+/** 교과 앱이 하는 것과 같은 확인 (School 의 hubRole_ · ssoUser_) */
+function schoolCheck(token, key, now) {
+  const p = String(token).split('.');
+  const body = p.slice(0, -1).join('.');
+  assert.equal(hmac(body, key), p[p.length - 1], '서명이 교과 앱 열쇠(교사 비밀번호 해시)와 맞음');
+  const exp = Number(p[p.length - 3]);
+  assert.ok(exp > now && exp <= now + 10 * 60000, '만료 3분 (교과 앱은 10분 넘으면 받지 않음)');
+  assert.match(p[p.length - 2], /^[0-9a-f]{16,64}$/i, '난수 모양');
+  return p;
+}
+test('교과 앱 잇기 : 설정이 없으면 꺼짐 (명단에 없는 학번은 지금처럼 막힘)', () => {
+  const { srv, T } = readyClass();
+  no(srv.call('login', { sid: '10101', h: clientHash('10101', 'k-pass-123') }), /맞지 않습니다/);
+  assert.equal(ok(srv.call('me', {}, T)).me.school, false);
+  no(srv.call('t.school', { app: 'essay' }, T), /설정되지 않았습니다/);
+  assert.deepEqual(ok(srv.call('me', {}, studentLogin(srv, '20301').token)).me.subjects, []);
+});
+
+test('교과 앱 잇기 : 선생님은 교사 관리와 같은 서명 링크로 교사 화면 · 테스트 학생 · 학생 계정', () => {
+  const { srv, T } = readyClass();
+  withSchool(srv, { key: '1234' });
+  no(srv.call('t.school', { app: 'essay' }, T), /처음 값\(1234\)/);
+  srv.cache.delete('school-key');
+  withSchool(srv, { key: 'abc123teacherhash' });
+  srv.cache.delete('school-key');
+  assert.equal(ok(srv.call('me', {}, T)).me.school, true);
+  const r = ok(srv.call('t.school', { app: 'essay' }, T));
+  assert.match(r.url, /^https:\/\/script\.google\.com\/macros\/s\/AKfycbESSAY\/exec\?hub=/);
+  const tok = decodeURIComponent(new URL(r.url).searchParams.get('hub'));
+  const p = schoolCheck(tok, 'abc123teacherhash', srv.now);
+  assert.deepEqual([p.length, p[0], p[1]], [5, 'essay', 'teacher']);
+  const t2 = ok(srv.call('t.school', { app: 'essay' }, T));
+  assert.notEqual(t2.url, r.url, '열 때마다 새 링크 (한 번만 쓰는 난수)');
+  const acc = new URL(ok(srv.call('t.school', { app: 'accounts' }, T)).url);
+  assert.equal(acc.searchParams.get('view'), 'users');
+  assert.equal(decodeURIComponent(acc.searchParams.get('hub')).split('.')[0], 'academic');
+  const test = decodeURIComponent(new URL(ok(srv.call('t.school', { app: 'experiment', role: 'test' }, T)).url).searchParams.get('hub'));
+  assert.equal(test.split('.')[1], 'test');
+  no(srv.call('t.school', { app: 'accounts', role: 'test' }, T), /테스트 학생으로 열 수 없습니다/);
+  no(srv.call('t.school', { app: 'nope' }, T), /알 수 없는 앱/);
+  no(srv.call('t.school', { app: 'essay' }, studentLogin(srv, '20301').token), /선생님만/);
+});
+
+test('교과 앱 잇기 : 우리 반 학생은 로그인 한 번으로 교과 앱 학생 화면 (#sso), 학부모 · 미리 보기는 안 됨', () => {
+  const { srv, T } = readyClass();
+  withSchool(srv, { key: 'abc123teacherhash' });
+  const kim = studentLogin(srv, '20301').token;
+  const me = ok(srv.call('me', {}, kim)).me;
+  assert.deepEqual(me.subjects.map((s) => s.id), ['academic', 'essay', 'experiment']);
+  assert.ok(ok(srv.call('home', {}, kim)).me.subjects.length === 3, '홈에도');
+  const r = ok(srv.call('subject', { app: 'essay' }, kim));
+  assert.match(r.url, /^https:\/\/ark001-lgtm\.github\.io\/student\/essay\/#sso=sso1\.essay\.20301\./);
+  const p = schoolCheck(r.url.split('#sso=')[1], 'abc123teacherhash', srv.now);
+  assert.deepEqual([p.length, p[0], p[1], p[2]], [6, 'sso1', 'essay', '20301']);
+  const lee = studentLogin(srv, '20302').token;   // 계정 시트에 없는 우리 반 학생
+  assert.deepEqual(ok(srv.call('me', {}, lee)).me.subjects, []);
+  no(srv.call('subject', { app: 'essay' }, lee), /교과 앱 계정이 없습니다/);
+  no(srv.call('subject', { app: 'nope' }, kim), /알 수 없는 앱/);
+  const code = parentCode(srv, '20301');
+  const par = ok(srv.call('parent', { code })).token;
+  assert.equal(ok(srv.call('me', {}, par)).me.subjects, undefined, '학부모에게는 교과 앱이 없다');
+  no(srv.call('subject', { app: 'academic' }, par), /학생만/);
+  const v = ok(srv.call('t.viewAs', { sid: '20301', as: 's' }, T));
+  no(srv.call('subject', { app: 'essay' }, v.viewToken), /미리 보기/);
+});
+
+test('교과 앱 잇기 : 수업만 듣는 학생은 교과 앱 계정으로 로그인 (역할 k), 우리 반 기능은 못 씀, 비밀번호 바꾸기', () => {
+  const { srv } = readyClass();
+  const { users } = withSchool(srv, { key: 'abc123teacherhash' });
+  const first = ok(srv.call('login', { sid: '10101', h: clientHash('10101', 'k-pass-123') }));
+  assert.equal(first.school, true, '기기에게 교과 앱 방식 비밀번호 값을 달라고 함');
+  assert.equal(first.token, undefined);
+  no(srv.call('login', { sid: '10101', h: 'x', sh: sha('wrong') }), /맞지 않습니다/);
+  const k = ok(srv.call('login', { sid: '10101', h: 'x', sh: sha('k-pass-123') }));
+  assert.equal(k.me.role, 'k');
+  assert.equal(k.me.name, '최수업');
+  assert.equal(k.me.first, false);
+  assert.equal(k.me.subjects.length, 3);
+  ok(srv.call('subject', { app: 'experiment' }, k.token));
+  for (const a of ['home', 'notices', 'calendar', 'board', 'seats', 'attendance', 'contact', 'subscribe']) no(srv.call(a, {}, k.token), /우리 반 학생만/);
+  const m = ok(srv.call('many', { calls: [['me'], ['home']] }, k.token));
+  assert.equal(m.results[0].ok, true);
+  assert.equal(m.results[1].ok, false);
+  no(srv.call('t.home', {}, k.token), /선생님만|우리 반 학생만/);
+  no(srv.call('login', { sid: '00000', h: 'x', sh: sha('x') }), /맞지 않습니다/, '교과 앱 테스트 학생은 들어올 수 없음');
+  // 비밀번호 바꾸기 : 계정 시트의 비밀번호 칸이 바뀌고, 예전 표는 못 씀
+  no(srv.call('password', { sh: sha('new-k-pass'), osh: sha('wrong') }, k.token), /지금 비밀번호/);
+  no(srv.call('password', { sh: sha('1234'), osh: sha('k-pass-123') }, k.token), /1234/);
+  const np = ok(srv.call('password', { sh: sha('new-k-pass'), osh: sha('k-pass-123') }, k.token));
+  assert.equal(users.getRange(3, 4).getValues()[0][0], sha('new-k-pass'));
+  no(srv.call('me', {}, k.token), /비밀번호가 바뀌어서/);
+  ok(srv.call('me', {}, np.token));
+  ok(srv.call('login', { sid: '10101', h: 'x', sh: sha('new-k-pass') }));
+  // 처음 비밀번호(1234) 학생 : 바꾸도록 (지금 비밀번호 없이)
+  const f = ok(srv.call('login', { sid: '10102', h: 'x', sh: sha('1234') }));
+  assert.equal(f.me.first, true);
+  ok(srv.call('password', { sh: sha('my-new-pass') }, f.token));
+  // 다섯 번 틀리면 잠시 막음
+  for (let i = 0; i < 5; i++) srv.call('login', { sid: '10101', h: 'x', sh: sha('bad' + i) });
+  no(srv.call('login', { sid: '10101', h: 'x', sh: sha('new-k-pass') }), /여러 번 틀려서/);
 });

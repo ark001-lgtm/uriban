@@ -34,6 +34,7 @@
   /** 다른 화면 내용을 한 번에 미리 받아 둔다 → 메뉴를 눌러도 기다리지 않는다 */
   function prefetchAll() {
     if (!me) return Promise.resolve();
+    if (me.role === 'k') return UB.prefetch([['me']]).then(function () { var s = UB.saved('me'); if (s && s.data.me) setMe(s.data.me); });
     var calls = [['me'], ['home'], ['notices'], ['calendar', monthBody(UB.today().slice(0, 7))], ['seats'], ['attendance']];
     if (me.meal) calls.push(['calendar', weekMealBody()]);
     if (me.board) calls.push(['board', { board: '건의함' }], ['board', { board: '자유게시판' }]);
@@ -108,10 +109,11 @@
   function header() {
     var app = $('appname');
     app.textContent = '';
-    app.appendChild(h('small', me.app));
+    app.appendChild(h('small', me.role === 'k' ? '수업 (학업 관리 · 수행평가)' : me.app));
     app.appendChild(document.createTextNode(UB.dayLabel()));
     $('who').textContent = me.role === 'p' ? me.name + ' 학부모' : (me.no ? me.no + '번 ' : '') + me.name;
     var bell = $('bell');
+    if (me.role === 'k') { bell.hidden = true; document.title = me.app; return; }   // 수업만 듣는 학생은 우리 반 공지가 없다
     bell.textContent = '';
     bell.appendChild(UB.icon('bell', '새 소식'));
     bell.appendChild(h('span.dot#unreadTop', { hidden: true }));
@@ -138,9 +140,10 @@
 
   /**
    * 아래 메뉴 (역할마다, 되도록 간단하게) — 학생 : 홈 · 공지 · 일정 · 전체 / 학부모 : 홈 · 가정통신문 · 일정 · 출결 · 설정
-   * (수업 관계 학생의 학업 · 수행평가는 학생 계정을 하나로 합친 뒤에 더한다)
+   * 수업만 듣는 학생(k) : 홈(교과 앱) · 전체
    */
   function navFor() {
+    if (me.role === 'k') return [['#home', 'home', '홈'], ['#more', 'all', '전체']];
     if (me.role === 'p') return [['#home', 'home', '홈'], ['#n', 'letter', '가정통신문'], ['#cal', 'cal', '일정'], ['#att', 'att', '출결'], ['#more', 'set', '설정']];
     return [['#home', 'home', '홈'], ['#n', 'notice', '공지'], ['#cal', 'cal', '일정'], ['#more', 'all', '전체']];
   }
@@ -162,7 +165,7 @@
   function markNav() {
     var parts = (location.hash || '#home').slice(1).split('/');
     var map = me && me.role === 'p' ? { home: '#home', n: '#n', cal: '#cal', att: '#att' }
-      : { home: '#home', n: '#n', cal: '#cal' };
+      : me && me.role === 'k' ? { home: '#home' } : { home: '#home', n: '#n', cal: '#cal' };
     var tab = map[parts[0]] || '#more';
     Array.prototype.forEach.call(document.querySelectorAll('#nav a'), function (a) { a.classList.toggle('on', a.getAttribute('data-k') === tab); });
   }
@@ -179,6 +182,7 @@
     var top = '#' + parts[0];
     markNav();
     var id = decodeURIComponent(parts.slice(1).join('/'));
+    if (me.role === 'k') return ({ '#more': more, '#pw': password }[top] || kHome)();
     var view = {
       '#home': home, '#n': function () { return id ? notice(id) : notices(); }, '#cal': calendar,
       '#board': function () { return board(id || '건의함'); }, '#post': function () { return post(id); }, '#write': function () { return write(id); },
@@ -206,11 +210,16 @@
       if (!s || !p) { err.textContent = '학번과 비밀번호를 넣어 주세요.'; return; }
       UB.busy(sBtn, UB.clientHash(s, p).then(function (hash) {
         return UB.api('login', { sid: s, h: hash, first: p === '1234' ? '1234' : undefined });
+      }).then(function (r) {
+        // 우리 반 명단에 없는 학번 : 교과 앱(학업 관리 · 수행평가) 계정의 비밀번호로 (그 앱과 같은 방식으로 바꿔 보낸다)
+        if (!r.school) return r;
+        return UB.schoolHash(p).then(function (sh) { return UB.api('login', { sid: s, h: 'school', sh: sh }); });
       })).then(function (r) { UB.setToken(r.token); me = r.me; if (me.first) location.hash = '#pw'; enter(); })
         .catch(function (e) { err.textContent = e.message; });
     } }, h('label.f', '학번'), sid, h('label.f', '비밀번호'), pw, h('div.btns', sBtn),
       h('p.small', '한 번 로그인하면 이 기기에서는 로그아웃을 누르기 전까지 계속 로그인되어 있습니다.'),
-      h('p.small', '비밀번호를 잊었으면 담임 선생님께 말씀드리세요. 처음 비밀번호(1234)로 되돌려 주십니다.'));
+      h('p.small', '비밀번호를 잊었으면 담임 선생님께 말씀드리세요. 처음 비밀번호(1234)로 되돌려 주십니다.'),
+      h('p.small', '우리 반이 아니고 물리 수업만 듣는 학생은 학업 관리 · 수행평가 앱의 학번 · 비밀번호로 로그인합니다.'));
     var pForm = h('form', { hidden: true, onsubmit: function (e) {
       e.preventDefault();
       err.textContent = '';
@@ -317,7 +326,42 @@
         line('일정', todayEv.length ? todayEv.map(function (e) { return (e.time ? e.time + ' ' : '') + e.title + (e.off ? ' (쉬는 날)' : ''); }).join(' · ') : '없어요'),
         r.meal && r.meal.length ? line('급식', r.meal.map(function (m) { return m.dishes.join(' · '); }).join(' / ')) : null,
         r.seat ? line(me.role === 'p' ? '자리' : '내 자리', '칠판 쪽에서 ' + r.seat.row + '번째 줄 · 왼쪽에서 ' + r.seat.col + '번째') : null);
-      page(focus, parentTip, notes, today);
+      page(focus, parentTip, notes, today, subjectsCard());
+    });
+  }
+
+  /* ───────── 교과 앱 (학업 관리 · 에세이 · 실험) : 로그인 없이 바로 ───────── */
+
+  /** 누르면 우리 반 서버가 3분짜리 한 번 쓰는 링크를 만들어 주고, 그 앱의 학생 화면이 새 창으로 열린다 */
+  function openSubject(a, btn, slot) {
+    if (UB.view) return UB.toast('미리 보기에서는 열 수 없습니다', true);
+    UB.busy(btn, UB.openLink(function () { return UB.api('subject', { app: a.id }).then(function (r) { return r.url; }); }, a.name + ' 열기')).then(function (link) {
+      if (!link) return;
+      slot.textContent = '';
+      slot.appendChild(h('p.small', '준비됐어요. 눌러서 여세요 (3분 안에) : '));
+      slot.appendChild(link);
+    }).catch(UB.oops);
+  }
+  function subjectsCard(title) {
+    var list = (me && me.subjects) || [];
+    if (!list.length) return null;
+    var slot = h('div.subjslot');
+    return card(title || '수업 (학업 관리 · 수행평가)', null,
+      h('ul.list', list.map(function (a) {
+        var b = h('button.row.subj', { type: 'button', onclick: function () { openSubject(a, b, slot); } },
+          h('span.mic', UB.icon(a.icon || 'book')), h('div.t', h('b', a.name), h('span.small', a.desc || '')), UB.icon('open'));
+        return h('li', b);
+      })), slot,
+      h('p.small', '로그인하지 않아도 바로 열립니다. 새 창에서 열려요.'));
+  }
+  /** 수업만 듣는 학생(k)의 홈 : 처음 비밀번호면 바꾸기 → 교과 앱 */
+  function kHome() {
+    show('me', null, function (r, cached) {
+      if (!cached) setMe(r.me);
+      var first = me.first ? h('div.card.primary.big', h('div.state', UB.icon('lock'), h('div', h('b', '비밀번호를 바꿔 주세요'), h('p', '처음 비밀번호(1234)를 쓰고 있어요.'), h('a.btn', { href: '#pw' }, '비밀번호 바꾸기')))) : null;
+      var ins = !first && UB.canInstall() ? h('div.card.primary.big', h('div.state', UB.icon('download'), h('div', h('b', '앱으로 설치해 주세요'), h('p', '한 번 누르면 홈 화면에 앱이 생겨요.'),
+        h('button.btn', { type: 'button', onclick: function () { UB.install().then(function (ok) { if (ok) kHome(); }); } }, '앱 설치')))) : null;
+      page(first, ins, subjectsCard('내 수업') || card('내 수업', null, h('p.empty', '열 수 있는 앱이 없어요. 선생님께 말씀드려 주세요.')));
     });
   }
 
@@ -509,6 +553,11 @@
     var out = UB.view ? null : h('button.btn.danger.wide', { onclick: function (e) { logout(e.currentTarget); } }, '로그아웃');
     var item = function (href, icon, text) { return h('li', h('a.row', { href: href }, h('span.mic', UB.icon(icon)), h('div.t', h('b', text)))); };
     var p = me.role === 'p';
+    if (me.role === 'k') {
+      return page(card(null, null, h('ul.list', item('#home', 'book', '내 수업'), item('#pw', 'lock', '비밀번호 바꾸기'))),
+        card('화면 밝기', null, UB.theme.picker()), UB.installCard(),
+        card(null, null, h('p.small', '수업 학생 · ', me.sid, ' ', me.name), out));
+    }
     page(card(null, null, h('ul.list',
       p ? null : item('#att', 'att', '내 출결'),
       item('#seats', 'seat', p ? '우리 아이 자리' : '자리'),
@@ -590,6 +639,7 @@
   }
 
   function password() {
+    if (me.role === 'k') return kPassword();
     if (me.role !== 's') return go('#more');
     var old = h('input', { type: 'password', autocomplete: 'current-password' });
     var pw1 = h('input', { type: 'password', autocomplete: 'new-password' });
@@ -615,6 +665,33 @@
       } }, me.first ? null : [h('label.f', '지금 비밀번호'), old], h('label.f', '새 비밀번호 (8글자 이상)'), pw1, h('label.f', '새 비밀번호 한 번 더'), pw2, err,
         h('div.btns', btn, me.first ? h('a.btn.gray', { href: '#home' }, '다음에') : null)),
       h('p.small', '비밀번호는 이 기기에서 잠근 뒤 보내므로 선생님도 볼 수 없습니다. 잊으면 선생님이 1234 로 되돌려 주십니다.')));
+  }
+
+  /** 수업만 듣는 학생 : 교과 앱(학업 관리 · 수행평가) 계정의 비밀번호를 바꾼다 — 그 앱들도 같은 비밀번호를 쓴다 */
+  function kPassword() {
+    var old = h('input', { type: 'password', autocomplete: 'current-password' });
+    var pw1 = h('input', { type: 'password', autocomplete: 'new-password' });
+    var pw2 = h('input', { type: 'password', autocomplete: 'new-password' });
+    var err = h('p.err');
+    var btn = h('button.btn', { type: 'submit' }, '바꾸기');
+    page(card('비밀번호 바꾸기', null, me.first ? h('p', '처음 비밀번호(1234)는 누구나 압니다. ', h('b', '나만 아는 비밀번호'), '로 바꿔 주세요.') : null,
+      h('form', { onsubmit: function (e) {
+        e.preventDefault();
+        err.textContent = '';
+        var bad = UB.pwProblem(pw1.value, me.sid);
+        if (bad) { err.textContent = bad; return; }
+        if (pw1.value !== pw2.value) { err.textContent = '새 비밀번호 두 칸이 다릅니다.'; return; }
+        UB.busy(btn, Promise.all([me.first ? '' : UB.schoolHash(old.value), UB.schoolHash(pw1.value)]).then(function (x) {
+          return UB.api('password', { osh: x[0] || undefined, sh: x[1] });
+        })).then(function () {
+          me.first = false;
+          UB.save('me', { me: me });
+          UB.toast('비밀번호를 바꿨습니다');
+          go('#home');
+        }).catch(function (e2) { err.textContent = e2.message; });
+      } }, me.first ? null : [h('label.f', '지금 비밀번호'), old], h('label.f', '새 비밀번호 (8글자 이상)'), pw1, h('label.f', '새 비밀번호 한 번 더'), pw2, err,
+        h('div.btns', btn, me.first ? h('a.btn.gray', { href: '#home' }, '다음에') : null)),
+      h('p.small', '학업 관리 · 에세이 · 실험 수행평가 앱도 이 비밀번호로 바뀝니다. 잊으면 선생님이 1234 로 되돌려 주십니다.')));
   }
 
   start();

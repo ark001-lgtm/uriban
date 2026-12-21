@@ -13,7 +13,7 @@ function teacherActions_() {
     't.seatsShuffle': tSeatsShuffle_, 't.seatsApply': tSeatsApply_,
     't.students': tStudents_, 't.studentsPaste': tStudentsPaste_, 't.resetPw': tResetPw_, 't.newParent': tNewParent_,
     't.settings': tSettings_, 't.settingsSave': tSettingsSave_, 't.refresh': tRefresh_,
-    't.viewAs': tViewAs_,
+    't.viewAs': tViewAs_, 't.school': tSchool_,
   };
 }
 

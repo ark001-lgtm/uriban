@@ -4,7 +4,7 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
-import { readyClass, makeServer, totp, parentCode } from './fake-gas.mjs';
+import { readyClass, makeServer, totp, parentCode, withSchool } from './fake-gas.mjs';
 
 const require = createRequire('C:/Users/user/work/test/package.json');
 const { chromium } = require('playwright-core');
@@ -73,6 +73,9 @@ async function open(kind, size, opt = {}) {
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(out), headers: { 'Access-Control-Allow-Origin': '*' } });
   });
   await ctx.route('https://cdn.jsdelivr.net/**', (r) => r.abort());
+  // 교과 앱(가짜) : 교사 화면(script.google.com) · 학생 화면(GitHub Pages). 받은 주소를 그대로 보여 준다
+  await ctx.route('https://script.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset=utf-8><title>교과 앱</title><h1>가짜 교과 앱</h1><p id=u></p><input id=keep><script>u.textContent=location.href</script>' }));
+  await ctx.route('https://ark001-lgtm.github.io/student/**', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset=utf-8><title>학생 화면</title><h1>가짜 학생 화면</h1><p id=u></p><script>u.textContent=location.href</script>' }));
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -515,6 +518,97 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await tp.evaluate(() => { const e = new Event('beforeinstallprompt'); e.prompt = () => {}; e.userChoice = Promise.resolve({ outcome: 'dismissed' }); window.dispatchEvent(e); });
   check(!(await tp.$eval('#installTop', (b) => b.hidden)), '선생님 위 막대에도 [앱 설치]');
   await tp.context().close();
+}
+
+// ⑨ 교과 앱 잇기 : 우리 반 학생은 [수업] 카드로 바로, 수업만 듣는 학생은 교과 앱 계정으로 로그인, 선생님은 [교과 업무]가 이 화면 안에
+{
+  withSchool(srv, { key: 'abc123teacherhash' });
+  // 우리 반 학생 (20301 은 계정 시트에도 있다)
+  const page = await open('s', PHONE, { mobile: true, token: kim });
+  await page.goto('https://app.test/uriban/s/'); await settle(page);
+  await page.waitForSelector('text=수업 (학업 관리 · 수행평가)', { timeout: 15000 });
+  check((await page.$$('button.row.subj')).length === 3, '우리 반 학생 홈 : 수업 카드에 학업 관리 · 에세이 · 실험');
+  await page.locator('.card:has(button.row.subj)').screenshot({ path: path.join(OUT, '60-학생-수업카드-폰.png') });
+  const [pop] = await Promise.all([page.waitForEvent('popup'), page.click('button.row.subj:has-text("에세이")')]);
+  await pop.waitForFunction(() => /가짜 학생 화면/.test(document.body.innerText), null, { timeout: 10000 });
+  const purl = await pop.$eval('#u', (e) => e.textContent);
+  check(/^https:\/\/ark001-lgtm\.github\.io\/student\/essay\/#sso=sso1\.essay\.20301\./.test(purl), '누르면 새 창에 에세이 학생 화면 (#sso= 링크, 로그인 없이)');
+  check(page.errors.length === 0, '수업 카드 오류 없음 ' + page.errors.join(' | '));
+  await page.context().close();
+
+  // 수업만 듣는 학생 : 우리 반 명단에 없는 학번 → 교과 앱 비밀번호로
+  const k = await open('s', PHONE, { mobile: true });
+  await k.goto('https://app.test/uriban/s/');
+  await k.waitForSelector('form input[inputmode=numeric]');
+  await k.fill('form input[inputmode=numeric]', '10101');
+  await k.fill('form input[type=password]', 'wrong-pass');
+  await k.click('form button[type=submit]');
+  await k.waitForFunction(() => /맞지 않습니다/.test(document.querySelector('.err').textContent), null, { timeout: 15000 });
+  check(true, '수업 학생 : 틀린 비밀번호는 막힘');
+  await k.fill('form input[type=password]', 'k-pass-123');
+  await k.click('form button[type=submit]');
+  await k.waitForSelector('text=내 수업', { timeout: 15000 });
+  const nav = await k.$$eval('#nav a', (as) => as.map((a) => a.textContent.trim()));
+  check(nav.join(',') === '홈,전체', '수업 학생 아래 메뉴 : 홈 · 전체만 (' + nav.join(',') + ')');
+  check(await k.$eval('#bell', (b) => b.hidden), '수업 학생 : 알림 종(우리 반 공지) 없음');
+  check(/최수업/.test(await k.$eval('#who', (e) => e.textContent)), '이름이 위에 보임');
+  check((await k.$$('button.row.subj')).length === 3, '수업 학생 홈 : 교과 앱 셋');
+  await shot(k, '61-수업학생-홈-폰');
+  await k.goto('https://app.test/uriban/s/#n'); await settle(k);
+  check(!/공지 · 가정통신문/.test(await k.innerText('main')), '수업 학생은 우리 반 공지 화면을 못 봄');
+  await k.goto('https://app.test/uriban/s/#pw');
+  await k.waitForSelector('text=학업 관리 · 에세이 · 실험 수행평가 앱도');
+  const pws = await k.$$('form input[type=password]');
+  await pws[0].fill('k-pass-123'); await pws[1].fill('new-k-pass-9'); await pws[2].fill('new-k-pass-9');
+  await k.click('form button[type=submit]');
+  await k.waitForSelector('text=내 수업');
+  check(srv.run('schoolUser_("10101", true).hash') === require('node:crypto').createHash('sha256').update('new-k-pass-9').digest('hex'), '수업 학생 비밀번호를 바꾸면 계정 시트(교과 앱 비밀번호)가 바뀜');
+  await k.reload(); await k.waitForSelector('text=내 수업', { timeout: 15000 });
+  check(true, '비밀번호를 바꾼 뒤에도 로그인 유지 (새 표)');
+  check(k.errors.length === 0, '수업 학생 화면 오류 없음 ' + k.errors.join(' | '));
+  await k.context().close();
+
+  // 선생님 : 교과 업무 (PC 는 이 화면 안에, 다른 메뉴에 다녀와도 그대로)
+  const tp = await open('t', PC, { token: T });
+  await tp.goto('https://app.test/uriban/t/'); await settle(tp);
+  await tp.waitForSelector('text=오늘의 업무');
+  check(await tp.$('#side a[href="#subj/essay"]') !== null, '옆 메뉴에 교과 업무 (학업 관리 · 에세이 · 실험 · 학생 계정)');
+  await tp.click('#side a[href="#subj/essay"]');
+  await tp.waitForFunction(() => { const f = document.querySelector('#sframes iframe:not([hidden])'); return f && /hub=/.test(f.src); }, null, { timeout: 10000 });
+  const src = await tp.$eval('#sframes iframe:not([hidden])', (f) => f.src);
+  check(/^https:\/\/script\.google\.com\/macros\/s\/AKfycbESSAY\/exec\?hub=essay\.teacher\./.test(src), '에세이 : 교사 관리와 같은 서명 링크로 이 화면 안에 열림');
+  check(await tp.$eval('#side a[href="#subj/essay"]', (a) => a.classList.contains('on')) && !(await tp.$eval('#side a[href="#subj/academic"]', (a) => a.classList.contains('on'))), '고른 앱만 옆 메뉴에 표시');
+  const fr = tp.frameLocator('#sframes iframe:not([hidden])');
+  await fr.locator('#keep').fill('쓰던 내용');
+  await shot(tp, '62-선생님-교과업무-PC');
+  await tp.click('#side a[href="#home"]'); await tp.waitForSelector('text=오늘의 업무');
+  check(await tp.$eval('#sframes', (l) => l.hidden), '다른 메뉴로 가면 교과 앱은 숨김');
+  await tp.click('#side a[href="#subj/essay"]');
+  await tp.waitForTimeout(300);
+  check(await fr.locator('#keep').inputValue() === '쓰던 내용', '돌아오면 쓰던 것이 그대로 (다시 열지 않음)');
+  await tp.click('#side a[href="#subj/accounts"]');
+  await tp.waitForFunction(() => { const f = document.querySelector('#sframes iframe:not([hidden])'); return f && /view=users/.test(f.src); }, null, { timeout: 10000 });
+  check(true, '학생 계정 : 학업 관리의 계정 화면으로');
+  check(!(await tp.$('button:has-text("테스트 학생으로 보기")')), '학생 계정에는 테스트 학생 단추 없음');
+  await tp.click('#side a[href="#subj/experiment"]');
+  await tp.waitForSelector('button:has-text("테스트 학생으로 보기")');
+  const [tpop] = await Promise.all([tp.waitForEvent('popup'), tp.click('button:has-text("테스트 학생으로 보기")')]);
+  await tpop.waitForFunction(() => /가짜 교과 앱/.test(document.body.innerText), null, { timeout: 10000 });
+  check(/hub=experiment\.test\./.test(await tpop.$eval('#u', (e) => e.textContent)), '[테스트 학생으로 보기] : 새 창에 테스트 학생 링크');
+  await tp.goto('https://app.test/uriban/t/#home'); await settle(tp);
+  await tp.waitForSelector('.card:has-text("교과 업무") a[href="#subj/academic"]');
+  check(true, '홈의 교과 업무 카드에 바로 가기');
+  check(tp.errors.length === 0, '선생님 교과 업무 오류 없음 ' + tp.errors.join(' | '));
+  await tp.context().close();
+  for (const [size, name] of [[IPAD, '63-선생님-교과업무-iPad'], [PHONE, '64-선생님-교과업무-폰']]) {
+    const t2 = await open('t', size, { token: T, mobile: size === PHONE });
+    await t2.goto('https://app.test/uriban/t/#subj/academic'); await settle(t2);
+    await t2.waitForFunction(() => { const f = document.querySelector('#sframes iframe:not([hidden])'); return f && /hub=academic/.test(f.src); }, null, { timeout: 10000 });
+    await t2.waitForTimeout(300);
+    await shot(t2, name);
+    check(t2.errors.length === 0, name + ' 오류 없음 ' + t2.errors.join(' | '));
+    await t2.context().close();
+  }
 }
 
 await browser.close();

@@ -1,3 +1,4 @@
 node_modules/
 *.log
 .clasp.json
+gas/Config.js

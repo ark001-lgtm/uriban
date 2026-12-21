@@ -46,6 +46,8 @@
       ['t.list', attBody(ym)], ['t.settings'], ['t.devices'], ['t.sends']]).then(function () {
       var st = UB.saved('t.students');
       if (st) roster = st.data.list;
+      var sm = UB.saved('me');
+      if (me && sm && sm.data.me) me.school = sm.data.me.school;   // 교과 앱 연결이 켜졌는지
     });
   }
   function failed(e) {
@@ -97,6 +99,7 @@
 
   function showLogin(msg) {
     hideMenus();
+    dropFrames();
     $('who').textContent = '';
     loading();
     UB.api('tstatus').then(function (st) {
@@ -164,10 +167,14 @@
 
   /* ───────── 메뉴 : PC 는 왼쪽 옆 메뉴(접기), 휴대폰 · 태블릿은 아래 메뉴 + [메뉴] 서랍 ───────── */
 
+  /** 교과 앱 : [id, 아이콘, 이름, 설명] — 학생 계정은 학업 관리의 '계정 및 과목 관리' (세 앱이 같은 계정) */
+  var SUBJ = [['academic', 'book', '학업 관리', '수업 자료 · 과제 · 성적 · 세특'], ['essay', 'note', '에세이 수행평가', '에세이 과제 · 채점'],
+    ['experiment', 'flask', '실험 수행평가', '계획서 · 보고서 · 동료평가'], ['accounts', 'person', '학생 계정', '학생 계정 · 수강 과목 · 비밀번호 되돌리기']];
   var MENU = [
     [null, [['#home', 'home', '홈']]],
     ['담임 업무', [['#n', 'notice', '공지 · 가정통신문'], ['#att', 'att', '출결'], ['#contacts', 'inbox', '연락'], ['#cal', 'cal', '일정'], ['#todos', 'note', '교무수첩'],
       ['#board', 'chat', '게시판'], ['#seats', 'seat', '자리']]],
+    ['교과 업무', SUBJ.map(function (a) { return ['#subj/' + a[0], a[1], a[2]]; })],
     ['학생 · 보호자', [['#students', 'person', '학생 명단'], ['#view', 'eye', '학생 · 학부모 화면 보기']]],
     ['알림', [['#push', 'send', '알림 보내기']]],
     ['시스템', [['#settings', 'set', '설정']]],
@@ -358,6 +365,73 @@
     getTok();
   }
 
+  /* ───────── 교과 업무 (학업 관리 · 에세이 · 실험 · 학생 계정) ─────────
+   * 교사 관리 사이트와 같은 서명 링크(3분 안에 한 번)를 서버에서 받아 이 화면 안에 띄운다 → 교과 앱에 따로 로그인하지 않는다.
+   * 띄운 앱은 다른 메뉴에 다녀와도 그대로 (쓰던 것이 날아가지 않게). 로그아웃 · 로그인 만료면 닫는다. */
+  var frames = {};
+  function frameLayer() {
+    var l = $('sframes');
+    if (!l) { l = h('div#sframes', { hidden: true }); main.parentNode.insertBefore(l, main.nextSibling); }
+    return l;
+  }
+  function hideFrames() {
+    document.body.classList.remove('subj');
+    var l = $('sframes');
+    if (l) l.hidden = true;
+  }
+  function dropFrames() {
+    hideFrames();
+    var l = $('sframes');
+    if (l) l.remove();
+    frames = {};
+  }
+  function subjLink(id, role) { return UB.api('t.school', { app: id, role: role || 'teacher' }).then(function (r) { return r.url; }); }
+  function subjPage(id, moved) {
+    var a = SUBJ.filter(function (x) { return x[0] === id; })[0] || SUBJ[0];
+    id = a[0];
+    if (!me.school) {
+      hideFrames();
+      return page(card(a[2], null, h('p', '교과 앱 연결이 아직 설정되지 않았습니다.'), h('p.small', '서버를 다시 올리면 켜집니다. 그동안은 교사 관리 사이트에서 여세요.')));
+    }
+    if (!moved && frames[id]) return;   // 다시 그리기(돌아오기 · 새로 고침)에서는 띄운 앱을 건드리지 않는다
+    var slot = h('div.subjslot');
+    var win = function (role, label, cls) {
+      var b = h('button.btn.small' + (cls || ''), { type: 'button', onclick: function () {
+        UB.busy(b, UB.openLink(function () { return subjLink(id, role); }, a[2] + ' 열기')).then(function (link) {
+          if (!link) return;
+          slot.textContent = '';
+          slot.appendChild(h('span.small', '창이 막혀서 열지 못했습니다. 눌러서 여세요 (3분 안에) : '));
+          slot.appendChild(link);
+        }).catch(UB.oops);
+      } }, label);
+      return b;
+    };
+    var status = h('span.small', { role: 'status' });
+    var load = function () {
+      var f = frames[id];
+      status.textContent = '여는 중…';
+      return subjLink(id).then(function (url) {
+        f.src = url;
+        status.textContent = new Date().toTimeString().slice(0, 5) + '에 열었습니다';
+      }).catch(function (e) { status.textContent = ''; slot.textContent = ''; slot.appendChild(h('p.err', e.message)); });
+    };
+    var reload = h('button.btn.small.gray', { type: 'button', onclick: load }, '다시 열기');
+    page(h('div.shead', h('h2', a[2]), h('span.small', a[3]), h('span.sp'), status, reload,
+      win('teacher', '새 창으로', '.gray'), id !== 'accounts' ? win('test', '테스트 학생으로 보기', '.gray') : null), slot);
+    var l = frameLayer();
+    Object.keys(frames).forEach(function (k) { frames[k].hidden = k !== id; });
+    document.body.classList.add('subj');
+    l.hidden = false;
+    if (!frames[id]) {
+      frames[id] = h('iframe', { title: a[2] + ' (교과 앱)', referrerPolicy: 'no-referrer' });
+      l.appendChild(frames[id]);
+      load();
+    } else {
+      frames[id].hidden = false;
+      status.textContent = '열어 둔 화면';
+    }
+  }
+
   function enter() {
     $('appname').textContent = (me.app || '우리 반') + ' · 선생님';
     $('who').textContent = me.cls && (me.app || '').indexOf(me.cls) < 0 ? me.cls : '';
@@ -391,18 +465,21 @@
     var hash = location.hash || '#home';
     var parts = hash.slice(1).split('/');
     var top = '#' + parts[0];
+    var key = top === '#subj' ? '#subj/' + (parts[1] || 'academic') : top;
     Array.prototype.forEach.call(document.querySelectorAll('#side a, #tnav a'), function (a) {
-      var on = a.getAttribute('data-k') === top;
+      var on = a.getAttribute('data-k') === key;
       a.classList.toggle('on', on);
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     var on = document.querySelector('#side a.on');
     if (moved && on && on.scrollIntoView && wide.matches) on.scrollIntoView({ block: 'nearest' });
     if (top !== '#view') viewMsg = null;
+    if (top !== '#subj') hideFrames();
     var id = decodeURIComponent(parts.slice(1).join('/'));
     ({ '#home': home, '#n': function () { return id ? noticeStatus(id) : notices(); }, '#push': pushPage, '#att': attendance, '#contacts': contacts,
       '#cal': calendar, '#todos': todos, '#board': function () { return board(id || '건의함'); }, '#seats': seats, '#students': students, '#settings': settings,
       '#view': function () { return viewAs(parts.slice(1).join('/')); },
+      '#subj': function () { return subjPage(parts[1] || 'academic', moved); },
     }[top] || home)();
   }
 
@@ -466,8 +543,8 @@
       r.students ? null : h('p.err', '학생 명단이 비어 있습니다. [학생 명단]에서 붙여 넣으세요.'));
     var nts = card('최근 공지', h('a.small', { href: '#n' }, '모두'), r.notices.length ? h('ul.list', r.notices.map(noticeRow)) : h('p.empty', '공지가 없습니다'),
       h('div.btns', h('a.btn.small', { href: '#n' }, '새 공지')));
-    var subj = h('div.card.soft', h('div.state', UB.icon('book'), h('div', h('b', '교과 업무 (성적 · 수행평가 · 과제 · 세특)'),
-      h('p.small', '교사 관리 사이트와 한 번 로그인으로 합친 뒤 여기에 보입니다. 지금은 교사 관리 사이트에서 여세요.'))));
+    var subj = card('교과 업무', null, h('div.qacts', SUBJ.map(function (x) { return act('#subj/' + x[0], x[1], x[2]); })),
+      h('p.small', '성적 · 수행평가 · 과제 · 세특. 따로 로그인하지 않고 여기서 바로 엽니다.'));
     today.classList.add('s4'); quickRun.classList.add('s4', 'qrun'); cls.classList.add('s4'); nts.classList.add('s6'); subj.classList.add('s6');
     page(h('div.bento', calCard, dayCard, today, quickRun, cls, nts, subj), myPushCard(), UB.installCard('알림'),
       cached ? h('p.small.sys', UB.icon('info'), ' 저장해 둔 내용 · 새 내용을 받는 중') : h('p.small.sys', UB.icon('ok'), ' 서버 연결 정상 · ' + new Date().toTimeString().slice(0, 5) + ' 확인'));
