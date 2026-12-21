@@ -213,6 +213,19 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.context().close();
 }
 
+// ④-2 선생님 : 아이패드 가로
+{
+  const page = await open('t', IPAD, { token: T });
+  await page.goto('https://app.test/uriban/t/'); await settle(page);
+  await page.waitForSelector('text=확인할 것');
+  await shot(page, '10b-선생님-홈-아이패드');
+  await page.goto('https://app.test/uriban/t/#seats'); await settle(page);
+  await page.waitForSelector('text=지금 자리');
+  await shot(page, '14b-선생님-자리-아이패드');
+  check(page.errors.length === 0, '선생님 아이패드 화면 오류 없음 ' + page.errors.join(' | '));
+  await page.context().close();
+}
+
 // ⑤ 선생님 : 폰
 {
   const page = await open('t', PHONE, { mobile: true, token: T });
