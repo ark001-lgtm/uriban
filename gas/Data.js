@@ -1,0 +1,279 @@
+/**
+ * Data.js — 구글 시트 「우리 반 데이터」 읽고 쓰기
+ *  · 탭마다 1행이 머리줄. 서버는 머리줄 글자로 열을 찾으므로 선생님이 열 순서를 바꾸거나 열을 더해도 된다.
+ *  · 읽기는 10분 동안 기억해 두고 (구글 시트는 느리다), 앱에서 쓸 때와 선생님 앱의 [다시 불러오기] 때 새로 읽는다.
+ *    선생님이 시트를 직접 고치면 10분 안에 앱에 보인다.
+ *  · 모든 칸은 글자로 쓴다 (날짜 · 학번이 숫자 · 날짜로 바뀌지 않게).
+ */
+var TABS_ = {
+  settings: { title: '설정', id: 'key', cols: [['key', '항목'], ['value', '값'], ['note', '설명']] },
+  students: { title: '학생', id: 'sid', cols: [['no', '번호'], ['name', '이름'], ['sid', '학번'], ['pcode', '학부모 코드'], ['pw', '비밀번호'], ['memo', '메모']] },
+  notices: {
+    title: '공지', cols: [['id', 'ID'], ['kind', '종류'], ['title', '제목'], ['body', '내용'], ['files', '첨부'], ['important', '알림'], ['target', '대상'],
+      ['ack', '확인 받기'], ['publishAt', '게시 시각'], ['pushed', '알림 보냄'], ['state', '상태'], ['created', '올린 시각'], ['updated', '고친 시각']],
+  },
+  reads: { title: '공지 확인', cols: [['id', 'ID'], ['nid', '공지 ID'], ['sid', '학번'], ['name', '이름'], ['who', '누가'], ['answer', '답'], ['at', '시각']] },
+  attendance: {
+    title: '출결', cols: [['id', 'ID'], ['date', '날짜'], ['sid', '학번'], ['name', '이름'], ['type', '구분'], ['reason', '사유'], ['period', '교시'],
+      ['doc', '서류'], ['memo', '메모 (선생님만)'], ['created', '적은 시각']],
+  },
+  contacts: {
+    title: '연락', cols: [['id', 'ID'], ['at', '시각'], ['sid', '학번'], ['name', '이름'], ['who', '누가'], ['kind', '종류'], ['date', '날짜'],
+      ['text', '내용'], ['done', '확인'], ['reply', '선생님 답']],
+  },
+  events: { title: '학급 일정', cols: [['id', 'ID'], ['date', '날짜'], ['end', '끝'], ['title', '제목'], ['body', '내용'], ['target', '대상']] },
+  todos: {
+    title: '교무수첩', cols: [['id', 'ID'], ['title', '할 일'], ['memo', '메모'], ['due', '마감'], ['tag', '분류'], ['important', '중요'],
+      ['done', '완료'], ['doneAt', '완료 시각'], ['created', '만든 시각']],
+  },
+  posts: {
+    title: '게시판', cols: [['id', 'ID'], ['board', '게시판'], ['title', '제목'], ['body', '내용'], ['sid', '학번'], ['name', '이름'],
+      ['state', '상태'], ['answer', '선생님 답'], ['answerAt', '답 시각'], ['created', '시각']],
+  },
+  comments: { title: '댓글', cols: [['id', 'ID'], ['pid', '글 ID'], ['sid', '학번'], ['name', '이름'], ['body', '내용'], ['state', '상태'], ['created', '시각']] },
+  seatlog: { title: '자리 기록', cols: [['id', 'ID'], ['at', '바꾼 때'], ['grid', '배치 (번호)'], ['memo', '메모']] },
+  sends: {
+    title: '알림 기록', cols: [['id', 'ID'], ['at', '시각'], ['title', '제목'], ['body', '내용'], ['to', '받는 사람'], ['sent', '보냄'],
+      ['failed', '못 보냄'], ['why', '못 보낸 까닭']],
+  },
+};
+var SEAT_TAB_ = '자리';
+var SHOW_ = '보임', HIDE_ = '숨김', GONE_ = '지움';
+
+/** 설정 탭에 처음 넣는 항목 [항목, 값, 설명] */
+var SETTINGS_ = [
+  ['앱 이름', '우리 반', '앱 맨 위와 알림에 보이는 이름'],
+  ['학교 이름', '평택여자고등학교', '나이스에서 학사일정 · 급식을 가져올 때 씁니다 (정식 이름)'],
+  ['학년', '', '숫자만 (예 : 2). 나이스 학사일정에서 우리 학년 행사만 고릅니다'],
+  ['반', '', '숫자만 (예 : 3)'],
+  ['담임 이름', '', '학생 · 학부모 화면에 보입니다 (예 : 김○○ 선생님)'],
+  ['나이스 인증키', '', 'open.neis.go.kr 에서 무료로 받습니다. 비워 두면 학사일정 · 급식을 조금만 가져옵니다'],
+  ['급식 보이기', '켬', '켬 / 끔'],
+  ['건의함', '켬', '켬 / 끔. 실명이고, 쓴 학생 본인과 선생님만 봅니다'],
+  ['자유게시판', '켬', '켬 / 끔. 학생끼리 실명으로 보입니다 (선생님이 숨길 수 있음). 학부모는 못 봅니다'],
+  ['연락 받기', '켬', '학생 · 학부모가 결석 · 지각 · 조퇴 등을 앱으로 선생님께 알리기 : 켬 / 끔'],
+  ['내일 일정 알림', '켬', '다음 날 학급 일정이 있으면 저녁 7시에 학생 · 학부모에게 알림 : 켬 / 끔'],
+  ['할 일 아침 알림', '켬', '오늘까지인 교무수첩 할 일을 아침 7시 30분에 선생님께 알림 : 켬 / 끔'],
+  ['자리 크기', '6x6', '자리 바꾸기 : 줄 수 x 한 줄의 자리 수 (칠판 쪽이 1줄, 칠판을 볼 때 왼쪽이 1칸)'],
+  ['자리 짝', '2', '옆으로 붙은 책상 수 (2 = 두 명씩 짝, 1 = 모두 따로)'],
+  ['자리 빈칸', '', '앉지 않는 자리 (줄-칸). 예 : 6-5, 6-6'],
+  ['자리 고정', '', '늘 같은 자리 (번호=줄-칸). 예 : 7=1-1'],
+  ['자리 앞쪽', '', '앞 두 줄에 앉힐 학생 번호 (시력 등). 예 : 3, 15'],
+  ['자리 떨어뜨리기', '', '짝 · 앞뒤 · 옆이 되지 않게 할 두 학생 번호. 예 : 4/9, 12/20'],
+  ['자리 같은 짝 피하기', '켬', '지난 두 번의 짝과 다시 짝이 되지 않게 : 켬 / 끔'],
+];
+
+var MEMO_ = {};     // 요청 하나 안에서 다시 읽지 않게
+var CACHE_SEC_ = 600, CHUNK_ = 90000;
+
+/** 데이터 시트 (create : 없으면 만든다 — setup 에서만) */
+function book_(create) {
+  if (MEMO_.book) return MEMO_.book;
+  var id = props_().getProperty('sheet');
+  if (id) return (MEMO_.book = SpreadsheetApp.openById(id));
+  if (!create) fail_('선생님이 아직 처음 설정(setup)을 하지 않았습니다.');
+  var ss = SpreadsheetApp.create('우리 반 데이터');
+  props_().setProperty('sheet', ss.getId());
+  return (MEMO_.book = ss);
+}
+
+/** 첨부 파일 폴더 (공개 링크 없이 선생님 드라이브에만) */
+function folder_(create) {
+  var id = props_().getProperty('folder');
+  if (id) return DriveApp.getFolderById(id);
+  if (!create) fail_('첨부 폴더가 없습니다. 선생님이 setup 을 다시 실행해 주세요.');
+  var f = DriveApp.createFolder('우리 반 첨부 파일');
+  props_().setProperty('folder', f.getId());
+  return f;
+}
+
+/** 탭 (없으면 머리줄과 함께 만든다. 없어진 머리줄은 맨 뒤에 다시 만든다) */
+function tab_(key) {
+  var T = TABS_[key];
+  var ss = book_();
+  var sh = ss.getSheetByName(T.title);
+  if (!sh) {
+    sh = ss.insertSheet(T.title);
+    sh.getRange(1, 1, Math.max(sh.getMaxRows(), 2), T.cols.length).setNumberFormat('@');
+    sh.getRange(1, 1, 1, T.cols.length).setValues([T.cols.map(function (c) { return c[1]; })]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    return sh;
+  }
+  var head = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(function (h) { return String(h).trim(); });
+  var missing = T.cols.filter(function (c) { return head.indexOf(c[1]) < 0; });
+  if (missing.length) {
+    var at = head.filter(String).length ? sh.getLastColumn() + 1 : 1;
+    sh.getRange(1, at, 1, missing.length).setValues([missing.map(function (c) { return c[1]; })]).setFontWeight('bold');
+  }
+  return sh;
+}
+
+function ensureTabs_() {
+  Object.keys(TABS_).forEach(tab_);
+  var ss = book_();
+  if (!ss.getSheetByName(SEAT_TAB_)) ss.insertSheet(SEAT_TAB_);
+  var first = ss.getSheets()[0];
+  if (first && first.getName() !== TABS_.settings.title && first.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(first);
+  var have = rows_('settings', true).map(function (r) { return r.key; });
+  var add = SETTINGS_.filter(function (s) { return have.indexOf(s[0]) < 0; });
+  add.forEach(function (s) { insert_('settings', { key: s[0], value: s[1], note: s[2] }); });
+}
+
+/** 칸 값 → 글자 */
+function cell_(v) {
+  if (Object.prototype.toString.call(v) === '[object Date]') {
+    var hm = fmt_(v, 'HH:mm');
+    return hm === '00:00' ? fmt_(v, 'yyyy-MM-dd') : fmt_(v, 'yyyy-MM-dd HH:mm');
+  }
+  if (v === true) return 'O';
+  if (v === false || v === null || v === undefined) return '';
+  return String(v).trim();
+}
+
+/** 시트에서 바로 읽기 { sh, col: {코드이름: 열번호(0부터)}, values } */
+function readSheet_(key) {
+  var T = TABS_[key];
+  var sh = tab_(key);
+  var values = sh.getDataRange().getValues();
+  var head = (values[0] || []).map(function (h) { return String(h).trim(); });
+  var col = {};
+  T.cols.forEach(function (c) { col[c[0]] = head.indexOf(c[1]); });
+  return { sh: sh, col: col, values: values };
+}
+
+function toObjs_(key, r) {
+  var T = TABS_[key];
+  var out = [];
+  for (var i = 1; i < r.values.length; i++) {
+    var row = r.values[i];
+    var o = {};
+    var any = false;
+    T.cols.forEach(function (c) {
+      var j = r.col[c[0]];
+      o[c[0]] = j >= 0 ? cell_(row[j]) : '';
+      if (o[c[0]]) any = true;
+    });
+    if (any) out.push(o);
+  }
+  return out;
+}
+
+/** 탭의 모든 줄 (객체 목록). fresh : 기억한 것 말고 시트에서 */
+function rows_(key, fresh) {
+  if (!fresh && MEMO_['t:' + key]) return MEMO_['t:' + key];
+  var cache = CacheService.getScriptCache();
+  if (!fresh) {
+    var hit = cacheGet_(cache, 't:' + key);
+    if (hit) return (MEMO_['t:' + key] = hit);
+  }
+  var list = toObjs_(key, readSheet_(key));
+  cachePut_(cache, 't:' + key, list);
+  return (MEMO_['t:' + key] = list);
+}
+
+/** 큰 값은 90KB 씩 나눠 기억한다 (구글 기억 한 칸은 100KB 까지) */
+function cachePut_(cache, key, value) {
+  var s = JSON.stringify(value);
+  var parts = {};
+  var n = Math.ceil(s.length / CHUNK_) || 1;
+  for (var i = 0; i < n; i++) parts[key + ':' + i] = s.slice(i * CHUNK_, (i + 1) * CHUNK_);
+  parts[key] = String(n);
+  try { cache.putAll(parts, CACHE_SEC_); } catch (e) { /* 너무 크면 기억하지 않는다 */ }
+}
+function cacheGet_(cache, key) {
+  var n = +cache.get(key);
+  if (!n) return null;
+  var ks = [];
+  for (var i = 0; i < n; i++) ks.push(key + ':' + i);
+  var got = cache.getAll(ks);
+  var s = '';
+  for (var j = 0; j < n; j++) { if (got[ks[j]] === undefined || got[ks[j]] === null) return null; s += got[ks[j]]; }
+  try { return JSON.parse(s); } catch (e) { return null; }
+}
+function forget_(key) {
+  delete MEMO_['t:' + key];
+  CacheService.getScriptCache().remove('t:' + key);
+}
+function forgetAll_() {
+  Object.keys(TABS_).forEach(forget_);
+  delete MEMO_.seats;
+  CacheService.getScriptCache().remove('seats');
+}
+
+/** 줄 더하기 (잠금 안에서 부른다). id 가 없으면 만든다 */
+function insert_(key, obj) {
+  var T = TABS_[key];
+  var idKey = T.id || 'id';
+  if (idKey === 'id' && !obj.id) obj.id = newId_();
+  var r = readSheet_(key);
+  var width = Math.max(r.values[0].length, 1);
+  var row = [];
+  for (var i = 0; i < width; i++) row.push('');
+  T.cols.forEach(function (c) { var j = r.col[c[0]]; if (j >= 0 && obj[c[0]] !== undefined) row[j] = String(obj[c[0]]); });
+  var at = r.sh.getLastRow() + 1;
+  var rng = r.sh.getRange(at, 1, 1, width);
+  rng.setNumberFormat('@');
+  rng.setValues([row]);
+  forget_(key);
+  return obj;
+}
+
+/** id 로 줄 찾아 고치기 (잠금 안에서). 없으면 null */
+function update_(key, id, patch) {
+  var T = TABS_[key];
+  var r = readSheet_(key);
+  var idCol = r.col[T.id || 'id'];
+  if (idCol < 0) return null;
+  for (var i = 1; i < r.values.length; i++) {
+    if (cell_(r.values[i][idCol]) !== String(id)) continue;
+    var row = r.values[i].map(cell_);
+    T.cols.forEach(function (c) { var j = r.col[c[0]]; if (j >= 0 && patch[c[0]] !== undefined) row[j] = String(patch[c[0]]); });
+    var rng = r.sh.getRange(i + 1, 1, 1, row.length);
+    rng.setNumberFormat('@');
+    rng.setValues([row]);
+    forget_(key);
+    var o = {};
+    T.cols.forEach(function (c) { var j = r.col[c[0]]; o[c[0]] = j >= 0 ? row[j] : ''; });
+    return o;
+  }
+  return null;
+}
+
+/** id 로 줄 지우기 (잠금 안에서) */
+function remove_(key, id) {
+  var T = TABS_[key];
+  var r = readSheet_(key);
+  var idCol = r.col[T.id || 'id'];
+  for (var i = r.values.length - 1; i >= 1; i--) {
+    if (idCol >= 0 && cell_(r.values[i][idCol]) === String(id)) { r.sh.deleteRow(i + 1); forget_(key); return true; }
+  }
+  return false;
+}
+
+function find_(key, id) {
+  var idKey = TABS_[key].id || 'id';
+  return rows_(key).filter(function (r) { return r[idKey] === String(id); })[0] || null;
+}
+
+/** 설정 { 항목: 값 } (기본값 위에 시트 값) */
+function settings_() {
+  if (MEMO_.settings) return MEMO_.settings;
+  var out = {};
+  SETTINGS_.forEach(function (s) { out[s[0]] = s[1]; });
+  rows_('settings').forEach(function (r) { if (r.key) out[r.key] = r.value; });
+  return (MEMO_.settings = out);
+}
+
+/** 학생 명단 (번호 차례) — 학번이 있는 줄만 */
+function roster_() {
+  if (MEMO_.roster) return MEMO_.roster;
+  var list = rows_('students').filter(function (s) { return s.sid; }).map(function (s) {
+    return { no: parseInt(s.no, 10) || 0, name: s.name, sid: s.sid, pcode: s.pcode, pw: s.pw, memo: s.memo };
+  });
+  list.sort(function (a, b) { return a.no - b.no || (a.sid < b.sid ? -1 : 1); });
+  return (MEMO_.roster = list);
+}
+function student_(sid) { return roster_().filter(function (s) { return s.sid === String(sid); })[0] || null; }
+function studentByNo_(no) { return roster_().filter(function (s) { return s.no === +no; })[0] || null; }
+/** 화면에 보일 이름 '3번 박세나' */
+function label_(st) { return st ? (st.no ? st.no + '번 ' : '') + st.name : ''; }

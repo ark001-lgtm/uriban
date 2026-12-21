@@ -1,0 +1,334 @@
+/**
+ * Auth.js — 로그인
+ *  · 학생 : 학번 + 비밀번호. 처음 비밀번호는 1234 (바꾸도록 권함). 학생이 정한 비밀번호는 기기에서 PBKDF2 로 바꾼 값만 오고,
+ *    서버는 학생마다 다른 소금 + 서버 열쇠로 한 번 더 잠가 스크립트 속성에만 둔다 (시트 · 선생님 · Claude 모두 볼 수 없음).
+ *  · 학부모 : 선생님이 보낸 링크 (학부모 코드). 링크를 새로 만들면 예전 링크로 로그인한 기기는 풀린다.
+ *  · 선생님 : 비밀번호 + 구글 OTP. 처음에는 setup 이 실행 로그에 보여 준 '처음 설정 코드'로 비밀번호를 정한다.
+ *  · 로그인 표(토큰)는 서버 열쇠로 서명한 글. 학생 1년 · 학부모 1년 · 선생님 30일, 쓰는 동안 7일마다 새로 준다.
+ *    비밀번호를 바꾸면(또는 선생님이 1234 로 되돌리면) 예전 표는 모두 쓸 수 없다.
+ */
+var PARENT_ALPHA_ = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+var DAY_SEC_ = 86400;
+
+/** 무작위 바이트 (0~255) */
+function randBytes_(n) {
+  var out = [];
+  while (out.length < n) {
+    var d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid() + Date.now() + Math.random());
+    out = out.concat(d.map(function (b) { return b & 255; }));
+  }
+  return out.slice(0, n);
+}
+function randCode_(len, alpha) {
+  return randBytes_(len).map(function (b) { return alpha.charAt(b % alpha.length); }).join('');
+}
+function b64u_(bytesOrText) {
+  return Utilities.base64EncodeWebSafe(bytesOrText).replace(/=+$/, '');
+}
+/** 서버 서명 열쇠 (처음에 만든다) */
+function secret_() {
+  if (MEMO_.secret) return MEMO_.secret;
+  var s = props_().getProperty('secret');
+  if (!s) {
+    s = b64u_(randBytes_(32).map(function (b) { return b > 127 ? b - 256 : b; }));
+    props_().setProperty('secret', s);
+  }
+  return (MEMO_.secret = s);
+}
+function mac_(text) { return b64u_(Utilities.computeHmacSha256Signature(String(text), secret_())); }
+
+/* ───────── 로그인 표 ───────── */
+
+function sign_(p) {
+  var body = b64u_(JSON.stringify(p));
+  return 'u1.' + body + '.' + mac_(body);
+}
+function unsign_(tok) {
+  var m = /^u1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(String(tok || ''));
+  if (!m || mac_(m[1]) !== m[2]) return null;
+  var s = m[1];
+  while (s.length % 4) s += '=';
+  try {
+    return JSON.parse(Utilities.base64DecodeWebSafe(s).map(function (b) { return String.fromCharCode(b & 255); }).join(''));
+  } catch (e) { return null; }
+}
+/** r : 's' 학생 · 'p' 학부모 · 't' 선생님, u : 학번 (선생님은 't'), v : 비밀번호 판 */
+function issue_(r, u, v) {
+  var now = Math.floor(Date.now() / 1000);
+  return sign_({ r: r, u: u, v: v, i: now, e: now + (r === 't' ? 30 : 365) * DAY_SEC_ });
+}
+
+/** 로그인 표 확인 → 누구인지 { r, u, sid, no, name, st, otp, fresh } */
+function auth_(token) {
+  var p = unsign_(token);
+  var now = Math.floor(Date.now() / 1000);
+  if (!p || !(p.e > now)) fail_('다시 로그인해 주세요.', true);
+  var who = { r: p.r, u: p.u };
+  if (p.r === 't') {
+    var t = teacher_();
+    if (!t || t.v !== p.v) fail_('다시 로그인해 주세요.', true);
+    who.otp = !!t.otp;
+    who.name = '선생님';
+  } else if (p.r === 's' || p.r === 'p') {
+    var st = student_(p.u);
+    if (!st) fail_('명단에 없는 학번입니다. 선생님께 여쭤 보세요.', true);
+    if (p.r === 's' && pwRec_(st.sid).v !== p.v) fail_('비밀번호가 바뀌어서 다시 로그인해야 합니다.', true);
+    if (p.r === 'p' && (!st.pcode || ptag_(st.pcode) !== p.v)) fail_('학부모 링크가 바뀌었습니다. 선생님께 새 링크를 받아 주세요.', true);
+    who.st = st; who.sid = st.sid; who.no = st.no; who.name = st.name;
+  } else {
+    fail_('다시 로그인해 주세요.', true);
+  }
+  if (now - p.i > 7 * DAY_SEC_) who.fresh = issue_(p.r, p.u, p.v);
+  return who;
+}
+
+/* ───────── 틀린 횟수 ───────── */
+
+function limit_(k) {
+  var n = +CacheService.getScriptCache().get('fail:' + k) || 0;
+  if (n >= (k === 'p' ? 30 : 5)) fail_('여러 번 틀려서 잠시 막았습니다. 10분 뒤에 다시 해 주세요.');
+}
+function failed_(k) {
+  var c = CacheService.getScriptCache();
+  c.put('fail:' + k, String((+c.get('fail:' + k) || 0) + 1), 600);
+}
+function passed_(k) { CacheService.getScriptCache().remove('fail:' + k); }
+
+/* ───────── 학생 비밀번호 ───────── */
+
+function looksHashed_(v) { return /^[A-Za-z0-9_-]{43}$/.test(String(v || '')); }
+/** { v : 판, s : 소금, h : 잠근 값 ('' 이면 처음 비밀번호 1234) } */
+function pwRec_(sid) {
+  var raw = props_().getProperty('pw:' + sid);
+  return raw ? JSON.parse(raw) : { v: 0, s: '', h: '' };
+}
+function pwMatch_(rec, h) { return !!rec.h && looksHashed_(h) && mac_(rec.s + '|' + h) === rec.h; }
+function pwSave_(sid, h, v) {
+  var s = b64u_(randBytes_(16).map(function (b) { return b > 127 ? b - 256 : b; }));
+  var rec = { v: v, s: s, h: h ? mac_(s + '|' + h) : '' };
+  props_().setProperty('pw:' + sid, JSON.stringify(rec));
+  return rec;
+}
+
+/** 학부모 코드 → 로그인 표에 넣는 짧은 표시 (코드가 바뀌면 달라진다) */
+function ptag_(code) { return mac_('p|' + code).slice(0, 12); }
+function normCode_(code) { return String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+
+/* ───────── 선생님 ───────── */
+
+function teacher_() {
+  var raw = props_().getProperty('teacher');
+  return raw ? JSON.parse(raw) : null;
+}
+function saveTeacher_(t) { props_().setProperty('teacher', JSON.stringify(t)); }
+function newSetupCode_() {
+  var d = randBytes_(8).map(function (b) { return String(b % 10); }).join('');
+  var code = d.slice(0, 4) + '-' + d.slice(4);
+  props_().setProperty('tsetup', JSON.stringify({ code: code, exp: Date.now() + 7 * DAY_SEC_ * 1000 }));
+  return code;
+}
+
+/* 구글 OTP (TOTP, RFC 6238 : 30초마다 바뀌는 6자리, HMAC-SHA1) — 교사 관리 앱과 같은 방식 */
+var B32_ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+function b32enc_(bytes) {
+  var bits = 0, val = 0, out = '';
+  bytes.forEach(function (b) {
+    val = (val << 8) | (b & 255); bits += 8;
+    while (bits >= 5) { out += B32_.charAt((val >>> (bits - 5)) & 31); bits -= 5; }
+  });
+  if (bits > 0) out += B32_.charAt((val << (5 - bits)) & 31);
+  return out;
+}
+function b32dec_(text) {
+  var s = String(text).toUpperCase().replace(/[\s=-]+/g, '');
+  var bits = 0, val = 0, out = [];
+  for (var i = 0; i < s.length; i++) {
+    var v = B32_.indexOf(s.charAt(i));
+    if (v < 0) continue;
+    val = (val << 5) | v; bits += 5;
+    if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; }
+  }
+  return out;
+}
+function otpCode_(secret, step) {
+  var msg = [], c = step;
+  for (var i = 7; i >= 0; i--) { msg[i] = c % 256; c = Math.floor(c / 256); }
+  var sg = function (b) { return b > 127 ? b - 256 : b; };
+  var h = Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_1, msg.map(sg), b32dec_(secret).map(sg)).map(function (b) { return b & 255; });
+  var o = h[h.length - 1] & 15;
+  var bin = ((h[o] & 127) * 16777216) + (h[o + 1] << 16) + (h[o + 2] << 8) + h[o + 3];
+  return ('000000' + (bin % 1000000)).slice(-6);
+}
+/** 맞으면 그 30초 번호, 틀리면 -1 (휴대폰 시계가 조금 어긋나도 되게 앞뒤 30초) */
+function otpMatch_(secret, code) {
+  var now = Math.floor(Date.now() / 30000);
+  for (var d = -1; d <= 1; d++) if (otpCode_(secret, now + d) === code) return now + d;
+  return -1;
+}
+
+/* ───────── 로그인 없이 부르는 것 ───────── */
+
+function publicActions_() {
+  return {
+    hello: hello_, login: login_, parent: parentLogin_, tstatus: tstatus_, tsetup: tsetup_, tlogin: tlogin_,
+    vapid: function () { return { key: keys_().pub }; },
+    inbox: inbox_, pushAck: ack_,
+  };
+}
+
+/** 로그인 화면에 보일 것 (개인 정보 없음) */
+function hello_() {
+  var c = settings_();
+  return {
+    app: str_(c['앱 이름'], 30) || '우리 반', school: str_(c['학교 이름'], 40),
+    cls: (c['학년'] ? c['학년'] + '학년 ' : '') + (c['반'] ? c['반'] + '반' : ''), teacher: str_(c['담임 이름'], 30), version: VERSION,
+  };
+}
+
+function login_(req) {
+  var sid = str_(req.sid, 20).replace(/\s+/g, '');
+  if (!sid) fail_('학번을 넣어 주세요.');
+  limit_('s:' + sid);
+  var st = student_(sid);
+  var rec = st ? pwRec_(sid) : null;
+  var ok = false;
+  if (st) ok = rec.h ? pwMatch_(rec, str_(req.h, 60)) : req.first === '1234';
+  if (!ok) { failed_('s:' + sid); fail_('학번이나 비밀번호가 맞지 않습니다.'); }
+  passed_('s:' + sid);
+  var who = { r: 's', u: sid, sid: sid, st: st, no: st.no, name: st.name };
+  return { token: issue_('s', sid, rec.v), me: meOf_(who) };
+}
+
+function parentLogin_(req) {
+  var code = normCode_(req.code);
+  limit_('p');
+  var st = code.length >= 6 ? roster_().filter(function (s) { return normCode_(s.pcode) === code; })[0] : null;
+  if (!st) { failed_('p'); fail_('학부모 링크가 맞지 않습니다. 선생님께 새 링크를 받아 주세요.'); }
+  var who = { r: 'p', u: st.sid, sid: st.sid, st: st, no: st.no, name: st.name };
+  return { token: issue_('p', st.sid, ptag_(st.pcode)), me: meOf_(who) };
+}
+
+function tstatus_() {
+  var t = teacher_();
+  return { set: !!t, otp: !!(t && t.otp) };
+}
+
+/** 처음 설정 : 실행 로그의 코드 + 새 비밀번호 (기기에서 바꾼 값) */
+function tsetup_(req) {
+  limit_('t');
+  return withLock_(function () {
+    if (teacher_()) fail_('선생님 비밀번호는 이미 정해져 있습니다. 로그인해 주세요.');
+    var raw = props_().getProperty('tsetup');
+    var s = raw ? JSON.parse(raw) : null;
+    var code = str_(req.code, 20).replace(/\s+/g, '');
+    if (!s || s.exp < Date.now() || code.replace(/-/g, '') !== s.code.replace(/-/g, '')) {
+      failed_('t');
+      fail_(s && s.exp < Date.now() ? '처음 설정 코드의 시간(7일)이 지났습니다. 편집기에서 setup 을 다시 실행하세요.' : '처음 설정 코드가 맞지 않습니다.');
+    }
+    var h = str_(req.h, 60);
+    if (!looksHashed_(h)) fail_('비밀번호를 다시 넣어 주세요.');
+    var salt = b64u_(randBytes_(16).map(function (b) { return b > 127 ? b - 256 : b; }));
+    saveTeacher_({ v: 1, s: salt, h: mac_(salt + '|' + h), otp: '', last: 0 });
+    props_().deleteProperty('tsetup');
+    passed_('t');
+    return { token: issue_('t', 't', 1) };
+  });
+}
+
+function tlogin_(req) {
+  limit_('t');
+  var t = teacher_();
+  if (!t) fail_('아직 처음 설정을 하지 않았습니다. [처음 설정]에서 코드를 넣어 주세요.');
+  var h = str_(req.h, 60);
+  if (!looksHashed_(h) || mac_(t.s + '|' + h) !== t.h) { failed_('t'); fail_('비밀번호가 맞지 않습니다.'); }
+  if (t.otp) {
+    var code = str_(req.otp, 10).replace(/\s+/g, '');
+    if (!/^\d{6}$/.test(code)) fail_('구글 OTP 앱의 6자리 숫자를 넣어 주세요.', false);
+    var step = otpMatch_(t.otp, code);
+    if (step < 0 || step <= (t.last || 0)) { failed_('t'); fail_(step < 0 ? 'OTP 코드가 맞지 않습니다.' : '이 OTP 코드는 방금 썼습니다. 30초 뒤 새 코드를 넣어 주세요.'); }
+    withLock_(function () { var t2 = teacher_(); t2.last = step; saveTeacher_(t2); });
+  }
+  passed_('t');
+  return { token: issue_('t', 't', t.v), otp: !!t.otp };
+}
+
+/* ───────── 로그인 뒤 ───────── */
+
+function meOf_(who) {
+  var c = settings_();
+  var me = { role: who.r, app: str_(c['앱 이름'], 30) || '우리 반', cls: hello_().cls, teacher: str_(c['담임 이름'], 30) };
+  if (who.r === 't') {
+    me.name = '선생님'; me.otp = !!who.otp;
+  } else {
+    me.sid = who.sid; me.no = who.no; me.name = who.name;
+    me.first = who.r === 's' && !pwRec_(who.sid).h;
+    me.board = who.r === 's' && (on_(c['건의함']) || on_(c['자유게시판']));
+  }
+  me.contact = on_(c['연락 받기']);
+  me.meal = on_(c['급식 보이기']);
+  return me;
+}
+
+/** 학생 비밀번호 바꾸기 : old · h 는 기기에서 바꾼 값 (처음 1234 일 때는 old 없이) */
+function password_(req, who) {
+  if (who.r !== 's') fail_('학생만 바꿀 수 있습니다.');
+  var h = str_(req.h, 60);
+  if (!looksHashed_(h)) fail_('새 비밀번호를 다시 넣어 주세요.');
+  return withLock_(function () {
+    var rec = pwRec_(who.sid);
+    if (rec.h) {
+      limit_('s:' + who.sid);
+      if (!pwMatch_(rec, str_(req.old, 60))) { failed_('s:' + who.sid); fail_('지금 비밀번호가 맞지 않습니다.'); }
+    }
+    var nr = pwSave_(who.sid, h, rec.v + 1);
+    update_('students', who.sid, { pw: '바꿈 ' + stamp_() });
+    return { token: issue_('s', who.sid, nr.v) };
+  });
+}
+
+/** 선생님 : OTP 등록 1 — 새 키와 QR 내용 (확인 전에는 10분만 기억) */
+function otpBegin_(req, who) {
+  var secret = b32enc_(randBytes_(20));
+  CacheService.getScriptCache().put('otpnew', secret, 600);
+  var name = encodeURIComponent(str_(settings_()['앱 이름'], 30) || '우리 반');
+  return { secret: secret, uri: 'otpauth://totp/' + name + ':' + encodeURIComponent('선생님') + '?secret=' + secret + '&issuer=' + name + '&algorithm=SHA1&digits=6&period=30' };
+}
+/** OTP 등록 2 — 휴대폰 앱의 6자리가 맞으면 저장. 다른 기기의 선생님 로그인은 풀린다 */
+function otpConfirm_(req, who) {
+  var secret = CacheService.getScriptCache().get('otpnew');
+  if (!secret) fail_('등록할 시간(10분)이 지났습니다. [QR 코드 만들기]를 다시 누르세요.');
+  var code = str_(req.code, 10).replace(/\s+/g, '');
+  var step = /^\d{6}$/.test(code) ? otpMatch_(secret, code) : -1;
+  if (step < 0) fail_('코드가 맞지 않습니다. 방금 찍은 "우리 반"의 지금 코드를 넣으세요.');
+  return withLock_(function () {
+    var t = teacher_();
+    t.otp = secret; t.last = step; t.v += 1;
+    saveTeacher_(t);
+    CacheService.getScriptCache().remove('otpnew');
+    return { token: issue_('t', 't', t.v), otp: true };
+  });
+}
+/** 선생님 비밀번호 바꾸기 (다른 기기의 선생님 로그인은 풀린다) */
+function tpassword_(req, who) {
+  limit_('t');
+  var h = str_(req.h, 60);
+  if (!looksHashed_(h)) fail_('새 비밀번호를 다시 넣어 주세요.');
+  return withLock_(function () {
+    var t = teacher_();
+    if (mac_(t.s + '|' + str_(req.old, 60)) !== t.h) { failed_('t'); fail_('지금 비밀번호가 맞지 않습니다.'); }
+    t.s = b64u_(randBytes_(16).map(function (b) { return b > 127 ? b - 256 : b; }));
+    t.h = mac_(t.s + '|' + h);
+    t.v += 1;
+    saveTeacher_(t);
+    return { token: issue_('t', 't', t.v) };
+  });
+}
+/** 다른 모든 기기의 선생님 로그인 풀기 (이 기기는 새 표) */
+function tlogoutAll_() {
+  return withLock_(function () {
+    var t = teacher_();
+    t.v += 1;
+    saveTeacher_(t);
+    return { token: issue_('t', 't', t.v) };
+  });
+}

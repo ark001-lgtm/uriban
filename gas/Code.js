@@ -1,0 +1,159 @@
+/**
+ * 우리 반 (학급 앱) 서버 — 구글 Apps Script
+ *
+ *  · 화면은 GitHub Pages (https://ark001-lgtm.github.io/uriban/ 학생 · 학부모, /uriban/t/ 선생님).
+ *    여기는 자료만 JSON 으로 주고받는다 (doPost). 구글 계정 여러 개로 로그인한 크롬에서도 되게 하려고 화면을 구글 밖에 둔다.
+ *  · 자료는 선생님 구글 드라이브의 스프레드시트 「우리 반 데이터」(setup 이 만든다). 첨부 파일은 드라이브 폴더 (공개 링크 없음).
+ *  · 비밀 값(서명 열쇠 · 알림 열쇠 · 비밀번호 잠근 값 · OTP 키)은 스크립트 속성에만 둔다. 시트에는 두지 않는다.
+ *
+ *  파일 : Code.js(입구 · 공통) · Data.js(시트) · Auth.js(로그인) · Room.js(학급 기능) · Teacher.js(선생님 기능)
+ *         Notify.js(휴대폰 알림) · Push.js(알림 서명) · Seats.js(자리 바꾸기) · Neis.js(나이스 학사일정 · 급식)
+ *  주의 : Apps Script 는 0n 같은 BigInt 글자, ?. · ?? · ** 를 쓰지 않는다 (시험으로 막아 둠).
+ */
+var VERSION = '1.0.0';
+var SHELL_URL = 'https://ark001-lgtm.github.io/uriban/';
+var TZ = 'Asia/Seoul';
+
+/* ───────── 공통 ───────── */
+
+function props_() { return PropertiesService.getScriptProperties(); }
+/** 한 줄 글 (제어 문자 없앰) */
+function str_(v, max) { return String(v === null || v === undefined ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max || 200); }
+/** 여러 줄 글 (줄바꿈은 둠) */
+function text_(v, max) {
+  return String(v === null || v === undefined ? '' : v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max || 5000);
+}
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function newId_(n) { return Utilities.getUuid().replace(/-/g, '').slice(0, n || 10); }
+function withLock_(fn) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+/** 사용자에게 그대로 보여 줄 오류 */
+function fail_(msg, login) { var e = new Error(msg); e.user = true; e.login = !!login; throw e; }
+function fmt_(d, pattern) { return Utilities.formatDate(Object.prototype.toString.call(d) === '[object Date]' ? d : new Date(d), TZ, pattern); }
+function today_() { return fmt_(new Date(), 'yyyy-MM-dd'); }
+function stamp_() { return fmt_(new Date(), 'yyyy-MM-dd HH:mm'); }
+function isDay_(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')); }
+/** 'YYYY-MM-DD' 에서 n 일 뒤 */
+function addDays_(day, n) {
+  var p = String(day).split('-');
+  var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n));
+  return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
+}
+/** 설정 값이 켜져 있나 (빈칸이면 def) */
+function on_(v, def) {
+  var s = String(v === null || v === undefined ? '' : v).trim();
+  if (!s) return def !== false;
+  return !/^(끔|x|off|아니오|아니요|no|false|0)$/i.test(s);
+}
+/** 'YYYY-MM-DD HH:mm' → 밀리초 (서울 시각) */
+function parseStamp_(s) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?/.exec(String(s || '').trim());
+  if (!m) return 0;
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0) - 9, +(m[5] || 0));
+}
+
+/* ───────── 입구 ───────── */
+
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  if (p.api === 'vapid') return json_({ ok: true, key: keys_().pub });
+  return json_({ ok: true, app: '우리 반 서버', version: VERSION });
+}
+
+function doPost(e) {
+  var req;
+  try { req = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return json_({ ok: false, error: '요청을 읽지 못했습니다.' }); }
+  return json_(handle_(req || {}));
+}
+
+/** 요청 하나 처리 : 로그인 없이 되는 것 → 로그인 확인 → 학생 · 학부모 · 선생님 기능 */
+function handle_(req) {
+  try {
+    var act = str_(req.action, 40);
+    var pub = publicActions_()[act];
+    if (pub) return ok_(pub(req));
+    var who = auth_(req.token);
+    var fn;
+    if (act.indexOf('t.') === 0) {
+      if (who.r !== 't') fail_('선생님만 할 수 있습니다.');
+      if (!who.otp && act !== 't.otpBegin' && act !== 't.otpConfirm') fail_('구글 OTP 를 먼저 등록해 주세요.');
+      fn = teacherActions_()[act];
+    } else {
+      fn = userActions_()[act];
+    }
+    if (!fn) fail_('알 수 없는 요청입니다. 앱을 새로 고쳐 주세요.');
+    var out = fn(req, who) || {};
+    if (who.fresh) out.token = who.fresh;
+    return ok_(out);
+  } catch (err) {
+    if (err && err.user) return { ok: false, error: err.message, login: err.login };
+    console.error((err && err.stack) || err);
+    return { ok: false, error: '서버에서 오류가 났습니다. 잠시 뒤 다시 해 주세요.' };
+  }
+}
+function ok_(o) { o = o || {}; o.ok = true; return o; }
+
+/* ───────── 처음 설정 · 자동 일 ───────── */
+
+/**
+ * 처음 한 번 (선생님이 Apps Script 편집기에서 [실행]) : 권한 허용 → 열쇠 · 시트 · 첨부 폴더 · 자동 일(15분마다)을 만든다.
+ * 선생님 비밀번호를 아직 안 정했으면 '처음 설정 코드'를 실행 로그에 보여 준다 (7일 동안). 몇 번 실행해도 된다.
+ */
+function setup() {
+  keys_();
+  secret_();
+  var ss = book_(true);
+  ensureTabs_();
+  folder_(true);
+  installTick_();
+  Logger.log('준비 끝 (우리 반 ' + VERSION + ')');
+  Logger.log('데이터 시트 : ' + ss.getUrl());
+  if (!teacher_()) {
+    var code = newSetupCode_();
+    Logger.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    Logger.log('처음 설정 코드 : ' + code + '   (7일 동안, 한 번만 쓸 수 있음)');
+    Logger.log('선생님 앱 ' + SHELL_URL + 't/ 에서 이 코드를 넣고 비밀번호를 정하세요.');
+    Logger.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+  } else {
+    Logger.log('선생님 비밀번호는 이미 정해져 있습니다. 잊었으면 resetTeacher 를 실행하세요.');
+  }
+}
+
+/** 선생님 비밀번호 · OTP 를 잊었을 때 (편집기에서 실행) : 모두 지우고 새 처음 설정 코드를 만든다. 학생 자료는 그대로 */
+function resetTeacher() {
+  withLock_(function () { props_().deleteProperty('teacher'); });
+  var code = newSetupCode_();
+  Logger.log('선생님 로그인을 지웠습니다. 새 처음 설정 코드 : ' + code + '   (7일 동안)');
+  Logger.log('선생님 앱 ' + SHELL_URL + 't/ 에서 이 코드로 비밀번호와 OTP 를 다시 정하세요.');
+}
+
+function installTick_() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'tick') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('tick').timeBased().everyMinutes(15).create();
+}
+
+/**
+ * 15분마다 : 예약 공지 올리기 · 저녁 7시 내일 일정 알림 · 아침 7시 30분 할 일 알림 (선생님) · 새벽 나이스 새로 받기
+ * 하루 한 번 하는 일은 날짜를 적어 두어 두 번 하지 않는다.
+ */
+function tick() {
+  try { publishDue_(); } catch (e) { console.error('예약 공지', e); }
+  var now = new Date();
+  var hm = +fmt_(now, 'H') * 60 + +fmt_(now, 'm');
+  var day = today_();
+  var cfg = settings_();
+  var once = function (name, fn) {
+    var k = 'daily:' + name;
+    if (props_().getProperty(k) === day) return;
+    props_().setProperty(k, day);
+    try { fn(); } catch (e) { console.error(name, e); }
+  };
+  if (hm >= 19 * 60 && hm < 21 * 60 && on_(cfg['내일 일정 알림'])) once('tomorrow', tomorrowPush_);
+  if (hm >= 7 * 60 + 30 && hm < 11 * 60 && on_(cfg['할 일 아침 알림'])) once('todos', todoPush_);
+  if (hm >= 4 * 60 && hm < 6 * 60) once('neis', function () { neisClear_(); neisEvents_(day, addDays_(day, 40)); });
+}
