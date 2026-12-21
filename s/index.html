@@ -5,18 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>우리 반</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#1f6f5c">
+<meta name="theme-color" content="#F8F7FC" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17151E" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="우리 반">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<!-- 화면 밝기 : 기기 설정(기본) · 밝게 · 어둡게. 그리기 전에 정해 깜빡이지 않게 -->
+<script>try{var t=localStorage.getItem('uriban:theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css" integrity="sha384-2nNKoOPayicGa+aRguOQuiZP+RqQ4G3jalfDeOgftkKD7zBM2gJXTwcFqCZltdv0" crossorigin="anonymous">
 <link rel="stylesheet" href="../common/ub.css">
 </head>
 <body>
 <div id="inapp" role="alert" hidden></div>
-<header id="top"><span class="app" id="appname">우리 반</span><span class="who" id="who"></span></header>
+<div id="viewbar" role="status" hidden></div>
+<header id="top"><span class="app" id="appname">우리 반</span><span class="who" id="who"></span><a class="iconbtn" id="bell" href="#n" hidden></a></header>
 <main id="main"><p class="empty">불러오는 중…</p></main>
 <nav id="nav" hidden></nav>
 <script src="../common/inapp.js"></script>

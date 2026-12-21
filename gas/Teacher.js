@@ -13,6 +13,7 @@ function teacherActions_() {
     't.seatsShuffle': tSeatsShuffle_, 't.seatsApply': tSeatsApply_,
     't.students': tStudents_, 't.studentsPaste': tStudentsPaste_, 't.resetPw': tResetPw_, 't.newParent': tNewParent_,
     't.settings': tSettings_, 't.settingsSave': tSettingsSave_, 't.refresh': tRefresh_,
+    't.viewAs': tViewAs_,
   };
 }
 
@@ -517,4 +518,15 @@ function tRefresh_() {
   forgetAll_();
   neisClear_();
   return {};
+}
+
+/* ───────── 학생 · 학부모 화면 보기 (읽기만) ───────── */
+
+/** { sid, as : 's' 학생 | 'p' 학부모 } → 2시간짜리 읽기 전용 표. 선생님 화면 안에서만 쓰고 주소에 넣지 않는다 */
+function tViewAs_(req) {
+  var st = student_(str_(req.sid, 20));
+  if (!st) fail_('학생을 골라 주세요.');
+  var as = req.as === 'p' ? 'p' : 's';
+  console.log('화면 보기 : ' + (as === 'p' ? '학부모' : '학생') + ' ' + st.sid);
+  return { viewToken: viewToken_(as, st.sid), as: as, sid: st.sid, name: st.name, no: st.no, minutes: VIEW_SEC_ / 60 };
 }

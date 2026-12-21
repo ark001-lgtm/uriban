@@ -58,12 +58,32 @@ function issue_(r, u, v) {
   return sign_({ r: r, u: u, v: v, i: now, e: now + (r === 't' ? 30 : 365) * DAY_SEC_ });
 }
 
-/** 로그인 표 확인 → 누구인지 { r, u, sid, no, name, st, otp, fresh } */
+/**
+ * 선생님의 '학생 · 학부모 화면 보기' 표 : 읽기만 (ro), 2시간, 선생님 로그인이 바뀌면(로그아웃 · 비밀번호) 같이 끝난다.
+ * 학생 비밀번호 · 학부모 코드를 쓰지 않으므로 학생 · 학부모의 로그인에는 아무 영향이 없다.
+ */
+var VIEW_SEC_ = 2 * 3600;
+function viewToken_(r, sid) {
+  var t = teacher_();
+  var now = Math.floor(Date.now() / 1000);
+  return sign_({ r: r, u: sid, v: 'view', tv: t.v, ro: 1, i: now, e: now + VIEW_SEC_ });
+}
+
+/** 로그인 표 확인 → 누구인지 { r, u, sid, no, name, st, otp, fresh, ro } */
 function auth_(token) {
   var p = unsign_(token);
   var now = Math.floor(Date.now() / 1000);
+  if (p && p.ro && !(p.e > now)) fail_('미리 보기 시간이 끝났습니다. 선생님 화면에서 다시 여세요.', true);
   if (!p || !(p.e > now)) fail_('다시 로그인해 주세요.', true);
   var who = { r: p.r, u: p.u };
+  if (p.ro) {
+    var tt = teacher_();
+    if (!tt || tt.v !== p.tv || (p.r !== 's' && p.r !== 'p') || p.e - p.i > VIEW_SEC_) fail_('미리 보기 시간이 끝났습니다. 선생님 화면에서 다시 여세요.', true);
+    var vs = student_(p.u);
+    if (!vs) fail_('명단에 없는 학번입니다.', true);
+    who.st = vs; who.sid = vs.sid; who.no = vs.no; who.name = vs.name; who.ro = true;
+    return who;
+  }
   if (p.r === 't') {
     var t = teacher_();
     if (!t || t.v !== p.v) fail_('다시 로그인해 주세요.', true);

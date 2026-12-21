@@ -202,7 +202,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
 {
   const page = await open('t', PC, { token: T });
   await page.goto('https://app.test/uriban/t/'); await settle(page);
-  await page.waitForSelector('text=확인할 것');
+  await page.waitForSelector('text=오늘의 업무');
   await shot(page, '10-선생님-홈-PC');
   await page.goto('https://app.test/uriban/t/#n'); await settle(page);
   await page.waitForSelector('text=새 공지');
@@ -287,7 +287,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
 {
   const page = await open('t', IPAD, { token: T });
   await page.goto('https://app.test/uriban/t/'); await settle(page);
-  await page.waitForSelector('text=확인할 것');
+  await page.waitForSelector('text=오늘의 업무');
   await shot(page, '10b-선생님-홈-아이패드');
   await page.goto('https://app.test/uriban/t/#seats'); await settle(page);
   await page.waitForSelector('text=지금 자리');
@@ -309,7 +309,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.waitForSelector('text=가족 행사');
   await shot(page, '17-선생님-연락-폰');
   await page.goto('https://app.test/uriban/t/'); await settle(page);
-  await page.waitForSelector('text=확인할 것');
+  await page.waitForSelector('text=오늘의 업무');
   await shot(page, '18-선생님-홈-폰');
   await page.goto('https://app.test/uriban/t/#todos'); await settle(page);
   await page.waitForSelector('main .todo');
@@ -343,11 +343,112 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.waitForSelector('text=키 직접 넣기');
   await page.fill('form input', totp(srv.lastOtp, fresh.now));
   await page.click('text=확인하고 등록');
-  await page.waitForSelector('text=확인할 것', { timeout: 15000 });
+  await page.waitForSelector('text=오늘의 업무', { timeout: 15000 });
   check(true, '선생님 처음 설정 → OTP 등록 → 홈');
   check(page.errors.length === 0, '처음 설정 화면 오류 없음 ' + page.errors.join(' | '));
   srv.call = real;
   await page.context().close();
+}
+
+// ⑦ 통합 플랫폼 : 옆 메뉴 · 찾기 (Ctrl+K) · 학생 · 학부모 화면 보기 (읽기만) · 다크 · 크기
+{
+  const page = await open('t', PC, { token: T });
+  await page.goto('https://app.test/uriban/t/'); await settle(page);
+  await page.waitForSelector('text=오늘의 업무');
+  check(await page.isVisible('#side') && /담임 업무/.test(await page.innerText('#side')), 'PC : 왼쪽 옆 메뉴 (담임 업무 · 학생 · 보호자 …)');
+  check(!(await page.isVisible('#tnav')), 'PC : 아래 메뉴는 숨김');
+  const w1 = await page.evaluate(() => document.getElementById('side').getBoundingClientRect().width);
+  await page.click('#menuBtn');
+  const w2 = await page.evaluate(() => document.getElementById('side').getBoundingClientRect().width);
+  check(w1 > 200 && w2 < 100, 'PC : 옆 메뉴 접기 (' + Math.round(w1) + ' → ' + Math.round(w2) + ')');
+  await page.click('#menuBtn');
+  await page.keyboard.press('Control+k');
+  await page.waitForSelector('#finder input');
+  await page.fill('#finder input', '김하');
+  await page.waitForSelector('#finder a.row:has-text("1번 김하나")', { timeout: 2000 }).catch((e) => dump(page, e));
+  await page.fill('#finder input', '현장');
+  await page.waitForSelector('#finder a.row:has-text("현장체험학습")', { timeout: 2000 }).catch((e) => dump(page, e));
+  check(true, '찾기 : 학생 · 공지를 기기에 받아 둔 것에서 바로 찾음');
+  const hitsBefore = srv.hits;
+  await page.fill('#finder input', '자리');
+  await page.waitForTimeout(300);
+  check(srv.hits === hitsBefore, '찾기 : 글자를 칠 때 서버를 부르지 않음');
+  await shot(page, '30-선생님-찾기-PC');
+  await page.fill('#finder input', '김하나');
+  await page.waitForSelector('#finder a.row:has-text("1번 김하나")');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => location.hash === '#view/20301/s');
+  const fr = page.frameLocator('iframe.vframe');
+  await fr.locator('#viewbar:has-text("미리 보기")').waitFor({ timeout: 10000 }).catch((e) => dump(page, e));
+  await fr.locator('text=새 소식').first().waitFor({ timeout: 10000 });
+  check(/김하나/.test(await fr.locator('#who').innerText()), '화면 보기 : 김하나 학생 화면이 열림 (위에 "미리 보기" 띠)');
+  check(await page.evaluate((t) => localStorage.getItem('uriban:t:token') === t, T), '화면 보기 : 선생님 로그인은 그대로');
+  check(page.url().indexOf('u1.') < 0 && !(await page.evaluate(() => Object.keys(localStorage).some((k) => k.indexOf('uriban:s:') === 0))), '화면 보기 : 주소 · 기기 저장소에 학생 로그인을 남기지 않음');
+  await shot(page, '31-선생님-학생화면보기-PC');
+  const statBefore = S(srv.call('t.noticeStatus', { id: n1.id }, T)).people.find((p) => p.sid === '20301');
+  await fr.locator('a:has-text("현장체험학습 참가 동의서")').first().click();
+  await fr.locator('text=동의합니다').waitFor();
+  await fr.locator('button:has-text("동의합니다")').click();
+  await fr.locator('#toast:has-text("미리 보기에서는 바꿀 수 없습니다")').waitFor({ timeout: 3000 }).catch((e) => dump(page, e));
+  const statAfter = S(srv.call('t.noticeStatus', { id: n1.id }, T)).people.find((p) => p.sid === '20301');
+  check(JSON.stringify(statBefore) === JSON.stringify(statAfter), '화면 보기 : 답을 눌러도 바뀌지 않고, 열어 본 것도 학생 읽음으로 남지 않음');
+  await page.click('label:has-text("학부모 화면")');
+  await page.waitForFunction(() => location.hash === '#view/20301/p');
+  await fr.locator('#nav:has-text("가정통신문")').waitFor({ timeout: 10000 }).catch((e) => dump(page, e));
+  check(/학부모/.test(await fr.locator('#who').innerText()) && !/게시판/.test(await fr.locator('#nav').innerText()), '화면 보기 : 학부모 화면 (홈 · 가정통신문 · 일정 · 출결 · 설정)');
+  await fr.locator('#nav a[data-k="#att"]').click();
+  await fr.locator('text=참고 기록').waitFor({ timeout: 5000 });
+  await shot(page, '32-선생님-학부모화면보기-PC');
+  check(page.errors.length === 0, '통합 화면 오류 없음 ' + page.errors.join(' | '));
+  await page.context().close();
+}
+// 다크 · 크기 (320 · 768 · 1024) · 움직임 줄이기
+{
+  const dark = async (kind, size, opt, url, name, wait) => {
+    const page = await open(kind, size, opt);
+    await page.addInitScript(() => localStorage.setItem('uriban:theme', 'dark'));
+    await page.goto(url); await settle(page);
+    await page.waitForSelector(wait);
+    const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    check(bg === 'rgb(23, 21, 30)', name + ' : 어두운 화면 (' + bg + ')');
+    await shot(page, name);
+    await page.context().close();
+  };
+  await dark('t', PC, { token: T }, 'https://app.test/uriban/t/', '40-선생님-홈-다크-PC', 'text=오늘의 업무');
+  await dark('s', PHONE, { mobile: true, token: kim }, 'https://app.test/uriban/s/', '41-학생-홈-다크-폰', 'text=새 소식');
+  for (const [w, h] of [[320, 640], [768, 1024], [1024, 768]]) {
+    const ps = await open('s', { width: w, height: h }, { mobile: w < 768, token: kim });
+    await ps.goto('https://app.test/uriban/s/'); await settle(ps);
+    await ps.waitForSelector('text=새 소식');
+    const sw = await ps.evaluate(() => document.documentElement.scrollWidth);
+    check(sw <= w, '학생 홈 ' + w + 'px : 옆으로 넘치지 않음 (' + sw + ')');
+    await shot(ps, '42-학생-홈-' + w);
+    await ps.context().close();
+    const pt = await open('t', { width: w, height: h }, { mobile: w < 768, token: T });
+    await pt.goto('https://app.test/uriban/t/'); await settle(pt);
+    await pt.waitForSelector('text=오늘의 업무');
+    const tw = await pt.evaluate(() => document.documentElement.scrollWidth);
+    check(tw <= w, '선생님 홈 ' + w + 'px : 옆으로 넘치지 않음 (' + tw + ')');
+    if (w < 1024) {
+      check(await pt.isVisible('#tnav') && !(await pt.isVisible('#side')), '선생님 ' + w + 'px : 아래 메뉴, 옆 메뉴는 숨김');
+      await pt.click('#tnav button');
+      await pt.waitForTimeout(300);
+      check(await pt.isVisible('#side'), '선생님 ' + w + 'px : [메뉴]를 누르면 서랍이 열림');
+      await shot(pt, '43-선생님-서랍-' + w);
+      await pt.keyboard.press('Escape');
+    } else {
+      check(await pt.isVisible('#side'), '선생님 1024px : 옆 메뉴');
+    }
+    await shot(pt, '44-선생님-홈-' + w);
+    await pt.context().close();
+  }
+  const rm = await open('s', PHONE, { mobile: true, token: kim });
+  await rm.emulateMedia({ reducedMotion: 'reduce' });
+  await rm.goto('https://app.test/uriban/s/'); await settle(rm);
+  await rm.waitForSelector('text=새 소식');
+  const tr = await rm.evaluate(() => getComputedStyle(document.querySelector('#nav .pill')).transitionDuration);
+  check(/^0s/.test(tr), '움직임 줄이기 설정이면 움직임 없음 (' + tr + ')');
+  await rm.context().close();
 }
 
 await browser.close();

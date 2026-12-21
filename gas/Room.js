@@ -61,7 +61,7 @@ function notice_(req, who) {
   var n = find_('notices', str_(req.id, 20));
   if (!canSee_(n, who)) fail_('없거나 내려간 공지입니다.');
   var mine = myReads_(who)[n.id];
-  if (!mine && who.r !== 't') {
+  if (!mine && who.r !== 't' && !who.ro) {
     mine = withLock_(function () {
       var again = toObjs_('reads', readSheet_('reads')).filter(function (r) { return r.nid === n.id && r.sid === who.sid && r.who === whoWord_(who.r); })[0];
       return again || insert_('reads', { nid: n.id, sid: who.sid, name: who.name, who: whoWord_(who.r), answer: '읽음', at: stamp_() });

@@ -493,3 +493,35 @@ test('교무수첩 : 메모 · 시각 있는 내 일정', () => {
   ok(srv.call('t.del', { tab: 'notes', id: n.id }, T));
   assert.equal(ok(srv.call('t.list', { tab: 'notes' }, T)).list.length, 1);
 });
+
+test('학생 · 학부모 화면 보기 : 선생님만, 읽기만, 읽음 안 남김, 2시간, 선생님 로그아웃하면 끝', () => {
+  const { srv, T } = readyClass();
+  no(srv.call('t.viewAs', { sid: '20301', as: 's' }, studentLogin(srv, '20302').token), /선생님만/);
+  no(srv.call('t.viewAs', { sid: '99999', as: 's' }, T), /학생을 골라/);
+  const n = ok(srv.call('t.noticeSave', { notice: { kind: '공지', title: '미리 보기 시험 공지', target: '전체', body: '내용' } }, T)).notice;
+  const v = ok(srv.call('t.viewAs', { sid: '20301', as: 's' }, T));
+  assert.equal(v.name, '김하나');
+  assert.equal(v.token, undefined, '답에 token 이라는 이름을 쓰지 않는다 (앱이 선생님 로그인으로 바꿔 끼우므로)');
+  const home = ok(srv.call('home', {}, v.viewToken));
+  assert.equal(home.me.name, '김하나');
+  assert.ok(home.notices.some((x) => x.title === '미리 보기 시험 공지'));
+  ok(srv.call('notice', { id: n.id }, v.viewToken));
+  const st = ok(srv.call('t.noticeStatus', { id: n.id }, T));
+  assert.ok(!st.people.find((p) => p.sid === '20301').s, '선생님이 본 것은 학생 읽음으로 남지 않는다');
+  ok(srv.call('many', { calls: [['notices'], ['seats'], ['attendance']] }, v.viewToken));
+  for (const [a, b] of [['answer', { id: n.id, answer: '확인' }], ['write', { board: '건의함', title: 't', body: 'b' }], ['contact', { kind: '결석', date: '2027-03-02', text: 'x' }],
+    ['password', { h: clientHash('20301', 'new-pass-123') }], ['subscribe', { sub: fakeSub(1) }], ['t.home', {}]]) {
+    no(srv.call(a, b, v.viewToken), /미리 보기|선생님만/);
+  }
+  const p = ok(srv.call('t.viewAs', { sid: '20301', as: 'p' }, T));
+  const ph = ok(srv.call('home', {}, p.viewToken));
+  assert.equal(ph.me.role, 'p');
+  no(srv.call('board', { board: '자유게시판' }, p.viewToken), /학생만/);
+  srv.advance(2 * 3600 * 1000 + 1000);
+  no(srv.call('home', {}, v.viewToken), /미리 보기 시간이 끝났습니다/);
+  const v2 = ok(srv.call('t.viewAs', { sid: '20301', as: 's' }, T));
+  ok(srv.call('t.logoutAll', {}, T));
+  no(srv.call('home', {}, v2.viewToken), /미리 보기 시간이 끝났습니다/);
+  // 학생 본인 로그인은 그대로
+  ok(srv.call('home', {}, studentLogin(srv, '20301').token));
+});

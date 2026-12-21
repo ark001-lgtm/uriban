@@ -7,7 +7,11 @@
   var me = null;
   var PCODE = 'uriban:s:pcode';
 
-  UB.onLoginLost = function (msg) { UB.setToken(''); me = null; showLogin(msg); };
+  UB.onLoginLost = function (msg) {
+    UB.setToken(''); me = null;
+    if (UB.view) { $('nav').hidden = true; return page(UB.state('expired', '미리 보기가 끝났습니다', msg + ' 선생님 화면에서 [다시 열기]를 누르세요.')); }
+    showLogin(msg);
+  };
 
   function page() {
     main.textContent = '';
@@ -45,8 +49,7 @@
   }
   function failed(e) {
     if (e && e.login) return;
-    page(h('div.card.warn', h('b', '불러오지 못했습니다'), h('p', (e && e.message) || String(e)),
-      h('button.btn', { onclick: route }, '다시 해 보기')));
+    page(UB.state('fail', '불러오지 못했어요', (e && e.message) || String(e), route));
   }
   function card(title, more) {
     var c = h('div.card');
@@ -58,7 +61,26 @@
 
   /* ───────── 시작 ───────── */
 
+  /** 선생님 화면 안에서 연 미리 보기 : 선생님 화면이 보내는 읽기 전용 표를 받아서 연다 (주소에는 표가 없다) */
+  function viewStart() {
+    page(UB.state('empty', '선생님 화면에서 여는 중…'));
+    window.addEventListener('message', function (e) {
+      if (e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.type !== 'ub-view') return;
+      UB.setToken(String(e.data.token || ''));
+      me = null;
+      var bar = $('viewbar');
+      bar.textContent = '';
+      bar.appendChild(UB.icon('eye'));
+      bar.appendChild(document.createTextNode(' 미리 보기 · ' + String(e.data.label || '') + ' · 바꿀 수 없음'));
+      bar.hidden = false;
+      location.hash = '#home';
+      UB.api('me').then(function (r) { me = r.me; enter(); }).catch(function (x) { if (!x.login) page(UB.state('fail', '열지 못했어요', x.message)); });
+    });
+    window.parent.postMessage({ type: 'ub-view-ready' }, location.origin);
+  }
+
   function start() {
+    if (UB.view) return viewStart();
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch(function () {});
       navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.go) location.hash = e.data.go.replace(/^[^#]*/, ''); });
@@ -71,7 +93,7 @@
     // 한 번 로그인하면 계속 : 저장된 로그인 → (없으면) 저장된 학부모 코드 → 로그인 화면
     UB.restoreToken().then(function (t) {
       if (!t) {
-        var saved = localStorage.getItem(PCODE);
+        var saved = UB.ls.getItem(PCODE);
         return saved ? parentLogin(saved) : showLogin();
       }
       // 저장해 둔 내 정보가 있으면 서버를 기다리지 않고 바로 연다 (새 정보는 뒤에서)
@@ -84,14 +106,23 @@
     });
   }
 
+  /** 위 줄 : 날짜 · 이름 · 알림(새 공지) */
   function header() {
-    $('appname').textContent = me.app;
+    var app = $('appname');
+    app.textContent = '';
+    app.appendChild(h('small', me.app));
+    app.appendChild(document.createTextNode(UB.dayLabel()));
     $('who').textContent = me.role === 'p' ? me.name + ' 학부모' : (me.no ? me.no + '번 ' : '') + me.name;
+    var bell = $('bell');
+    bell.textContent = '';
+    bell.appendChild(UB.icon('bell', '새 소식'));
+    bell.appendChild(h('span.dot#unreadTop', { hidden: true }));
+    bell.hidden = false;
     document.title = me.app;
   }
   var hiddenAt = 0;
   function enter() {
-    try { localStorage.setItem('uriban:s:role', me.role); } catch (e) { /* 다음 로그인 화면에서 학생 · 학부모 칸을 미리 고르려고 */ }
+    try { UB.ls.setItem('uriban:s:role', me.role); } catch (e) { /* 다음 로그인 화면에서 학생 · 학부모 칸을 미리 고르려고 */ }
     UB.save('me', { me: me });
     header();
     drawNav();
@@ -107,21 +138,38 @@
     };
   }
 
-  var NAV = [['#home', '🏠', '홈'], ['#n', '📢', '공지'], ['#cal', '📅', '일정'], ['#board', '💬', '게시판'], ['#more', '☰', '더보기']];
+  /**
+   * 아래 메뉴 (역할마다) — 담임반 학생 : 홈 · 우리 반 · 일정 · 전체 / 학부모 : 홈 · 가정통신문 · 일정 · 출결 · 설정
+   * (수업 관계 학생의 학업 · 수행평가는 학생 계정을 하나로 합친 뒤에 더한다)
+   */
+  function navFor() {
+    if (me.role === 'p') return [['#home', 'home', '홈'], ['#n', 'letter', '가정통신문'], ['#cal', 'cal', '일정'], ['#att', 'att', '출결'], ['#more', 'set', '설정']];
+    return [['#home', 'home', '홈'], ['#n', 'class', '우리 반'], ['#cal', 'cal', '일정'], ['#more', 'all', '전체']];
+  }
   function drawNav() {
     var nav = $('nav');
     nav.textContent = '';
-    NAV.forEach(function (n) {
-      if (n[0] === '#board' && !me.board) return;
-      nav.appendChild(h('a', { href: n[0], 'data-k': n[0] }, h('span.i', n[1]), n[2], n[0] === '#n' ? h('span.dot#unread', { hidden: true }) : null));
+    nav.setAttribute('aria-label', '아래 메뉴');
+    navFor().forEach(function (n) {
+      nav.appendChild(h('a', { href: n[0], 'data-k': n[0] }, h('span.pill', UB.icon(n[1])), n[2], n[0] === '#n' ? h('span.dot#unread', { hidden: true }) : null));
     });
     nav.hidden = false;
   }
-  function setUnread(n) { var d = $('unread'); if (d) { d.textContent = n; d.hidden = !n; } }
+  function setUnread(n) {
+    ['unread', 'unreadTop'].forEach(function (id) { var d = $(id); if (d) { d.textContent = n; d.hidden = !n; } });
+  }
+  /** 우리 반 안의 작은 메뉴 (학생) */
+  function roomSeg(on) {
+    if (!me || me.role !== 's') return h('p', h('a', { href: '#more' }, '← ' + (me && me.role === 'p' ? '설정' : '전체')));
+    var items = [['#n', '공지'], me.board ? ['#board', '게시판'] : null, ['#seats', '자리'], ['#att', '출결']].filter(Boolean);
+    return h('nav.nbseg', { 'aria-label': '우리 반' }, items.map(function (x) { return h('a' + (x[0] === on ? '.on' : ''), { href: x[0], 'aria-current': x[0] === on ? 'page' : null }, x[1]); }));
+  }
 
   function markNav() {
     var parts = (location.hash || '#home').slice(1).split('/');
-    var tab = { home: '#home', n: '#n', cal: '#cal', board: '#board', post: '#board', write: '#board' }[parts[0]] || '#more';
+    var map = me && me.role === 'p' ? { home: '#home', n: '#n', cal: '#cal', att: '#att' }
+      : { home: '#home', n: '#n', board: '#n', post: '#n', write: '#n', seats: '#n', att: '#n', cal: '#cal' };
+    var tab = map[parts[0]] || '#more';
     Array.prototype.forEach.call(document.querySelectorAll('#nav a'), function (a) { a.classList.toggle('on', a.getAttribute('data-k') === tab); });
   }
   function route() {
@@ -150,11 +198,11 @@
   function showLogin(msg, as) {
     $('nav').hidden = true;
     $('who').textContent = '';
-    var tab = as || (me && me.role) || localStorage.getItem('uriban:s:role') || 's';
+    var tab = as || (me && me.role) || UB.ls.getItem('uriban:s:role') || 's';
     var err = h('p.err', msg || '');
     var sid = h('input', { type: 'text', inputMode: 'numeric', autocomplete: 'username', placeholder: '예 : 20301', maxLength: 10 });
     var pw = h('input', { type: 'password', autocomplete: 'current-password', placeholder: '처음에는 1234' });
-    var code = h('input', { type: 'text', autocapitalize: 'characters', autocomplete: 'off', placeholder: '예 : ABCD2345', maxLength: 12, value: localStorage.getItem(PCODE) || '' });
+    var code = h('input', { type: 'text', autocapitalize: 'characters', autocomplete: 'off', placeholder: '예 : ABCD2345', maxLength: 12, value: UB.ls.getItem(PCODE) || '' });
     var sBtn = h('button.btn.wide', { type: 'submit' }, '로그인');
     var pBtn = h('button.btn.wide', { type: 'submit' }, '들어가기');
     var sForm = h('form', { onsubmit: function (e) {
@@ -188,7 +236,7 @@
   function parentLogin(code, fromForm) {
     var p = UB.api('parent', { code: code }).then(function (r) {
       UB.setToken(r.token);
-      try { localStorage.setItem(PCODE, String(code).toUpperCase()); } catch (e) { /* 없어도 된다 */ }
+      try { UB.ls.setItem(PCODE, String(code).toUpperCase()); } catch (e) { /* 없어도 된다 */ }
       me = r.me;
       enter();
     });
@@ -196,7 +244,7 @@
     loading();
     return p.catch(function (e) {
       if (!e.login) throw e;
-      try { localStorage.removeItem(PCODE); } catch (x) { /* 없어도 된다 */ }   // 선생님이 링크를 새로 만들었으면 예전 코드는 버린다
+      try { UB.ls.removeItem(PCODE); } catch (x) { /* 없어도 된다 */ }   // 선생님이 링크를 새로 만들었으면 예전 코드는 버린다
       showLogin(e.message);
     });
   }
@@ -209,7 +257,7 @@
       return;
     }
     UB.busy(btn, UB.push.disable()).then(function () {
-      try { localStorage.removeItem(PCODE); } catch (e) { /* 없어도 된다 */ }   // 로그아웃을 눌렀으면 저절로 다시 들어오지 않게
+      try { UB.ls.removeItem(PCODE); } catch (e) { /* 없어도 된다 */ }   // 로그아웃을 눌렀으면 저절로 다시 들어오지 않게
       var wasParent = me && me.role === 'p';
       UB.setToken(''); me = null; location.hash = '';
       showLogin(null, wasParent ? 'p' : 's');
@@ -256,15 +304,25 @@
     show('home', null, function (r, cached) {
       if (!cached) setMe(r.me);
       setUnread(r.unread);
-      var first = me.first ? h('div.card.warn', h('b', '처음 비밀번호(1234)를 쓰고 있습니다'), h('p', '다른 사람이 들어오지 못하게 나만 아는 비밀번호로 바꿔 주세요.'), h('a.btn', { href: '#pw' }, '비밀번호 바꾸기')) : null;
-      var parentTip = me.role === 'p' && UB.isIOS && !UB.standalone && localStorage.getItem(PCODE)
-        ? h('div.card.tip', h('b', '홈 화면 앱에서는 학부모 코드를 넣어 주세요'), h('p', '홈 화면에 추가한 앱을 처음 열면 [학부모]를 누르고 이 코드를 넣습니다 : ', h('b.mono', localStorage.getItem(PCODE)))) : null;
+      // 가장 먼저 할 일 하나만 진하게 : 처음 비밀번호 → 답해야 할 공지 → 새 소식 → 오늘
+      var ackN = r.notices.filter(function (n) { return n.ack && !n.answer; })[0];
+      var newN = r.notices.filter(function (n) { return !n.read; });
+      var todayEv = r.week.filter(function (e) { return e.date === r.today || (e.end && e.date <= r.today && e.end >= r.today); });
+      var focus = me.first && !UB.view
+        ? h('div.card.primary.big', h('div.state', UB.icon('lock'), h('div', h('b', '처음 비밀번호(1234)를 쓰고 있어요'), h('p', '다른 사람이 들어오지 못하게 나만 아는 비밀번호로 바꿔 주세요.'), h('a.btn', { href: '#pw' }, '비밀번호 바꾸기'))))
+        : ackN ? h('div.card.primary.big', h('div.state', UB.icon('task'), h('div', h('b', (ackN.ack === '동의' ? '동의 여부를 알려 주세요' : '확인을 눌러 주세요')), h('p', h('a', { href: '#n/' + ackN.id }, ackN.title)), h('a.btn', { href: '#n/' + ackN.id }, '열어서 답하기'))))
+        : newN.length ? h('div.card.primary.big', h('div.state', UB.icon('bell'), h('div', h('b', '새 소식 ' + newN.length + '개'), h('p', h('a', { href: '#n/' + newN[0].id }, newN[0].title)), h('a.btn', { href: '#n/' + newN[0].id }, '읽기'))))
+        : h('div.card.primary.big', h('div.state', UB.icon('cal'), h('div', h('b', '오늘 · ' + UB.dayLabel(r.today)),
+          todayEv.length ? h('p', todayEv.map(function (e) { return (e.time ? e.time + ' ' : '') + e.title; }).join(' · ')) : h('p', '오늘은 우리 반 일정이 없어요'))));
+      var first = null;
+      var parentTip = me.role === 'p' && UB.isIOS && !UB.standalone && UB.ls.getItem(PCODE)
+        ? h('div.card.tip', h('b', '홈 화면 앱에서는 학부모 코드를 넣어 주세요'), h('p', '홈 화면에 추가한 앱을 처음 열면 [학부모]를 누르고 이 코드를 넣습니다 : ', h('b.mono', UB.ls.getItem(PCODE)))) : null;
       var notes = card('📢 새 소식', h('a.small', { href: '#n' }, '모두 보기'), r.notices.length ? h('ul.list', r.notices.map(noticeRow)) : h('p.empty', '공지가 없습니다'));
       var meal = r.meal ? card('🍚 오늘 급식', h('a.small', { href: '#cal/meal' }, '이번 주'), mealBox(r.meal)) : null;
       var week = card('📅 이번 주', h('a.small', { href: '#cal' }, '달력'), dayList(r.week));
       var seat = r.seat ? card('🪑 내 자리', h('a.small', { href: '#seats' }, '자리 보기'), h('p', '칠판 쪽에서 ', h('b', r.seat.row + '번째 줄'), ', 왼쪽에서 ', h('b', r.seat.col + '번째 칸'))) : null;
       var att = r.att && r.att.length ? card('✅ 출결', h('a.small', { href: '#att' }, '모두'), h('ul.list', r.att.map(attRow))) : null;
-      page(first, parentTip, pushCard(), notes, meal, week, seat, att);
+      page(focus, first, parentTip, pushCard(), h('div.grid2', notes, week, meal, seat, att));
     });
   }
 
@@ -273,7 +331,7 @@
   function notices() {
     show('notices', null, function (r) {
       setUnread(r.list.filter(function (n) { return !n.read; }).length);
-      page(card('📢 공지 · 가정통신문', null, r.list.length ? h('ul.list', r.list.map(noticeRow)) : h('p.empty', '공지가 없습니다')));
+      page(me.role === 's' ? roomSeg('#n') : null, card(me.role === 'p' ? '가정통신문 · 공지' : '공지 · 가정통신문', null, r.list.length ? h('ul.list', r.list.map(noticeRow)) : h('p.empty', '등록된 공지가 없어요')));
     });
   }
   /** 공지를 읽었거나 답했으면 저장해 둔 목록 · 홈도 같이 고친다 (돌아가면 바로 맞게 보이게) */
@@ -378,7 +436,7 @@
         return h('label', h('input', { type: 'radio', name: 'b', checked: b === name, onchange: function () { go('#board/' + b); } }), b);
       }));
       var tip = name === '건의함' ? '실명으로 선생님께만 보입니다. 다른 친구는 볼 수 없습니다.' : '우리 반 친구들이 실명으로 같이 봅니다. 서로 존중해 주세요.';
-      page(card(name, h('a.btn.small', { href: '#write/' + name }, '✏️ 글쓰기'), seg, h('p.small', tip),
+      page(roomSeg('#board'), card(name, UB.view ? null : h('a.btn.small', { href: '#write/' + name }, '✏️ 글쓰기'), seg, h('p.small', tip),
         r.list.length ? h('ul.list', r.list.map(function (p) {
           return h('li', h('a.row', { href: '#post/' + p.id }, h('div.t', h('b', p.title),
             h('span.small', name === '자유게시판' ? p.name + ' · ' : '', UB.when(p.at), p.comments ? ' · 댓글 ' + p.comments : '', ' '),
@@ -453,14 +511,17 @@
   /* ───────── 더보기 ───────── */
 
   function more() {
-    var out = h('button.btn.danger.wide', { onclick: function (e) { logout(e.currentTarget); } }, '로그아웃');
-    var item = function (href, icon, text, sub) { return h('li', h('a.row', { href: href }, h('span', { style: { fontSize: '22px' } }, icon), h('div.t', h('b', text), sub ? h('span.small', sub) : null))); };
-    page(card(null, null, h('ul.list',
-      item('#att', '✅', '출결', me.role === 'p' ? '우리 아이 출결' : '내 출결'),
-      me.contact ? item('#contacts', '✉️', '선생님께 연락', '결석 · 지각 · 조퇴 알리기') : null,
-      item('#seats', '🪑', '자리', me.role === 'p' ? '우리 아이 자리' : '우리 반 자리'),
-      item('#alerts', '🔔', '알림 설정', '알림 켜기 · 시험 알림'),
-      me.role === 's' ? item('#pw', '🔑', '비밀번호 바꾸기') : null)),
+    var out = UB.view ? null : h('button.btn.danger.wide', { onclick: function (e) { logout(e.currentTarget); } }, '로그아웃');
+    var item = function (href, icon, text, sub) { return h('li', h('a.row', { href: href }, h('span.mic', UB.icon(icon)), h('div.t', h('b', text), sub ? h('span.small', sub) : null))); };
+    var p = me.role === 'p';
+    page(h('h1', p ? '설정' : '전체'), card(null, null, h('ul.list',
+      p ? null : item('#att', 'att', '내 출결'),
+      me.contact ? item('#contacts', 'inbox', '선생님께 연락', '결석 · 지각 · 조퇴 알리기') : null,
+      item('#seats', 'seat', '자리', p ? '우리 아이 자리' : '우리 반 자리'),
+      p || !me.board ? null : item('#board', 'chat', '게시판', '건의함 · 자유게시판'),
+      UB.view ? null : item('#alerts', 'bell', '알림 설정', '알림 켜기 · 시험 알림'),
+      me.role === 's' && !UB.view ? item('#pw', 'lock', '비밀번호 바꾸기') : null)),
+    card('화면 밝기', null, UB.theme.picker()),
     UB.installCard(),
     card(null, null, h('p.small', me.app, ' · ', me.cls, me.teacher ? ' · ' + me.teacher : ''), out));
   }
@@ -471,8 +532,14 @@
   }
   function attendance() {
     show('attendance', null, function (r) {
-      page(h('p', h('a', { href: '#more' }, '← 더보기')), card('✅ 출결', null, h('p.small', '결석 · 지각 · 조퇴 · 결과만 적힙니다. 다른 날은 모두 출석입니다.'),
-        r.list.length ? h('ul.list', r.list.map(attRow)) : h('p.empty', '기록이 없습니다 (모두 출석)')));
+      var sum = {};
+      r.list.forEach(function (a) { sum[a.type] = (sum[a.type] || 0) + 1; });
+      var totals = ['결석', '지각', '조퇴', '결과'].map(function (k) { return h('div.tot', h('span.small', k), h('b.stat', sum[k] || 0)); });
+      page(me.role === 's' ? roomSeg('#att') : null, card(me.role === 'p' ? '우리 아이 출결' : '내 출결', null,
+        h('div.totals', totals),
+        h('p.small', '결석 · 지각 · 조퇴 · 결과만 적힙니다. 다른 날은 모두 출석입니다.'),
+        r.list.length ? h('ul.list', r.list.map(attRow)) : h('p.empty', '기록이 없어요 (모두 출석)'),
+        h('p.small', UB.icon('info'), ' 담임 선생님이 적은 참고 기록입니다. 공식 기록(나이스)과 다를 수 있습니다.' + (r.list.length ? ' 가장 최근 기록 : ' + UB.md(r.list[0].date) : ''))));
     });
   }
 
@@ -495,7 +562,7 @@
           UB.gen++; contacts();
         }).catch(UB.oops);
       } }, h('label.f', '무엇을 알릴까요'), seg, h('label.f', '날짜'), date, h('label.f', '내용'), text, h('div.btns', btn));
-      page(h('p', h('a', { href: '#more' }, '← 더보기')), card('✉️ 선생님께 연락', null, form),
+      page(h('p', h('a', { href: '#more' }, me.role === 'p' ? '← 설정' : '← 전체')), card('✉️ 선생님께 연락', null, form),
         card('보낸 연락', null, r.list.length ? h('ul.list', r.list.map(function (c) {
           return h('li', h('div.row', h('div.t', h('b', h('span.tag', c.kind), ' ', UB.md(c.date)), h('div', UB.para(c.text)),
             c.reply ? h('div', h('b', '선생님 : '), c.reply) : null, h('span.small', UB.when(c.at))),
@@ -507,7 +574,7 @@
   function seats() {
     show('seats', null, function (r) {
       var s = r.seats;
-      page(h('p', h('a', { href: '#more' }, '← 더보기')), card('🪑 자리', null, s ? UB.seatView(s) : h('p.empty', '아직 자리를 정하지 않았습니다'),
+      page(roomSeg('#seats'), card('🪑 자리', null, s ? UB.seatView(s) : h('p.empty', '아직 자리를 정하지 않았습니다'),
         s && s.mine ? h('p', me.role === 'p' ? '우리 아이 자리 : ' : '내 자리 : ', h('b', '칠판 쪽에서 ' + s.mine.row + '번째 줄, 왼쪽에서 ' + s.mine.col + '번째 칸')) : null,
         s && s.at ? h('p.small', UB.when(s.at) + ' 에 정한 자리') : null));
     });
@@ -520,7 +587,7 @@
     var test = h('button.btn.ghost', { onclick: function () {
       UB.busy(test, UB.push.sync(true).then(UB.push.test)).then(function (r) { UB.toast(r.sent ? '보냈습니다. 몇 초 안에 알림이 옵니다.' : '보내지 못했습니다 : ' + ((r.results[0] || {}).reason || ''), !r.sent); }).catch(UB.oops);
     } }, '이 기기에 시험 알림');
-    page(h('p', h('a', { href: '#more' }, '← 더보기')), card('🔔 알림', null, h('p', '이 기기의 알림 : ', h('b', word)),
+    page(h('p', h('a', { href: '#more' }, me.role === 'p' ? '← 설정' : '← 전체')), card('🔔 알림', null, h('p', '이 기기의 알림 : ', h('b', word)),
       h('div.btns', st === 'granted' ? test : st === 'unsupported' ? null : on),
       st === 'denied' ? h('p.small', '휴대폰 설정 → 알림 → (크롬 또는 이 앱) 에서 알림을 허용한 뒤 다시 열어 주세요.') : null,
       h('p.small', '알림은 새 공지 · 가정통신문 · 선생님 답 · 내일 일정이 있을 때 옵니다. 휴대폰이 꺼져 있었으면 켜질 때 옵니다 (7일 동안).')),

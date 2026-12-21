@@ -4,13 +4,32 @@
   var UB = self.UB = self.UB || {};
   var KEY = 'uriban:' + (UB.APP || 's') + ':token';
 
+  /* ───────── 선생님의 '학생 · 학부모 화면 보기' ─────────
+   * 선생님 화면 안(같은 주소의 iframe)에서 ?preview=1 로 열면 로그인 표와 받아 둔 내용을 이 창의 메모리에만 둔다.
+   * 이 기기의 학생 로그인 · 저장해 둔 내용 · 알림 등록을 건드리지 않고, 바꾸는 요청은 보내지 않는다 (서버도 막는다). */
+  UB.view = /[?&]preview=1(&|$)/.test(location.search) && self.parent !== self;
+  function memStore() {
+    var d = {};
+    return {
+      getItem: function (k) { return Object.prototype.hasOwnProperty.call(d, k) ? d[k] : null; },
+      setItem: function (k, v) { d[k] = String(v); },
+      removeItem: function (k) { delete d[k]; },
+      key: function (i) { return Object.keys(d)[i] || null; },
+      get length() { return Object.keys(d).length; },
+    };
+  }
+  var LS = UB.view ? memStore() : (function () { try { return self.localStorage; } catch (e) { return memStore(); } })();
+  UB.ls = LS;
+  var VIEW_READ = ['hello', 'me', 'home', 'notices', 'notice', 'calendar', 'board', 'post', 'seats', 'attendance', 'contacts', 'file', 'many'];
+
   /* ───────── 로그인 표 ───────── */
-  UB.token = function () { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
+  UB.token = function () { try { return LS.getItem(KEY) || ''; } catch (e) { return ''; } };
   var LOG = 'uriban-' + (UB.APP || 's') + '-log';
   UB.setToken = function (t) {
     var before = owner();
-    try { if (t) localStorage.setItem(KEY, t); else localStorage.removeItem(KEY); } catch (e) { /* 사생활 보호 모드 */ }
+    try { if (t) LS.setItem(KEY, t); else LS.removeItem(KEY); } catch (e) { /* 사생활 보호 모드 */ }
     if (!t || (before && before !== owner())) UB.forgetSaved();   // 로그아웃 · 다른 사람이 로그인 → 저장해 둔 화면 내용을 지운다
+    if (UB.view) return;
     // 서비스 워커도 알 수 있게 (알림 등록이 바뀔 때 다시 등록하려고). 로그인을 한 번 더 적어 두는 곳도 된다
     if ('caches' in self) caches.open(LOG).then(function (c) { return t ? c.put('token', new Response(t)) : c.delete('token'); }).catch(function () {});
     if (t) UB.keep();
@@ -24,9 +43,9 @@
   /** 앱을 열 때 : localStorage 가 비었으면 적어 둔 다른 곳(Cache)에서 로그인을 되살린다 */
   UB.restoreToken = function () {
     var t = UB.token();
-    if (t || !('caches' in self)) return Promise.resolve(t);
+    if (t || UB.view || !('caches' in self)) return Promise.resolve(t);
     return caches.open(LOG).then(function (c) { return c.match('token'); }).then(function (r) { return r ? r.text() : ''; })
-      .then(function (x) { if (x) { try { localStorage.setItem(KEY, x); } catch (e) { /* 그래도 이번에는 쓴다 */ } } return x || ''; })
+      .then(function (x) { if (x) { try { LS.setItem(KEY, x); } catch (e) { /* 그래도 이번에는 쓴다 */ } } return x || ''; })
       .catch(function () { return ''; });
   };
 
@@ -42,6 +61,11 @@
   // 화면을 옮길 때마다 UB.gen 이 바뀐다 : UB.get 은 옮기기 전에 부른 것의 답으로 새 화면을 덮지 않는다
   UB.gen = 0;
   UB.api = function (action, body) {
+    if (UB.view && VIEW_READ.indexOf(action) < 0) {
+      var no = new Error('미리 보기에서는 바꿀 수 없습니다. (보기만 됩니다)');
+      no.view = true;
+      return Promise.reject(no);
+    }
     var req = Object.assign({}, body || {}, { action: action, token: UB.token() });
     var once = function () {
       return fetch(self.UB_EXEC, { method: 'POST', body: JSON.stringify(req), headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
@@ -72,29 +96,42 @@
   var SKEY = 'uriban:' + (UB.APP || 's') + ':s:';
   UB.keyOf = function (action, body) { return action + (body && Object.keys(body).length ? JSON.stringify(body) : ''); };
   UB.saved = function (key) {
-    try { var s = JSON.parse(localStorage.getItem(SKEY + key) || 'null'); return s && s.o === owner() ? s : null; } catch (e) { return null; }
+    try { var s = JSON.parse(LS.getItem(SKEY + key) || 'null'); return s && s.o === owner() ? s : null; } catch (e) { return null; }
   };
   UB.save = function (key, data) {
     var clean = Object.assign({}, data);
     delete clean.token; delete clean.ok;
     var rec = JSON.stringify({ o: owner(), at: Date.now(), data: clean });
-    try { localStorage.setItem(SKEY + key, rec); } catch (e) {
+    try { LS.setItem(SKEY + key, rec); } catch (e) {
       UB.forgetSaved();   // 기기 저장 공간이 차면 비우고 다시
-      try { localStorage.setItem(SKEY + key, rec); } catch (x) { /* 저장 못 해도 화면은 된다 */ }
+      try { LS.setItem(SKEY + key, rec); } catch (x) { /* 저장 못 해도 화면은 된다 */ }
     }
     return clean;
+  };
+  /** prefix 로 시작하는 저장해 둔 것 모두 [{ key, data }] (찾기에서 씀) */
+  UB.savedAll = function (prefix) {
+    var out = [];
+    try {
+      for (var i = 0; i < LS.length; i++) {
+        var k = LS.key(i);
+        if (!k || k.indexOf(SKEY + prefix) !== 0) continue;
+        var s = UB.saved(k.slice(SKEY.length));
+        if (s) out.push({ key: k.slice(SKEY.length), data: s.data });
+      }
+    } catch (e) { /* 없어도 된다 */ }
+    return out;
   };
   /** 방금 바꾼 것 : 저장해 둔 것은 그대로 바로 보이되, 다음에 열 때 서버에 꼭 다시 묻게 (key 로 시작하는 것 모두) */
   UB.stale = function () {
     var pre = Array.prototype.slice.call(arguments);
     try {
-      for (var i = 0; i < localStorage.length; i++) {
-        var k = localStorage.key(i);
+      for (var i = 0; i < LS.length; i++) {
+        var k = LS.key(i);
         if (!k || k.indexOf(SKEY) !== 0) continue;
         var name = k.slice(SKEY.length);
         if (!pre.some(function (p) { return name.indexOf(p) === 0; })) continue;
-        var s = JSON.parse(localStorage.getItem(k) || 'null');
-        if (s && s.at) { s.at = 0; localStorage.setItem(k, JSON.stringify(s)); }
+        var s = JSON.parse(LS.getItem(k) || 'null');
+        if (s && s.at) { s.at = 0; LS.setItem(k, JSON.stringify(s)); }
       }
     } catch (e) { /* 없어도 된다 */ }
   };
@@ -102,7 +139,7 @@
   UB.patchSaved = function (key, fn) { var s = UB.saved(key); if (s) { fn(s.data); UB.save(key, s.data); } };
   UB.forgetSaved = function () {
     try {
-      for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf(SKEY) === 0) localStorage.removeItem(k); }
+      for (var i = LS.length - 1; i >= 0; i--) { var k = LS.key(i); if (k && k.indexOf(SKEY) === 0) LS.removeItem(k); }
     } catch (e) { /* 없어도 된다 */ }
   };
   /**
@@ -233,7 +270,7 @@
 
   /* ───────── 알림 ───────── */
   UB.push = {
-    supported: function () { return 'serviceWorker' in navigator && 'PushManager' in self && 'Notification' in self; },
+    supported: function () { return !UB.view && 'serviceWorker' in navigator && 'PushManager' in self && 'Notification' in self; },
     state: function () { return UB.push.supported() ? Notification.permission : 'unsupported'; },
     key: null,
     getKey: function () {
@@ -249,6 +286,7 @@
     reg: function () { return navigator.serviceWorker.ready; },
     /** 알림 켜기 (버튼을 눌렀을 때만 : 브라우저가 묻는 창이 뜬다) */
     enable: function () {
+      if (UB.view) return Promise.reject(new Error('미리 보기에서는 알림을 켤 수 없습니다.'));
       if (!UB.push.supported()) return Promise.reject(new Error(UB.isIOS && !UB.standalone ? '아이폰 · 아이패드는 먼저 [홈 화면에 추가]한 앱에서 알림을 켤 수 있습니다.' : '이 브라우저는 알림을 받을 수 없습니다.'));
       return Notification.requestPermission().then(function (p) {
         if (p !== 'granted') throw new Error(p === 'denied' ? '알림이 막혀 있습니다. 브라우저(또는 휴대폰) 설정에서 이 사이트의 알림을 허용해 주세요.' : '알림을 허용하지 않았습니다.');
@@ -373,7 +411,7 @@
   self.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); UB.installPrompt = e; if (UB.onInstallable) UB.onInstallable(); });
   /** 설치 안내 카드 (이미 앱으로 열었으면 null) */
   UB.installCard = function (what) {
-    if (UB.standalone) return null;
+    if (UB.standalone || UB.view) return null;
     var h = UB.h;
     if (UB.isIOS) {
       return h('div.card.tip', h('b', '📲 홈 화면에 앱으로 두기'),
@@ -389,6 +427,94 @@
     return h('div.card.tip', h('b', '📲 홈 화면에 앱으로 두기'),
       h('p', UB.isAndroid ? '크롬 오른쪽 위 ⋮ 메뉴 → ' : '주소창 오른쪽의 설치 아이콘 또는 ⋮ 메뉴 → ', h('b', '앱 설치'), '(또는 홈 화면에 추가)를 누르세요.'),
       h('p.small', '앱으로 설치하면 알림에 크롬 대신 우리 반 아이콘이 보입니다.'), btn);
+  };
+
+  /* ───────── 모양 : 테마 · 아이콘 · 상태 ───────── */
+  /** 라이트 · 다크 · 시스템(기본). 처음 그릴 때 깜빡이지 않게 index.html 머리에서 한 번 먼저 정한다 */
+  var THEME = 'uriban:theme';
+  UB.theme = {
+    get: function () { try { var v = self.localStorage.getItem(THEME); return v === 'light' || v === 'dark' ? v : 'system'; } catch (e) { return 'system'; } },
+    set: function (v) {
+      try { if (v === 'light' || v === 'dark') self.localStorage.setItem(THEME, v); else self.localStorage.removeItem(THEME); } catch (e) { /* 이번만 */ }
+      UB.theme.apply(v);
+    },
+    apply: function (v) {
+      v = v || UB.theme.get();
+      var root = document.documentElement;
+      if (v === 'light' || v === 'dark') root.setAttribute('data-theme', v); else root.removeAttribute('data-theme');
+      var bg = getComputedStyle(root).getPropertyValue('--background').trim();
+      Array.prototype.forEach.call(document.querySelectorAll('meta[name="theme-color"]'), function (m) { m.setAttribute('content', bg || '#F8F7FC'); m.removeAttribute('media'); });
+    },
+    /** 설정 화면에 넣는 고르기 */
+    picker: function () {
+      var h = UB.h, now = UB.theme.get();
+      return h('div.seg', { role: 'radiogroup', 'aria-label': '화면 밝기' }, [['system', '기기 설정 따라'], ['light', '밝게'], ['dark', '어둡게']].map(function (o) {
+        return h('label', h('input', { type: 'radio', name: 'theme', value: o[0], checked: now === o[0], onchange: function () { UB.theme.set(o[0]); } }), o[1]);
+      }));
+    },
+  };
+  self.addEventListener('storage', function (e) { if (e.key === THEME) UB.theme.apply(); });   // 다른 창(미리 보기 등)에서 바꾸면 같이
+  if (self.matchMedia) { var mq = matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', function () { UB.theme.apply(); }); }
+
+  /** 선 아이콘 (24px, 굵기 1.8). 글자와 함께 쓴다 : 아이콘만으로 뜻을 전하지 않는다 */
+  var ICONS = {
+    home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
+    class: 'M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M17 11.5a2.5 2.5 0 1 0 0-5M17.5 14.6c2.3.3 3.6 2 4 4.9',
+    cal: 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M8 3v4M16 3v4',
+    all: 'M5 3h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM16 3h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2zM16 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z',
+    bell: 'M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4',
+    letter: 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM4 7.5l8 5.5 8-5.5',
+    att: 'M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 2.5v3M16 2.5v3M8 13.5l3 3 5-6',
+    set: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+    notice: 'M3 10v4a1 1 0 0 0 1 1h3l8 5V4L7 9H4a1 1 0 0 0-1 1zM19 9a4 4 0 0 1 0 6',
+    send: 'M21 3 10 14M21 3l-7 18-4-7-7-4z',
+    chat: 'M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
+    inbox: 'M3 13h5l1.5 3h5l1.5-3h5M6 4h12l3 9v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6z',
+    note: 'M7 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7zM7 3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2M11 8h5M11 12h5',
+    seat: 'M6 4h12v8H6zM4 12h16M7 12v8M17 12v8',
+    person: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6',
+    eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+    search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
+    menu: 'M4 6h16M4 12h16M4 18h16',
+    x: 'M6 6l12 12M18 6 6 18',
+    side: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 4v16',
+    lock: 'M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM8 11V8a4 4 0 0 1 8 0v3',
+    ok: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l2.5 2.5L16 9.5',
+    warn: 'M12 3 2 20h20zM12 10v4M12 17h.01',
+    bad: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 9l6 6M15 9l-6 6',
+    info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01',
+    meal: 'M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 2-3 4-3 7h3v11',
+    book: 'M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 1h13v-3',
+    task: 'M9 4h6v3H9zM7 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1M8 13l2.5 2.5L16 10',
+  };
+  UB.icon = function (name, label) {
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', 'ic');
+    if (label) { svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', label); } else svg.setAttribute('aria-hidden', 'true');
+    var p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', ICONS[name] || ICONS.info);
+    svg.appendChild(p);
+    return svg;
+  };
+  /** 상태 카드 : 비었음 · 실패(다시 해 보기) · 로그인 끝남 — 아이콘과 글자로 (토스트만 쓰지 않는다) */
+  UB.state = function (kind, title, text, retry) {
+    var h = UB.h;
+    var cls = { empty: '', fail: '.warn', expired: '.caution', ok: '.ok' }[kind] || '';
+    var ic = { empty: 'info', fail: 'bad', expired: 'lock', ok: 'ok' }[kind] || 'info';
+    return h('div.card' + cls, { role: kind === 'fail' ? 'alert' : 'status' }, h('div.state', UB.icon(ic), h('div', h('b', title), text ? h('p', text) : null,
+      retry ? h('div.btns', h('button.btn', { type: 'button', onclick: retry }, '다시 해 보기')) : null)));
+  };
+  /** '2026학년도 2학기' (3~8월 1학기, 9~2월 2학기) */
+  UB.term = function (day) {
+    var p = String(day || UB.today()).split('-'), y = +p[0], m = +p[1];
+    return (m < 3 ? y - 1 : y) + '학년도 ' + (m >= 3 && m <= 8 ? 1 : 2) + '학기';
+  };
+  /** '12월 21일 (월)' */
+  UB.dayLabel = function (day) {
+    var p = String(day || UB.today()).split('-');
+    return (+p[1]) + '월 ' + (+p[2]) + '일 (' + DOW[new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay()] + ')';
   };
 
   /** 자리 그림 (칠판이 위). pick(r, c) 를 주면 누를 수 있다 */
