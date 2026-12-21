@@ -82,6 +82,8 @@ main { max-width: 760px; margin: 0 auto; padding: 16px var(--pad) calc(var(--nav
   .teacher #top { z-index: 22; }
   .teacher main { margin-left: var(--side-w); margin-right: 0; padding-bottom: 40px; }
   .teacher main > * { max-width: 1280px; }
+  .teacher main { max-width: 1680px; }
+  .teacher main > .bento { max-width: none; }   /* 홈은 넓은 화면을 다 쓴다 (달력) */
   .teacher #tnav, .teacher #sideShade { display: none !important; }
   .teacher.fold { --side-w: 76px; }
   .teacher.fold .side .grp, .teacher.fold .side a span.lb { display: none; }
@@ -305,7 +307,7 @@ table.t th { font-size: 13.5px; color: var(--sub); font-weight: 600; background:
 /* 선생님 홈 : 12칸 (오늘의 업무 8 + 빠른 실행 4, 그 아래 4 · 4 · 4) */
 .bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .bento > .card { margin: 0; grid-column: span 12; }
-@media (min-width: 768px) { .bento > .s4 { grid-column: span 6; } .bento > .s8 { grid-column: span 12; } }
+@media (min-width: 768px) { .bento > .s4, .bento > .s6 { grid-column: span 6; } .bento > .s8 { grid-column: span 12; } }
 @media (min-width: 1024px) { .bento > .s4 { grid-column: span 4; } .bento > .s8 { grid-column: span 8; } }
 .qacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .qact { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 10px; border-radius: var(--r-btn); background: var(--soft); color: var(--text); text-decoration: none; font-weight: 600; font-size: 15px; transition: background var(--t-btn); }
@@ -345,9 +347,16 @@ table.t th { font-size: 13.5px; color: var(--sub); font-weight: 600; background:
 .qact { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .qacts { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 @media (min-width: 1024px) and (max-width: 1279px) {
-  .bento > .s8 { grid-column: span 7; }
-  .bento > .qrun { grid-column: span 5; }
+  .bento > .s4 { grid-column: span 6; }
+  .bento > .calcard { grid-column: span 7; }
+  .bento > .daycard { grid-column: span 5; }
 }
+/* 홈 달력 (PC 는 달력 옆에 고른 날, 폰은 아래에) */
+.calhead { margin-bottom: 4px; }
+.daycard .head { align-items: center; }
+.dayadd { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.dayadd .quick { margin: 0; }
+@media (min-width: 1024px) { .calcard .cal7 .cell { min-height: 92px; } }
 .tline { display: flex; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); }
 .tline:first-of-type { border-top: 0; }
 .tline > .small { flex: none; width: 52px; padding-top: 1px; }

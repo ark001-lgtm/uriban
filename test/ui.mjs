@@ -272,6 +272,33 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await shot(page, '24-선생님-교무수첩-메모목록-PC');
   await page.goto('https://app.test/uriban/t/#home'); await settle(page);
   check(await page.$('main .quick .qinput') !== null, '홈에도 교무수첩 빠른 추가 칸');
+  // 홈 맨 위 달력 : 이번 달 · 오늘을 골라 둠 · 고른 날에 바로 넣으면 달력 · 서버에 들어감 · 다음 달로
+  {
+    await page.waitForSelector('.calcard .cal7 .cell');
+    const today = await page.evaluate(() => UB.today());
+    const ym = today.slice(0, 7);
+    check(await page.$eval('.bento > .card', (e) => e.classList.contains('calcard')), '홈 맨 위가 달력');
+    check((await page.innerText('.calcard h2')).trim() === +ym.slice(0, 4) + '년 ' + +ym.slice(5, 7) + '월', '달력은 이번 달');
+    check(await page.$('.calcard .cell.today.sel') !== null && /오늘/.test(await page.innerText('.daycard .head')), '처음에는 오늘을 골라 둠');
+    const day = ym + (today.slice(8) === '15' ? '-16' : '-15');
+    const label = await page.evaluate((d) => UB.dayLabel(d), day);
+    await page.click('.calcard .cell[aria-label^="' + label + '"]');
+    check((await page.innerText('.daycard .head')).includes(label), '날을 누르면 옆에 그날');
+    await page.fill('.dayadd .qinput', '4시 면담 준비 회의');
+    await page.press('.dayadd .qinput', 'Enter');
+    await page.waitForSelector('.calcard .cell.sel >> text=면담 준비 회의');
+    await page.waitForTimeout(800);
+    const last = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).toISOString().slice(0, 10);
+    const evs = S(srv.call('calendar', { from: ym + '-01', to: last }, T)).events;
+    check(evs.some((e) => e.date === day && e.time === '16:00' && e.title === '면담 준비 회의'), '고른 날에 넣은 일정이 서버에 (날짜 · 시각)');
+    check((await page.innerText('.daycard')).includes('면담 준비 회의'), '넣은 일정이 그날 목록에도');
+    await shot(page, '10c-선생님-홈-달력-PC');
+    await page.click('.calcard [aria-label="다음 달"]');
+    const next = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 1)).toISOString().slice(0, 7);
+    await page.waitForFunction((t) => document.querySelector('.calcard h2').innerText.trim() === t, +next.slice(0, 4) + '년 ' + +next.slice(5, 7) + '월');
+    await page.waitForSelector('.calcard .cal7 .cell');
+    check(true, '다음 달로 넘김');
+  }
   check(page.errors.length === 0, '선생님 PC 화면 오류 없음 ' + page.errors.join(' | '));
   await page.setViewportSize(LAPTOP);
   await page.goto('https://app.test/uriban/t/#students'); await settle(page);

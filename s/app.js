@@ -81,10 +81,7 @@
 
   function start() {
     if (UB.view) return viewStart();
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js').catch(function () {});
-      navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.go) location.hash = e.data.go.replace(/^[^#]*/, ''); });
-    }
+    UB.swStart();
     var m = /[#&]p=([A-Za-z0-9]{6,12})/.exec(location.hash);
     if (m) {
       history.replaceState(null, '', location.pathname);

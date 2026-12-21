@@ -215,6 +215,32 @@
     if (m.dataset.dirty) return true;
     return !!(a && m.contains(a) && !free(a) && a.tagName !== 'SELECT' && typing(a));
   };
+  /**
+   * 앱 파일 기억(서비스 워커)을 켠다. 새 판이 올라가면 :
+   *  · 탭을 오래 켜 두어도 30분마다 · 다시 볼 때마다 새 판이 있는지 묻고
+   *  · 새 판이 깔리면 한 번 저절로 새로 고친다 (글을 쓰는 중이면 위에 띠를 보이고, 누르면 새로 고침)
+   */
+  UB.swStart = function () {
+    if (!('serviceWorker' in navigator)) return;
+    var sw = navigator.serviceWorker;
+    var had = !!sw.controller;   // 처음 깔릴 때는 새로 고칠 것이 없다
+    var done = false;
+    sw.addEventListener('controllerchange', function () {
+      if (!had || done) return;
+      done = true;
+      if (!UB.dirty()) return location.reload();
+      var bar = document.getElementById('newer') || document.body.appendChild(UB.h('button#newer', { type: 'button' }));
+      bar.textContent = '↻ 앱이 새로 바뀌었습니다 · 눌러서 새로 고침';
+      bar.hidden = false;
+      bar.onclick = function () { location.reload(); };
+    });
+    sw.addEventListener('message', function (e) { if (e.data && e.data.go) location.hash = e.data.go.replace(/^[^#]*/, ''); });
+    sw.register('sw.js').then(function (reg) {
+      var check = function () { reg.update().catch(function () {}); };
+      setInterval(check, 30 * 60000);
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
+    }).catch(function () {});
+  };
   /** 새 내용이 왔는데 쓰는 중이면 : 위에 [새 내용 보기] 띠 */
   UB.newer = function (fn) {
     var bar = document.getElementById('newer') || document.body.appendChild(UB.h('button#newer', { type: 'button' }));
