@@ -223,9 +223,9 @@ function counselT_(c) {
   var st = c.sid ? student_(c.sid) : null;
   return { id: c.id, date: c.date, time: c.time, end: c.end, place: c.place, sid: c.sid, no: st ? st.no : 0, name: c.sid ? (st ? st.name : c.name) : '', topic: c.topic, bookedAt: c.bookedAt, memo: c.memo };
 }
-/** 선생님 : 상담 시간 (지난 30일부터) */
+/** 선생님 : 상담 시간 (지난 1년부터 : 달력에서 지난달도 본다) */
 function tCounsel_() {
-  var from = addDays_(today_(), -30);
+  var from = addDays_(today_(), -370);
   return {
     on: counselOn_(),
     list: rows_('counsel').filter(function (c) { return isDay_(c.date) && c.date >= from; })

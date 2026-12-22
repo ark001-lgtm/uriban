@@ -791,8 +791,8 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await tp.goto('https://app.test/uriban/t/#subj/experiment'); await settle(tp);
   await tp.waitForSelector('button:has-text("테스트 학생")');
   const [tpop] = await Promise.all([tp.waitForEvent('popup'), tp.click('button:has-text("테스트 학생")')]);
-  await tpop.waitForFunction(() => /가짜 교과 앱/.test(document.body.innerText), null, { timeout: 10000 });
-  check(/hub=experiment\.test\./.test(await tpop.$eval('#u', (e) => e.textContent)), '[테스트 학생] : 새 창에 테스트 학생 링크');
+  await tpop.frameLocator('iframe').locator('h1:has-text("가짜 교과 앱")').waitFor({ timeout: 10000 });
+  check(/hub=experiment\.test\./.test(await tpop.frameLocator('iframe').locator('#u').textContent()), '[테스트 학생] : 새 창에 테스트 학생 링크');
   await tpop.close(); await tp.bringToFront();
   await tp.goto('https://app.test/uriban/t/#home'); await settle(tp);
   await tp.waitForSelector('.card:has-text("교과 업무") a[href="#subj/academic"]');
@@ -856,9 +856,10 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   check(cellOf('10102', '학번') === undefined && cellOf('10101', '학번') === undefined, '고른 학생 계정 지우기');
   // 붙여 넣어 더하기
   await tp.click('.seg label:has-text("교과 계정")');
-  await tp.fill('form:not([hidden]) textarea', '20304\t최네모\t물리학\n20399 새학생');
-  await tp.click('form:not([hidden]) .check:has-text("통합과학")');
-  await tp.click('form:not([hidden]) button:has-text("계정 넣기")');
+  await tp.click('.oldpaste:visible summary');
+  await tp.fill('.oldpaste[open] textarea', '20304\t최네모\t물리학\n20399 새학생');
+  await tp.click('.oldpaste[open] .check:has-text("통합과학")');
+  await tp.click('.oldpaste[open] button:has-text("계정 넣기")');
   await tp.waitForFunction(() => /새 계정 2명/.test(document.getElementById('toast').textContent), null, { timeout: 10000 });
   check(cellOf('20304', '수강과목') === '물리학,통합과학' && cellOf('20399', '이름') === '새학생', '붙여 넣어 계정 더하기 (모든 줄에 더할 과목도)');
   await tp.waitForSelector('#acc .acct tbody tr');

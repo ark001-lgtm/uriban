@@ -106,3 +106,13 @@ test('나이스 일정 고치기 : 날짜 · 이름 · 쉬는 날, 빼기, 원�
   no(srv.call('t.neisFix', { nk: open.nk, date: '3월', title: '개학' }, T), /날짜/);
   no(srv.call('t.neisFix', { nk: open.nk, date: '2027-03-02', title: ' ' }, T), /제목/);
 });
+
+test('나이스 : 선생님 화면에 나온 그대로 (신정이 같은 이름으로 두 번, 겨울방학이 토 · 일요일까지 날마다)', () => {
+  const { neis } = school([row('2026-12-25', '성탄절', '공휴일'), row('2026-12-25', '성탄절', '휴업일'), row('2027-01-01', '신정', '공휴일'), row('2027-01-01', '신정', '휴업일'),
+    ...days('2027-01-08', '2027-02-28').map((d) => row(d, '겨울방학', '휴업일'))]);
+  const { srv, T } = readyClass({ neis });
+  srv.call('t.settingsSave', { values: { '나이스 인증키': 'k' } }, T);
+  assert.deepEqual(show(month(srv, T, '2026-12', '31')), ['12-25 성탄절*']);
+  assert.deepEqual(show(month(srv, T, '2027-01', '31')), ['01-01 신정*', '01-08 겨울방학 시작']);
+  assert.deepEqual(show(month(srv, T, '2027-02', '28')), ['02-28 겨울방학 끝']);
+});

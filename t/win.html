@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>교과 앱</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+html, body { margin: 0; height: 100%; background: #F8F7FC; font: 16px/1.6 system-ui, sans-serif; color: #716C80; }
+iframe { display: block; border: 0; width: 100%; height: 100vh; height: 100dvh; background: #fff; }
+p { margin: 0; padding: 24px; }
+</style>
+</head>
+<body>
+<p id="msg">여는 중…</p>
+<script>
+// 교과 앱을 새 창으로 볼 때 쓰는 빈 창. 우리 반 앱이 연 창에서만 주소를 받는다 (주소 줄 · 기기 저장소에 남기지 않음).
+// 구글 로그인 정보를 보내지 않는 틀에 띄운다 : 구글 계정이 여러 개여도 "현재 파일을 열 수 없습니다"가 나오지 않게.
+var got = false;
+window.ubShow = function (url, name) {
+  if (got || !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?/.test(url)) return;
+  got = true;
+  document.title = name;
+  var f = document.createElement('iframe');
+  f.title = name;
+  f.referrerPolicy = 'no-referrer';
+  f.setAttribute('credentialless', '');
+  f.src = url;
+  document.getElementById('msg').remove();
+  document.body.appendChild(f);
+  window.opener = null;
+};
+if (!window.opener) document.getElementById('msg').textContent = '이 창은 우리 반 앱의 [교과 업무]에서 [새 창]이나 [테스트 학생]을 눌러 엽니다.';
+else setTimeout(function () { if (!got) document.getElementById('msg').textContent = '열지 못했습니다. 이 창을 닫고 우리 반 앱에서 다시 눌러 주세요.'; }, 25000);
+</script>
+</body>
+</html>

@@ -604,3 +604,39 @@ img { -webkit-touch-callout: none; }
 body.dragging, body.dragging * { cursor: grabbing !important; }
 .day .d.offday { color: var(--bad); }
 .steps { margin: 6px 0 10px; padding-left: 20px; color: var(--sub); font-size: 14px; line-height: 1.6; }
+
+/* ───────── 2026-12-22 끌어서 차례 바꾸기 · 출결과 상담 달력 · 엑셀 명단 ───────── */
+.olist li { position: relative; background: var(--surface); }
+.olist .grip { flex: none; width: 40px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--muted); cursor: grab; touch-action: none; border-radius: 10px; }
+.olist .grip .ic { stroke-width: 3; }
+.olist .grip:focus-visible { outline: 2px solid var(--main); }
+.olist .orow { cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.olist li.up { z-index: 5; border-radius: 12px; box-shadow: 0 6px 20px rgba(40, 25, 80, .2); background: var(--main-2); }
+.olist.sorting li:not(.up) { transition: none; }
+@media (hover: hover) { .olist li:hover { background: var(--soft); border-radius: 12px; } .olist li.up:hover { background: var(--main-2); } }
+@media (min-width: 1024px) { .teacher .cols.calcols { grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr); } }
+.it.a1 { background: var(--bad-bg); color: var(--bad); }
+.it.a2 { background: var(--warn-bg); color: var(--warn); }
+.it.a3 { background: var(--main-2); }
+.it.a4 { background: var(--soft); }
+.it.aq { background: var(--surface); border: 1.5px dashed var(--bad); color: var(--bad); }
+.it.free { background: var(--surface); border: 1px dashed var(--border); color: var(--muted); }
+.dayadd { margin: 16px 0 4px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 16px; }
+@media (min-width: 1024px) { .sdays { columns: 2; column-gap: 28px; } .sdays .sday { break-inside: avoid; } }
+.xls .steps { margin: 8px 0 12px; }
+.xls .steps li { margin: 4px 0; }
+.xdrop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 96px; padding: 14px; text-align: center; border: 2px dashed var(--border); border-radius: var(--r-btn); background: var(--soft); cursor: pointer; }
+.xdrop b { color: var(--action); }
+.xdrop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.xdrop:hover, .xdrop.over { border-color: var(--main); background: var(--main-2); }
+.xdrop:focus-within { outline: 2px solid var(--main); outline-offset: 2px; }
+.xout { margin-top: 10px; }
+.xprev { max-height: 420px; overflow: auto; border: 1px solid var(--border); border-radius: 12px; }
+.xprev thead th { position: sticky; top: 0; background: var(--surface); }
+.oldpaste { margin-top: 14px; }
+.oldpaste summary { color: var(--muted); font-size: 14px; cursor: pointer; }
+.teacher main:has(> .calcols) > * { max-width: none; }
+.cols.calcols { margin-bottom: 16px; }
+.cal7.ppl button.it { font-size: 14.5px; line-height: 1.35; }
+.cal7.ppl .itx { -webkit-line-clamp: 3; }
+@media (max-width: 767px) { .cal7.ppl .cell { padding: 1px; } .cal7.ppl .cell.today { padding: 0; } .cal7.ppl button.it { font-size: 11.5px; padding: 1px; letter-spacing: -.05em; } .cal7.ppl .itx { word-break: break-all; } }
