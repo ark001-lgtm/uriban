@@ -66,7 +66,7 @@ async function open(kind, size, token, touch) {
 }
 const shot = (page, n) => page.screenshot({ path: path.join(OUT, n + '.png') });
 const cell = (d) => `.cell[data-day="${d}"]`;
-const mid = async (page, sel) => { const b = await page.locator(sel).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+const mid = async (page, sel) => { let b = null; for (let i = 0; i < 20 && !b; i++) { b = await page.locator(sel).first().boundingBox(); if (!b) await page.waitForTimeout(50); } /* 다시 그려지는 순간이면 한 번 더 */ return [b.x + b.width / 2, b.y + b.height / 2]; };
 const has = (page, d, t) => page.locator(cell(d) + ' .it', { hasText: t }).count();
 async function mouseDrag(page, from, to, stop) {
   const [x, y] = await mid(page, from), [a, b] = await mid(page, to);

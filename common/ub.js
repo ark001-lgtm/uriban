@@ -581,12 +581,12 @@
     if (UB.standalone || UB.view) return null;
     var h = UB.h;
     if (UB.isIOS) {
-      return h('div.card.tip', h('b', '📲 홈 화면에 앱으로 두기'),
+      return h('div.card.tip', h('b', UB.icl('phone', '홈 화면에 앱으로 두기')),
         h('p', '사파리 아래(아이패드는 위)의 ', h('b', '공유 버튼 ⬆'), ' → ', h('b', '홈 화면에 추가'), ' → ', h('b', '추가'), '를 누르세요.'),
         h('p.small', '아이폰 · 아이패드는 홈 화면에 둔 앱에서만 ' + (what || '알림') + '을 받을 수 있습니다. 홈 화면의 아이콘으로 다시 들어와 로그인하세요.'));
     }
     var btn = UB.showWhenInstallable(h('button.btn', { type: 'button', onclick: function () { UB.install(); } }, '앱 설치'));
-    return h('div.card.tip', h('b', '📲 홈 화면에 앱으로 두기'),
+    return h('div.card.tip', h('b', UB.icl('phone', '홈 화면에 앱으로 두기')),
       h('p', UB.isAndroid ? '크롬 오른쪽 위 ⋮ 메뉴 → ' : '주소창 오른쪽의 설치 아이콘 또는 ⋮ 메뉴 → ', h('b', '앱 설치'), '(또는 홈 화면에 추가)를 누르세요.'),
       h('p.small', '앱으로 설치하면 알림에 크롬 대신 우리 반 아이콘이 보입니다.'), btn);
   };
@@ -655,6 +655,11 @@
     plus: 'M12 5v14M5 12h14',
     link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
     clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+    star: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z',
+    pin: 'M9 3h6l-1 6 4 4H6l4-4zM12 13v8',
+    clip: 'M20 11.500l-8.300 8.300a5 5 0 0 1-7-7l8.700-8.700a3.300 3.300 0 0 1 4.700 4.700L9.600 17.200a1.600 1.600 0 0 1-2.300-2.300L15 7.300',
+    phone: 'M8 2.500h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM11 18.500h2',
+    left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', down: 'M5 9l7 7 7-7',
     grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01',
   };
   UB.icon = function (name, label) {
@@ -668,6 +673,8 @@
     svg.appendChild(p);
     return svg;
   };
+  /** 그림 + 글 (단추 · 제목에 그림 글자 대신) */
+  UB.icl = function (name, text) { return UB.h('span.icl', UB.icon(name), text); };
   /** 상태 카드 : 비었음 · 실패(다시 해 보기) · 로그인 끝남 — 아이콘과 글자로 (토스트만 쓰지 않는다) */
   UB.state = function (kind, title, text, retry) {
     var h = UB.h;

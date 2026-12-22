@@ -188,8 +188,8 @@ function neisBase_(from, to) {
   if (vac) {
     neisVacs_(school, key, months, g).forEach(function (v) {
       var one = !key || v.from === v.to;   // 인증키가 없으면 몇 줄만 와서 끝을 알 수 없다
-      if (v.from >= from && v.from <= to) out.push({ date: v.from, title: v.title + (one ? '' : ' 시작'), body: one ? '' : v.from + ' ~ ' + v.to, off: false });
-      if (!one && v.to >= from && v.to <= to) out.push({ date: v.to, title: v.title + ' 끝', body: v.from + ' ~ ' + v.to, off: false });
+      if (v.from >= from && v.from <= to) out.push({ date: v.from, title: v.title + (one ? '' : ' 시작'), body: one ? '' : mdKo_(v.from) + ' ~ ' + mdKo_(v.to), off: false });
+      if (!one && v.to >= from && v.to <= to) out.push({ date: v.to, title: v.title + ' 끝', body: mdKo_(v.from) + ' ~ ' + mdKo_(v.to), off: false });
     });
   }
   out.forEach(function (e) { e.nk = e.date + '|' + e.title; });
@@ -296,3 +296,6 @@ function todoPush_() {
     .concat(due.slice(0, 3).map(function (t) { return '☐ ' + t.title; })).join(', ');
   pushTeacher_(head, body, '#todos');
 }
+
+/** '2027-03-24' → '3월 24일' */
+function mdKo_(d) { var p = String(d).split('-'); return (+p[1]) + '월 ' + (+p[2]) + '일'; }

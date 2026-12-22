@@ -447,6 +447,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
     await page.click('#feat .switch[aria-label="출결"]');
     await page.waitForFunction(() => /출결 기능을 다시 켰습니다/.test(document.getElementById('toast').innerText), null, { timeout: 8000 });
     check(await page.$('#side a[data-k="#att"]') !== null, '다시 켜면 메뉴에 돌아옴');
+    await page.click('.setseg a:has-text("꾸미기")'); await page.waitForSelector('#home .olist');
     await page.click('#home .olist label:has-text("빠른 실행") input');
     await page.click('#home button:has-text("홈 저장")');
     await page.waitForFunction(() => /홈을 바꿨습니다/.test(document.getElementById('toast').innerText), null, { timeout: 8000 });
@@ -461,7 +462,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   check(page.errors.length === 0, '선생님 PC 화면 오류 없음 ' + page.errors.join(' | '));
   await page.setViewportSize(LAPTOP);
   await page.goto('https://app.test/uriban/t/#students'); await settle(page);
-  await page.waitForSelector('text=학부모 링크 복사');
+  await page.waitForSelector('button:has-text("링크 복사")');
   await shot(page, '15-선생님-학생-노트북');
   check(/지정/.test(await page.innerText('main table')), '학생 명단 : 학급 달력 지정인 단추');
   await page.click('tr:has-text("박세나") button:has-text("지정")');

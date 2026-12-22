@@ -51,7 +51,7 @@ test('나이스 : 겹친 쉬는 날은 하나로, 방학은 시작과 끝에만 
   assert.deepEqual(show(month(srv, T, '2027-02', '28')), ['02-27 겨울방학 끝']);
   assert.deepEqual(show(month(srv, T, '2027-03', '31')), ['03-01 삼일절*', '03-02 개학식', '03-05 재량휴업일*']);
   const start = month(srv, T, '2026-12', '31').events.find((e) => /방학 시작/.test(e.title));
-  assert.equal(start.body, '2026-12-31 ~ 2027-02-27', '누르면 기간이 보인다');
+  assert.equal(start.body, '12월 31일 ~ 2월 27일', '누르면 기간이 보인다');
 });
 
 test('나이스 : 방학이 달 끝에서 끝나거나 하루뿐일 때 · 두 번으로 나뉜 방학', () => {

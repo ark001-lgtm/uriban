@@ -301,7 +301,7 @@
   function qMark(id) { var l = qRead(); if (l.indexOf(id) < 0) { l.push(id); try { UB.ls.setItem(QREAD, JSON.stringify(l.slice(-300))); } catch (e) { /* 없어도 된다 */ } } }
   function qFix(list) { if (me && me.role === 'q') { var l = qRead(); (list || []).forEach(function (n) { n.read = l.indexOf(n.id) >= 0; }); } return list; }
   function noticeRow(n) {
-    var tags = [n.kind === '가정통신문' ? h('span.tag.yel', '가정통신문') : null, n.ack ? h('span.tag' + (n.answer ? '.green' : '.red'), n.answer || (n.ack === '동의' ? '동의 필요' : '확인 필요')) : null, n.files ? h('span.tag.gray', '📎 ' + n.files) : null];
+    var tags = [n.kind === '가정통신문' ? h('span.tag.yel', '가정통신문') : null, n.ack ? h('span.tag' + (n.answer ? '.green' : '.red'), n.answer || (n.ack === '동의' ? '동의 필요' : '확인 필요')) : null, n.files ? h('span.tag.gray', '첨부 ' + n.files) : null];
     return h('li', h('a.row' + (n.read ? '' : '.unread'), { href: '#n/' + n.id }, h('div.t', h('b', n.title), h('span.small', UB.when(n.at), ' ', tags))));
   }
   function dayList(events, meals, onMine) {
@@ -447,7 +447,7 @@
           e.preventDefault();
           a.style.opacity = .5;
           UB.openFile(n.id, f).catch(UB.oops).then(function () { a.style.opacity = 1; });
-        } }, '📎', h('span', { style: { flex: 1 } }, f.name), h('span.small', UB.size(f.size)));
+        } }, UB.icon('clip'), h('span', { style: { flex: 1 } }, f.name), h('span.small', UB.size(f.size)));
         return a;
       })) : null;
       var ackBox = null;
@@ -508,10 +508,10 @@
     var formSlot = h('div');
     var edit = me.calEdit && !UB.view ? function (e) { formSlot.textContent = ''; formSlot.appendChild(calForm(e || null)); formSlot.scrollIntoView({ block: 'nearest' }); } : null;
     show('calendar', monthBody(calMonth), function (r) {
-      var head = h('div.head', h('button.btn.small.gray', { onclick: function () { move(-1); } }, '◀'), h('h2', { style: { textAlign: 'center' } }, y + '년 ' + m + '월'),
-        h('button.btn.small.gray', { onclick: function () { move(1); } }, '▶'));
+      var head = h('div.head', h('button.btn.small.gray', { 'aria-label': '이전 달', onclick: function () { move(-1); } }, UB.icon('left')), h('h2', { style: { textAlign: 'center' } }, y + '년 ' + m + '월'),
+        h('button.btn.small.gray', { 'aria-label': '다음 달', onclick: function () { move(1); } }, UB.icon('right')));
       var meals = null;
-      if (me.meal) meals = showMeal ? mealSlot : h('div.btns', h('a.btn.ghost', { href: '#cal/meal' }, '🍚 이번 주 급식 보기'));
+      if (me.meal) meals = showMeal ? mealSlot : h('div.btns', h('a.btn.ghost', { href: '#cal/meal' }, UB.icl('meal', '이번 주 급식 보기')));
       var add = edit ? h('div.btns', h('button.btn', { type: 'button', onclick: function () { edit(null); } }, UB.icon('plus'), ' 학급 일정 넣기')) : null;
       page(add, formSlot, h('div.card', head, dayList(r.events, null, edit), r.neisError ? h('p.small', '학교 일정을 불러오지 못했습니다 : ' + r.neisError) : null,
         edit ? h('p.small', '선생님이 맡긴 학급 달력 지정인입니다. 내가 넣은 일정은 눌러서 고치거나 지울 수 있어요.') : null), meals);
@@ -597,7 +597,7 @@
             c.time + (c.taken ? ' 예약됨' : ''));
         })));
       })) : h('p.empty', '선생님이 연 상담 시간이 아직 없어요');
-      page(back(), myCard, slot, card('상담 시간 고르기', null, mine ? h('p.small', '한 번에 하나만 예약할 수 있어요. 바꾸려면 먼저 취소해 주세요.') : h('p.small', '비어 있는 시간을 누르세요. 다른 친구의 이름은 보이지 않아요.'), list));
+      page(back(), myCard, slot, mine ? h('p.small', '한 번에 하나만 예약할 수 있어요. 다른 시간으로 바꾸려면 먼저 [예약 취소]를 누르세요.') : card('상담 시간 고르기', null, h('p.small', '비어 있는 시간을 누르세요. 다른 친구의 이름은 보이지 않아요.'), list));
     });
   }
 
@@ -696,7 +696,7 @@
   function alerts() {
     var st = UB.push.state();
     var word = { granted: '켜져 있습니다 ✓', denied: '막혀 있습니다', default: '아직 켜지 않았습니다', unsupported: '이 화면에서는 받을 수 없습니다' }[st];
-    var on = h('button.btn', { onclick: function () { UB.busy(on, UB.push.enable()).then(function () { UB.toast('알림을 켰습니다'); alerts(); }).catch(UB.oops); } }, '🔔 알림 받기');
+    var on = h('button.btn', { onclick: function () { UB.busy(on, UB.push.enable()).then(function () { UB.toast('알림을 켰습니다'); alerts(); }).catch(UB.oops); } }, UB.icl('bell', '알림 받기'));
     var test = h('button.btn.ghost', { onclick: function () {
       UB.busy(test, UB.push.sync(true).then(UB.push.test)).then(function (r) { UB.toast(r.sent ? '보냈습니다. 몇 초 안에 알림이 옵니다.' : '보내지 못했습니다 : ' + ((r.results[0] || {}).reason || ''), !r.sent); }).catch(UB.oops);
     } }, '이 기기에 시험 알림');
