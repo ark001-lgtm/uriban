@@ -5,7 +5,8 @@
  *    → 골라서 보낸 글이 다른 사람에게 섞이지 않는다.
  *  · 잠깐 안 받는 알림 서비스는 2초 뒤 한 번 더. 없어진 등록은 지우고 까닭을 알려 준다. 꺼진 기기는 7일 안에 켜지면 받는다.
  */
-var MAX_DEVICES_ = 150;
+var MAX_DEVICES_ = 150;     // 우리 반 (학생 · 학부모 · 선생님)
+var MAX_K_DEVICES_ = 120;   // 수업만 듣는 학생 (알림함은 1개만 : 스크립트 속성 500KB 를 넘지 않게)
 var INBOX_KEEP_ = 3;
 var PUSH_TTL_ = 7 * 24 * 3600;
 var DEV_ = 'dev:';
@@ -64,6 +65,7 @@ function kindOf_(endpoint) {
 /** 기기 주인 이름 : '선생님' · '3번 박세나' · '3번 박세나 학부모' */
 function ownerName_(d) {
   if (d.r === 't') return '선생님';
+  if (d.r === 'k') { var ku = classUser_(d.u); return (ku ? ku.name : d.u) + ' (수업)'; }
   var st = student_(d.u);
   var nm = st ? label_(st) : '(명단에 없음 ' + d.u + ')';
   return d.r === 'p' ? nm + ' 학부모' : d.r === 'q' ? nm + ' 학부모 (이름으로)' : nm;
@@ -84,7 +86,8 @@ function subscribe_(req, who) {
     var prev = req.old ? list.filter(function (x) { return x.endpoint === str_(req.old, 1000) && x.endpoint !== endpoint && x.r === who.r && x.u === owner; })[0] : null;
     if (!d && prev) d = prev;
     if (!d) {
-      if (list.length >= MAX_DEVICES_) fail_('알림 기기가 ' + MAX_DEVICES_ + '대로 꽉 찼습니다. 선생님께 알려 주세요.');
+      var isK = who.r === 'k', max = isK ? MAX_K_DEVICES_ : MAX_DEVICES_;
+      if (list.filter(function (x) { return (x.r === 'k') === isK; }).length >= max) fail_('알림 기기가 ' + max + '대로 꽉 찼습니다. 선생님께 알려 주세요.');
       d = { id: newId_(12), inbox: [], got: [], at: Date.now() };
     }
     if (d.r !== who.r || d.u !== owner) { d.inbox = []; d.got = []; }   // 같은 기기에 다른 사람이 로그인하면 알림함을 비운다
@@ -115,7 +118,7 @@ function ack_(req) {
     var d = byEndpoint_(endpoint);
     if (!d) return {};
     var mids = (Array.isArray(req.mids) ? req.mids : []).map(function (m) { return str_(m, 20); }).filter(String);
-    d.got = mids.concat((d.got || []).filter(function (m) { return mids.indexOf(m) < 0; })).slice(0, 20);
+    d.got = mids.concat((d.got || []).filter(function (m) { return mids.indexOf(m) < 0; })).slice(0, d.r === 'k' ? 5 : 20);
     d.last = { at: Date.now(), shown: req.shown === true, err: str_(req.err, 120) };
     putDevices_([d]);
     return {};
@@ -148,6 +151,7 @@ function match_(spec) {
   return function (d) {
     if (spec.roles.indexOf(d.r) < 0 && !(lite && d.r === 'q')) return false;
     if (d.r === 't') return true;
+    if (d.r !== 'k' && !student_(d.u)) return false;   // 명단에서 빠진 (전출 · 자퇴 · 지움) 학생의 기기에는 보내지 않는다
     return !sids || sids.indexOf(d.u) >= 0;
   };
 }
@@ -160,7 +164,7 @@ function pushTo_(match, title, body, url) {
   var msg = { mid: newId_(12), title: str_(title, 40) || appName_(), body: str_(body, 120), url: str_(url, 100), at: Date.now() };
   var targets = withLock_(function () {
     var list = devices_().filter(match);
-    list.forEach(function (d) { d.inbox = [msg].concat(d.inbox || []).slice(0, INBOX_KEEP_); });
+    list.forEach(function (d) { d.inbox = [msg].concat(d.inbox || []).slice(0, d.r === 'k' ? 1 : INBOX_KEEP_); });
     putDevices_(list);
     return list;
   });

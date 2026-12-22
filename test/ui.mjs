@@ -742,7 +742,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await k.click('form button[type=submit]');
   await k.waitForSelector('text=내 수업', { timeout: 15000 });
   const nav = await k.$$eval('#nav a', (as) => as.map((a) => a.textContent.trim()));
-  check(nav.join(',') === '홈,전체', '수업 학생 아래 메뉴 : 홈 · 전체만 (' + nav.join(',') + ')');
+  check(nav.join(',') === '홈,대화,전체', '수업 학생 아래 메뉴 : 홈 · 대화 · 전체 (' + nav.join(',') + ')');
   check(await k.$eval('#bell', (b) => b.hidden), '수업 학생 : 알림 종(우리 반 공지) 없음');
   check(/최수업/.test(await k.$eval('#who', (e) => e.textContent)), '이름이 위에 보임');
   check((await k.$$('button.row.subj')).length === 3, '수업 학생 홈 : 교과 앱 셋');
@@ -817,8 +817,8 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await tp.waitForFunction(() => !document.querySelector('.modal'), null, { timeout: 10000 });
   await tp.waitForTimeout(400);
   check(cellOf('20302', '비밀번호') === sha('1234') && cellOf('20302', '수강과목') === '통합과학', '계정 만들기 : 처음 비밀번호 1234 · 고른 과목');
-  // 과목 · 이름 고치기
-  await tp.click('#acc tr:has-text("김하나") button:has-text("과목")');
+  // [관리] 에서 과목 고치기
+  await tp.click('#acc tr:has-text("김하나") button:has-text("관리")');
   await tp.waitForSelector('.modal .check');
   await tp.click('.modal .check:has-text("통합과학")');
   await shot(tp, '65-선생님-교과계정-과목고르기-PC');

@@ -25,7 +25,7 @@ test('setup : 시트 탭 · 설정 · 15분 자동 일 · 처음 설정 코드',
   assert.match(srv.logs.join('\n'), /처음 설정 코드 : \d{4}-\d{4}/);
   srv.run('setup()');
   assert.deepEqual(kinds(), ['onSheetEdit:change', 'onSheetEdit:edit', 'tick:time'], '두 번 실행해도 자동 일은 그대로');
-  assert.equal(srv.tab('설정').getLastRow(), 21, '설정 20줄 + 머리줄 (자리 · 게시판은 넣지 않음, 두 번 넣지 않음)');
+  assert.equal(srv.tab('설정').getLastRow(), 22, '설정 21줄 + 머리줄 (자리 · 게시판은 넣지 않음, 두 번 넣지 않음)');
 });
 
 test('선생님 : 처음 설정 코드 → 비밀번호 → OTP 등록 전에는 다른 일 못 함 → 로그인에 OTP', () => {
@@ -610,7 +610,7 @@ test('교과 앱 잇기 : 수업만 듣는 학생은 교과 앱 계정으로 로
   assert.equal(k.me.first, false);
   assert.equal(k.me.subjects.length, 3);
   ok(srv.call('subject', { app: 'experiment' }, k.token));
-  for (const a of ['home', 'notices', 'calendar', 'board', 'seats', 'attendance', 'contact', 'subscribe']) no(srv.call(a, {}, k.token), /우리 반 학생만/);
+  for (const a of ['home', 'notices', 'calendar', 'board', 'seats', 'attendance', 'contact', 'attReqs', 'attReqSend', 'counsel', 'counselBook', 'read']) no(srv.call(a, {}, k.token), /우리 반 학생만/);
   const m = ok(srv.call('many', { calls: [['me'], ['home']] }, k.token));
   assert.equal(m.results[0].ok, true);
   assert.equal(m.results[1].ok, false);

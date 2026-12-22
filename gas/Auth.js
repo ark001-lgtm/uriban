@@ -228,7 +228,7 @@ function login_(req) {
   if (!sid) fail_('학번을 넣어 주세요.');
   limit_('s:' + sid);
   var st = student_(sid);
-  if (!st && schoolOn_()) return schoolLogin_(sid, req.sh);   // 수업만 듣는 학생 (School.js)
+  if (!st && schoolOn_() && !person_(sid)) return schoolLogin_(sid, req.sh);   // 수업만 듣는 학생 (School.js). 우리 반에서 전출 · 자퇴한 학생은 들어올 수 없다
   var rec = st ? pwRec_(sid) : null;
   var ok = false;
   if (st) ok = rec.h ? pwMatch_(rec, str_(req.h, 60)) : req.first === '1234';
@@ -320,24 +320,26 @@ function meOf_(who) {
     me.first = who.ku.hash === SCHOOL_DEFAULT_HASH_;
     me.board = false;
     me.subjects = subjectsOf_(who);
+    me.contact = chatOn_();   // 수업 학생도 선생님과 1:1 대화 (12-22 선생님 요청)
+    me.off = featOff_();
     return me;
   } else {
     me.sid = who.sid; me.no = who.no; me.name = who.name;
     me.first = who.r === 's' && who.sid !== DEMO_SID_ && !pwRec_(who.sid).h;
     me.board = false;   // 게시판은 쓰지 않음 (선생님과 1:1 대화로)
     if (who.r === 'q') { me.lite = true; me.contact = false; me.meal = on_(c['급식 보이기']) && feat_('meal'); me.off = featOff_(); return me; }   // 공지 · 일정만
+    me.att = attReqOn_();         // 출결 신청 · 상담 예약 : 학생과 학부모(링크) 모두 (12-22 선생님 요청)
+    me.counsel = counselOn_();
     if (who.r === 's') {
       me.subjects = subjectsOf_(who);
       me.calEdit = canCal_(who);
-      me.att = attReqOn_();
-      me.counsel = counselOn_();
       if (who.sid === DEMO_SID_) me.calEdit = feat_('classcal');   // 예시 학생 (화면 보기) : 모든 기능을 보이게
     }
   }
   me.contact = chatOn_();
   me.meal = on_(c['급식 보이기']) && feat_('meal');
   me.off = featOff_();
-  if (who.r === 't') { me.homeCards = str_(c['홈 칸'], 300); me.homeSize = str_(c['홈 크기'], 400); me.quick = str_(c['빠른 실행'], 400); me.menuItems = str_(c['메뉴 칸'], 400); me.inbox = inboxOn_(); }
+  if (who.r === 't') { me.homeCards = str_(c['홈 칸'], 300); me.homeSize = str_(c['홈 크기'], 400); me.quick = str_(c['빠른 실행'], 400); me.menuItems = str_(c['메뉴 칸'], 400); me.inbox = inboxOn_(); me.tipsOff = str_(c['닫은 홈 안내'], 100); me.acadOff = acadOff_(); }
   return me;
 }
 

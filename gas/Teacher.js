@@ -11,7 +11,7 @@ function teacherActions_() {
     't.contacts': tContacts_, 't.contactReply': tContactReply_,
     't.board': tBoard_, 't.postAnswer': tPostAnswer_, 't.postState': tPostState_, 't.commentState': tCommentState_,
     't.seatsShuffle': tSeatsShuffle_, 't.seatsApply': tSeatsApply_,
-    't.students': tStudents_, 't.studentsPaste': tStudentsPaste_, 't.resetPw': tResetPw_, 't.newParent': tNewParent_,
+    't.students': tStudents_, 't.studentSave': tStudentSave_, 't.studentState': tStudentState_, 't.studentDel': tStudentDel_, 't.acadFeats': tAcadFeats_, 't.studentsPaste': tStudentsPaste_, 't.resetPw': tResetPw_, 't.newParent': tNewParent_,
     't.settings': tSettings_, 't.settingsSave': tSettingsSave_, 't.refresh': tRefresh_,
     't.viewAs': tViewAs_, 't.school': tSchool_, 't.schoolAll': tSchoolAll_, 't.done': tDone_, 't.doneList': tDoneList_, 't.neisFix': tNeisFix_,
     't.inbox': tInbox_, 't.inboxSet': tInboxSet_, 't.inboxPull': inboxPull_,
@@ -24,7 +24,7 @@ function teacherActions_() {
 /* ───────── 첫 화면 ───────── */
 
 function devCount_() {
-  var c = { s: {}, p: {}, q: {}, t: 0 };   // q : 학번 + 이름으로 들어온 학부모
+  var c = { s: {}, p: {}, q: {}, k: {}, t: 0 };   // q : 학번 + 이름으로 들어온 학부모, k : 수업만 듣는 학생
   devices_().forEach(function (d) { if (d.r === 't') c.t++; else if (c[d.r]) c[d.r][d.u] = (c[d.r][d.u] || 0) + 1; });
   return c;
 }
@@ -41,6 +41,8 @@ function tHome_(req, who) {
     .sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; }).slice(0, 5).map(counselT_);
   out.todos = rows_('todos').filter(function (t) { return t.done !== 'O' && t.due && t.due <= day; })
     .sort(function (a, b) { return a.due < b.due ? -1 : 1; }).slice(0, 10).map(todoOut_);
+  var till = addDays_(day, 30);
+  out.soonTodos = rows_('todos').filter(function (t) { return t.done !== 'O' && t.due > day && t.due <= till; }).sort(function (a, b) { return a.due < b.due ? -1 : 1; }).slice(0, 10).map(todoOut_);
   out.notices = tNotices_().list.slice(0, 3);
   out.students = roster.length;
   out.devices = {
@@ -143,8 +145,10 @@ function tNoticeStatus_(req) {
   var dc = devCount_();
   var by = {};
   rows_('reads').forEach(function (r) { if (r.nid === n.id) by[r.sid + '|' + r.who] = { answer: r.answer, at: r.at }; });
+  var nb = brief_(n, null);
+  nb.pushed = n.pushed;
   return {
-    notice: brief_(n, null), body: n.body,
+    notice: nb, body: n.body,
     people: roster_().map(function (s) {
       return { sid: s.sid, no: s.no, name: s.name, s: by[s.sid + '|학생'] || null, p: by[s.sid + '|학부모'] || null, sDev: dc.s[s.sid] || 0, pDev: dc.p[s.sid] || 0 };
     }),
@@ -245,7 +249,7 @@ function todoOut_(t) { return { id: t.id, title: t.title, memo: t.memo, due: t.d
 
 var CRUD_ = {
   attendance: function (r) {
-    var st = student_(str_(r.sid, 20));
+    var st = person_(str_(r.sid, 20));   // 전출 · 자퇴한 학생의 예전 기록도 고칠 수 있게
     if (!st) fail_('학생을 골라 주세요.');
     if (!isDay_(r.date)) fail_('날짜를 골라 주세요.');
     return {
@@ -281,8 +285,8 @@ function tList_(req) {
   if (tab === 'attendance') {
     list = list.filter(function (a) {
       return (!isDay_(req.from) || a.date >= req.from) && (!isDay_(req.to) || a.date <= req.to) && (!req.sid || a.sid === String(req.sid));
-    }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (+((student_(a.sid) || {}).no) || 0) - (+((student_(b.sid) || {}).no) || 0); });
-    list = list.map(function (a) { var o = attOut_(a); o.sid = a.sid; o.name = a.name; o.no = (student_(a.sid) || {}).no || 0; o.memo = a.memo; return o; });
+    }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (+((person_(a.sid) || {}).no) || 0) - (+((person_(b.sid) || {}).no) || 0); });
+    list = list.map(function (a) { var o = attOut_(a); o.sid = a.sid; o.name = a.name; o.no = (person_(a.sid) || {}).no || 0; o.memo = a.memo; return o; });
   } else if (tab === 'events') {
     list = list.filter(function (e) { return isDay_(e.date); }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   } else if (tab === 'notes') {
@@ -462,7 +466,7 @@ function tStudents_() {
   var dc = devCount_();
   var eds = calEditors_();
   return {
-    shell: SHELL_URL,
+    shell: SHELL_URL, left: left_(),
     list: roster_().map(function (s) {
       var rec = pwRec_(s.sid);
       return {
@@ -494,7 +498,8 @@ function tStudentsPaste_(req) {
     var have = {};
     toObjs_('students', readSheet_('students')).forEach(function (s) { have[s.sid] = s; });
     parsed.forEach(function (p) {
-      if (have[p.sid]) { update_('students', p.sid, { no: String(p.no || have[p.sid].no), name: p.name }); updated++; }
+      if (have[p.sid] && leftWord_(have[p.sid].state)) skipped.push(p.name + ' (' + leftWord_(have[p.sid].state) + '으로 바꾼 학생)');
+      else if (have[p.sid]) { update_('students', p.sid, { no: String(p.no || have[p.sid].no), name: p.name }); updated++; }
       else {
         insert_('students', { no: String(p.no || ''), name: p.name, sid: p.sid, pcode: randCode_(8, PARENT_ALPHA_), pw: '처음 1234', memo: '' });
         have[p.sid] = p; added++;
@@ -503,6 +508,62 @@ function tStudentsPaste_(req) {
     delete MEMO_.roster;
   });
   return { added: added, updated: updated, skipped: skipped };
+}
+
+/* 학생 한 명 : 고치기 · 전출 · 자퇴 · 되돌리기 · 지우기 (12-22 선생님 요청). 우리 반 명단과 교과 계정을 한 번에 */
+
+/** 바뀐 두 명단 (화면이 다시 묻지 않게) */
+function peopleOut_() { delete MEMO_.roster; delete MEMO_.left; return { students: tStudents_(), accounts: tAccounts_() }; }
+/** 그 학생 · 학부모 기기에 더는 알림이 가지 않게 */
+function dropDevices_(sid) {
+  devices_().forEach(function (d) { if (d.r !== 't' && d.u === sid) props_().deleteProperty(DEV_ + d.id); });
+}
+/** { sid, no, name, subjects : [과목] (있을 때만 교과 계정도) } */
+function tStudentSave_(req) {
+  var sid = str_(req.sid, 30), st = student_(sid);
+  var ku = schoolOn_() ? schoolUser_(sid, true) : null;
+  if (!st && !ku) fail_('없는 학생입니다. 새로 고쳐 주세요.');
+  var name = str_(req.name, 20).replace(/[^가-힣A-Za-z\s·]/g, '').trim();
+  if (!name) fail_('이름을 적어 주세요.');
+  if (st) {
+    var no = parseInt(req.no, 10);
+    if (!(no > 0 && no < 100)) no = 0;
+    withLock_(function () { update_('students', sid, { no: no ? String(no) : '', name: name }); delete MEMO_.roster; delete MEMO_.seats; });
+    CacheService.getScriptCache().remove('seats');
+  }
+  if (Array.isArray(req.subjects) && schoolOn_()) tAccountsSave_({ how: 'set', list: [{ sid: sid, name: name, subjects: req.subjects }] });
+  else if (ku && ku.name !== name) tAccountsSave_({ how: 'add', list: [{ sid: sid, name: name, subjects: [] }] });
+  return peopleOut_();
+}
+/** { sid, state : 전출 · 자퇴 · '' (되돌리기) } → 우리 반 명단과 교과 계정 모두. 학업 관리의 등수에서도 빠진다 */
+function tStudentState_(req) {
+  var sid = str_(req.sid, 30), state = leftWord_(req.state);
+  if (req.state && !state) fail_('전출 · 자퇴 가운데 골라 주세요.');
+  var st = person_(sid), ku = classUser_(sid);
+  if (!st && !ku) fail_('없는 학생입니다. 새로 고쳐 주세요.');
+  withLock_(function () {
+    if (st) { update_('students', sid, { state: state, stateAt: state ? today_() : '' }); delete MEMO_.roster; delete MEMO_.left; }
+    if (ku) schoolSetState_(sid, state);
+    if (state) dropDevices_(sid);
+  });
+  console.log('학적 : ' + sid + ' → ' + (state || '되돌림'));
+  return peopleOut_();
+}
+/** 잘못 넣은 학생 지우기 { sid, cls : 우리 반 명단에서, acc : 교과 계정도 }. 출결 · 대화 · 점수 같은 기록은 시트에 남는다 */
+function tStudentDel_(req) {
+  var sid = str_(req.sid, 30);
+  if (!req.cls && !req.acc) fail_('무엇을 지울지 골라 주세요.');
+  if (req.cls) {
+    withLock_(function () {
+      if (!remove_('students', sid)) fail_('명단에 없는 학생입니다. 새로 고쳐 주세요.');
+      props_().deleteProperty('pw:' + sid);   // 같은 학번을 다시 넣으면 처음 비밀번호(1234)부터
+      dropDevices_(sid);
+      delete MEMO_.roster; delete MEMO_.left;
+    });
+  }
+  if (req.acc && schoolOn_() && classUser_(sid)) tAccountsDel_({ sids: [sid] });
+  console.log('학생 지움 : ' + sid + (req.cls ? ' · 우리 반' : '') + (req.acc ? ' · 교과 계정' : ''));
+  return peopleOut_();
 }
 
 /** 비밀번호를 처음(1234)으로 되돌리기 : 그 학생의 로그인한 기기는 모두 풀린다 */

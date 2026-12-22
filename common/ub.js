@@ -327,9 +327,15 @@
   };
 
   /* ───────── 알림 ───────── */
+  var NOPUSH = 'uriban:' + (UB.APP || 's') + ':nopush';
   UB.push = {
     supported: function () { return !UB.view && 'serviceWorker' in navigator && 'PushManager' in self && 'Notification' in self; },
-    state: function () { return UB.push.supported() ? Notification.permission : 'unsupported'; },
+    /** granted · default · denied · unsupported · off (허용했지만 이 기기에서 껐음) */
+    state: function () { return !UB.push.supported() ? 'unsupported' : Notification.permission === 'granted' && UB.push.isOff() ? 'off' : Notification.permission; },
+    /** [이 기기 알림 끄기]를 눌렀는지 : 앱을 다시 열어도 저절로 켜지지 않게 이 기기에 적어 둔다 */
+    isOff: function () { try { return self.localStorage.getItem(NOPUSH) === '1'; } catch (e) { return false; } },
+    setOff: function (off) { try { if (off) self.localStorage.setItem(NOPUSH, '1'); else self.localStorage.removeItem(NOPUSH); } catch (e) { /* 이번만 */ } },
+    turnOff: function () { return UB.push.disable().then(function () { UB.push.setOff(true); }); },
     key: null,
     getKey: function () {
       if (UB.push.key) return Promise.resolve(UB.push.key);
@@ -348,12 +354,13 @@
       if (!UB.push.supported()) return Promise.reject(new Error(UB.isIOS && !UB.standalone ? '아이폰 · 아이패드는 먼저 [홈 화면에 추가]한 앱에서 알림을 켤 수 있습니다.' : '이 브라우저는 알림을 받을 수 없습니다.'));
       return Notification.requestPermission().then(function (p) {
         if (p !== 'granted') throw new Error(p === 'denied' ? '알림이 막혀 있습니다. 브라우저(또는 휴대폰) 설정에서 이 사이트의 알림을 허용해 주세요.' : '알림을 허용하지 않았습니다.');
+        UB.push.setOff(false);
         return UB.push.sync(true);
       });
     },
     /** 이미 허용했으면 등록을 서버와 맞춘다 (앱을 열 때마다) */
     sync: function (force) {
-      if (!UB.push.supported() || Notification.permission !== 'granted' || !UB.token()) return Promise.resolve(null);
+      if (!UB.push.supported() || Notification.permission !== 'granted' || UB.push.isOff() || !UB.token()) return Promise.resolve(null);
       return UB.push.reg().then(function (reg) {
         return reg.pushManager.getSubscription().then(function (sub) {
           if (sub) return sub;
@@ -372,6 +379,7 @@
     },
     /** 로그아웃 때 : 이 기기의 알림 등록을 지운다 */
     disable: function () {
+      UB.push.setOff(false);
       return UB.push.endpoint().then(function (ep) {
         if (!ep) return;
         return UB.api('unsubscribe', { endpoint: ep }).catch(function () {}).then(function () {
@@ -512,6 +520,14 @@
     draw();
     return box;
   };
+  /** 다가오는 일정 (2026-12-22 선생님 요청) : 며칠 남았는지 붙이는 말. 여러 날짜리는 하고 있으면 '오늘' */
+  UB.dday = function (day) {
+    var t = UB.today();
+    if (day <= t) return '오늘';
+    var n = Math.round((Date.parse(day + 'T00:00:00Z') - Date.parse(t + 'T00:00:00Z')) / 86400000);
+    return n === 1 ? '내일' : 'D-' + n;
+  };
+  UB.ddTag = function (day) { return UB.h('span.dd' + (day <= UB.today() ? '.now' : ''), UB.dday(day)); };
   /** 급식 : 메뉴 하나에 한 줄 (2026-12-22 선생님 요청) */
   UB.meals = function (list) {
     var h = UB.h;

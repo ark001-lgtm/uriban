@@ -154,7 +154,7 @@ function home_(req, who) {
   var out = { me: meOf_(who), today: day };
   out.notices = list.slice(0, 5).map(function (n) { return brief_(n, reads[n.id]); });
   out.unread = who.r === 't' || who.r === 'q' ? 0 : list.filter(function (n) { return !reads[n.id]; }).length;
-  var cal = calendar_({ from: day, to: addDays_(day, 6), meal: true }, who);
+  var cal = calendar_({ from: day, to: addDays_(day, 30), meal: true }, who);   // 다가오는 일정 : 한 달 (12-22 선생님 요청)
   out.week = cal.events;
   out.meal = cal.meals ? cal.meals[day] || [] : null;
   if (cal.mealError) out.mealError = cal.mealError;
@@ -163,9 +163,14 @@ function home_(req, who) {
     var next = Object.keys(cal.meals).sort().filter(function (d) { return d > day && cal.meals[d].length; })[0];
     if (next) out.mealNext = { date: next, list: cal.meals[next] };
   }
-  if (who.r === 's' && feat_('counsel')) {
+  if ((who.r === 's' || who.r === 'p') && counselOn_()) {
     var now = Date.now();
-    out.counsel = rows_('counsel').filter(function (c) { return c.sid === who.sid && slotStart_(c) > now; }).map(function (c) { return counselMine_(c, who); })[0] || null;
+    var slots = rows_('counsel').filter(function (c) { return isDay_(c.date) && slotStart_(c) > now; }).sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; });
+    out.counsel = slots.filter(function (c) { return mineRow_(c, who); }).map(function (c) { return counselMine_(c, who); })[0] || null;
+    out.counselFree = slots.filter(function (c) { return !c.sid; }).length;
+  }
+  if ((who.r === 's' || who.r === 'p') && attReqOn_()) {
+    out.attWait = rows_('attreq').filter(function (a) { return a.sid === who.sid && (a.state || '신청') === '신청'; }).length;
   }
   if (who.r === 's' || who.r === 'p') out.seat = mySeat_(who);
   if ((who.r === 's' || who.r === 'p') && feat_('att')) {

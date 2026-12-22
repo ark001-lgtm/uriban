@@ -108,19 +108,20 @@ function schoolUsers_(fresh) {
   if (!fresh) { var hit = c.get('school-users'); if (hit) return (MEMO_.schoolUsers = JSON.parse(hit)); }
   var v = schoolSheet_('edu_users').getDataRange().getValues();
   var head = v[0].map(function (x) { return str_(x); });
-  var col = { id: head.indexOf('학번'), name: head.indexOf('이름'), pw: head.indexOf('비밀번호'), sub: head.indexOf('수강과목') };
+  var col = { id: head.indexOf('학번'), name: head.indexOf('이름'), pw: head.indexOf('비밀번호'), sub: head.indexOf('수강과목'), st: head.indexOf('학적') };
   if (col.id < 0 || col.pw < 0) fail_('계정 시트 edu_users 에 "학번"과 "비밀번호" 열이 필요합니다.');
   var list = v.slice(1).map(function (r, i) {
     return { sid: str_(r[col.id], 30), name: col.name >= 0 ? str_(r[col.name], 30) : '', hash: str_(r[col.pw], 120).toLowerCase(),
-      subjects: col.sub >= 0 ? str_(r[col.sub], 300) : '', row: i + 2 };
+      subjects: col.sub >= 0 ? str_(r[col.sub], 300) : '', left: col.st >= 0 ? leftWord_(r[col.st]) : '', row: i + 2 };   // left : 전출 · 자퇴
   }).filter(function (u) { return u.sid && u.sid !== '00000'; });   // 00000 은 교과 앱의 테스트 학생
   try { c.put('school-users', JSON.stringify(list), 60); } catch (e) { /* 너무 크면 기억하지 않는다 */ }
   MEMO_.schoolUsers = list;
   return list;
 }
+/** 계정 하나 (전출 · 자퇴한 학생은 없는 것으로 : 로그인 · 교과 앱 열기 모두 막힌다) */
 function schoolUser_(sid, fresh) {
   sid = str_(sid, 30);
-  return schoolUsers_(fresh).filter(function (u) { return u.sid === sid; })[0] || null;
+  return schoolUsers_(fresh).filter(function (u) { return u.sid === sid && !u.left; })[0] || null;
 }
 /** 'k' 학생 로그인 표의 판 : 교과 앱 비밀번호가 바뀌면 달라진다 → 예전 표는 못 쓴다 */
 function ktag_(hash) { return mac_('k|' + hash).slice(0, 12); }
@@ -129,14 +130,57 @@ function ktag_(hash) { return mac_('k|' + hash).slice(0, 12); }
 function subjectsOf_(who) {
   if ((who.r !== 's' && who.r !== 'k') || !schoolOn_() || !feat_('subj')) return [];
   // 예시 학생 (선생님의 화면 보기) : 모든 교과 앱을 듣는 것으로 (열면 테스트 학생 화면)
-  if (who.sid === DEMO_SID_) return SCHOOL_APPS_.map(function (a) { return { id: a.id, name: a.name, desc: a.desc, icon: a.icon, test: true }; });
+  if (who.sid === DEMO_SID_) return schoolAppsShown_().map(function (a) { a.test = true; return a; });
   try {
     if (!who.ku && schoolIds_().indexOf(',' + who.sid + ',') < 0) return [];
-    return SCHOOL_APPS_.map(function (a) { return { id: a.id, name: a.name, desc: a.desc, icon: a.icon }; });
+    return schoolAppsShown_();
   } catch (e) {
     console.error('교과 앱 목록', e);
     return [];
   }
+}
+
+/* 학업 관리 안의 기능 켜고 끄기 (12-22 선생님 요청) : 계정 시트 edu_auth_settings 의 academic_off = ["materials", …].
+ * 학업 관리 서버가 이 값을 읽어 교사 · 학생 화면에서 그 칸을 없애고, 학생에게 그 자료를 보내지 않는다 */
+var ACAD_FEATS_ = { materials: '수업 자료', assignments: '과제', scores: '성적', records: '생활기록부' };
+function acadRow_() {
+  var sh = schoolSheet_('edu_auth_settings'), v = sh.getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) if (str_(v[i][0]) === 'academic_off') return { sh: sh, row: i + 1, value: str_(v[i][1], 300) };
+  return { sh: sh, row: 0, value: '' };
+}
+function acadOff_(fresh) {
+  if (!schoolOn_()) return [];
+  var c = CacheService.getScriptCache(), hit = fresh ? null : c.get('acad-off');
+  if (hit !== null && hit !== undefined) return hit ? hit.split(',') : [];
+  var list = [];
+  try {
+    try { list = JSON.parse(acadRow_().value || '[]'); } catch (e) { list = []; }
+    list = (Array.isArray(list) ? list : []).filter(function (k) { return ACAD_FEATS_[k]; });
+    c.put('acad-off', list.join(','), 21600);
+  } catch (e) { console.error('학업 관리 기능 읽기', e); }
+  return list;
+}
+/** { off : [기능] } 이 있으면 저장, 없으면 지금 값만 */
+function tAcadFeats_(req, who) {
+  if (!schoolOn_()) return { on: false, off: [] };
+  if (!Array.isArray(req.off)) return { on: true, off: acadOff_(true) };
+  var off = Object.keys(ACAD_FEATS_).filter(function (k) { return req.off.indexOf(k) >= 0; });
+  withLock_(function () {
+    var r = acadRow_();
+    var at = r.row || r.sh.getLastRow() + 1;
+    r.sh.getRange(at, 1, 1, 2).setValues([['academic_off', JSON.stringify(off)]]);
+    CacheService.getScriptCache().remove('acad-off');
+  });
+  return { on: true, off: acadOff_(true) };
+}
+/** 학생에게 보일 교과 앱 : 학업 관리는 켜 둔 기능만 설명에 적고, 모두 끄면 뺀다 */
+function schoolAppsShown_() {
+  var off = acadOff_();
+  return SCHOOL_APPS_.map(function (a) {
+    var o = { id: a.id, name: a.name, desc: a.desc, icon: a.icon };
+    if (a.id === 'academic' && off.length) o.desc = Object.keys(ACAD_FEATS_).filter(function (k) { return off.indexOf(k) < 0; }).map(function (k) { return ACAD_FEATS_[k]; }).join(' · ');
+    return o;
+  }).filter(function (o) { return o.desc; });
 }
 
 /** 계정이 있는 학번들 ',20301,20302,…,' (6시간 기억 — 홈을 열 때마다 계정 시트를 읽지 않게) */
@@ -144,7 +188,7 @@ function schoolIds_() {
   var c = CacheService.getScriptCache();
   var hit = c.get('school-ids');
   if (hit) return hit;
-  var ids = ',' + schoolUsers_().map(function (u) { return u.sid; }).join(',') + ',';
+  var ids = ',' + schoolUsers_().filter(function (u) { return !u.left; }).map(function (u) { return u.sid; }).join(',') + ',';
   try { c.put('school-ids', ids, 21600); } catch (e) { /* 너무 크면 기억하지 않는다 */ }
   return ids;
 }
@@ -251,6 +295,16 @@ function schoolSetPw_(sid, value, was) {
   }
   return null;
 }
+/** 계정 시트에 학적(전출 · 자퇴 · '') 적기. '학적' 열이 없으면 맨 뒤에 만든다 (잠금 안에서) */
+function schoolSetState_(sid, state) {
+  var sh = schoolSheet_('edu_users'), v = sh.getDataRange().getValues();
+  var head = v[0].map(function (x) { return str_(x); });
+  var ci = head.indexOf('학번'), cs = head.indexOf('학적');
+  if (ci < 0) fail_('계정 시트 edu_users 에 "학번" 열이 필요합니다.');
+  if (cs < 0) { cs = head.length; sh.getRange(1, cs + 1).setValues([['학적']]); }
+  for (var i = 1; i < v.length; i++) if (str_(v[i][ci], 30) === str_(sid, 30)) sh.getRange(i + 1, cs + 1).setValues([[state]]);
+  schoolForget_();
+}
 function schoolForget_() {
   var c = CacheService.getScriptCache();
   c.remove('school-users'); c.remove('school-ids');
@@ -280,7 +334,7 @@ function tAccounts_() {
   var cls = {};
   roster_().forEach(function (s) { cls[s.sid] = String(s.no || '·'); });
   return { on: true, subjects: schoolSubjects_(users), list: users.map(function (u) {
-    return { sid: u.sid, name: u.name, subjects: splitSubj_(u.subjects), fresh: u.hash === SCHOOL_DEFAULT_HASH_, cls: cls[u.sid] || '' };
+    return { sid: u.sid, name: u.name, subjects: splitSubj_(u.subjects), fresh: u.hash === SCHOOL_DEFAULT_HASH_, cls: cls[u.sid] || '', left: u.left || '' };
   }) };
 }
 /**

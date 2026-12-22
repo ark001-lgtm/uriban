@@ -8,7 +8,8 @@
  */
 var TABS_ = {
   settings: { title: '설정', id: 'key', cols: [['key', '항목'], ['value', '값'], ['note', '설명']] },
-  students: { title: '학생', id: 'sid', cols: [['no', '번호'], ['name', '이름'], ['sid', '학번'], ['pcode', '학부모 코드'], ['pw', '비밀번호'], ['memo', '메모']] },
+  students: { title: '학생', id: 'sid', cols: [['no', '번호'], ['name', '이름'], ['sid', '학번'], ['pcode', '학부모 코드'], ['pw', '비밀번호'], ['memo', '메모'],
+    ['state', '학적'], ['stateAt', '학적 바뀐 날']] },
   notices: {
     title: '공지', cols: [['id', 'ID'], ['kind', '종류'], ['title', '제목'], ['body', '내용'], ['files', '첨부'], ['important', '알림'], ['target', '대상'],
       ['ack', '확인 받기'], ['publishAt', '게시 시각'], ['pushed', '알림 보냄'], ['state', '상태'], ['created', '올린 시각'], ['updated', '고친 시각']],
@@ -43,11 +44,11 @@ var TABS_ = {
   chat: { title: '대화', cols: [['id', 'ID'], ['at', '시각'], ['sid', '학번'], ['name', '이름'], ['who', '방'], ['from', '보낸 사람'], ['text', '내용']] },
   attreq: {
     title: '출결 신청', cols: [['id', 'ID'], ['at', '신청 시각'], ['sid', '학번'], ['name', '이름'], ['date', '날짜'], ['type', '구분'], ['why', '까닭'], ['period', '교시'],
-      ['text', '학생 설명'], ['state', '상태'], ['reply', '선생님 답'], ['attId', '출결 ID'], ['doneAt', '처리 시각']],
+      ['text', '학생 설명'], ['state', '상태'], ['reply', '선생님 답'], ['attId', '출결 ID'], ['doneAt', '처리 시각'], ['who', '신청한 사람']],
   },
   counsel: {
     title: '상담', cols: [['id', 'ID'], ['date', '날짜'], ['time', '시작'], ['end', '끝'], ['place', '장소'], ['sid', '학번'], ['name', '이름'], ['topic', '주제'],
-      ['bookedAt', '예약 시각'], ['memo', '상담 메모 (선생님만)']],
+      ['bookedAt', '예약 시각'], ['memo', '상담 메모 (선생님만)'], ['who', '예약한 사람']],
   },
   sends: {
     title: '알림 기록', cols: [['id', 'ID'], ['at', '시각'], ['title', '제목'], ['body', '내용'], ['to', '받는 사람'], ['sent', '보냄'],
@@ -71,8 +72,8 @@ var SETTINGS_ = [
   ['건의함', '끔', '(쓰지 않음 · 선생님과 대화로 바뀜)'],
   ['자유게시판', '끔', '(쓰지 않음)'],
   ['연락 받기', '켬', '학생 · 학부모가 앱에서 선생님과 1:1 대화 (카톡방처럼, 선생님하고만) : 켬 / 끔'],
-  ['출결 신청', '켬', '학생이 앱으로 결석 · 지각 · 조퇴 · 결과를 신청 (오늘 · 내일 것만) : 켬 / 끔'],
-  ['상담 예약', '켬', '선생님이 연 상담 시간에 학생이 예약 : 켬 / 끔'],
+  ['출결 신청', '켬', '학생 · 학부모(링크)가 앱으로 결석 · 지각 · 조퇴 · 결과를 신청 (오늘 · 내일 것만) : 켬 / 끔'],
+  ['상담 예약', '켬', '선생님이 연 상담 시간에 학생 · 학부모(링크)가 예약 : 켬 / 끔'],
   ['학급 달력 지정인', '', '선생님 말고 학급 달력에 일정을 넣을 수 있는 학생 (번호, 쉼표로. 예 : 3, 15). [학생 명단]에서 고를 수 있습니다'],
   ['내일 일정 알림', '켬', '다음 날 학급 일정이 있으면 저녁 7시에 학생 · 학부모에게 알림 : 켬 / 끔'],
   ['할 일 아침 알림', '켬', '오늘까지인 교무수첩 할 일을 아침 7시 30분에 선생님께 알림 : 켬 / 끔'],
@@ -81,6 +82,7 @@ var SETTINGS_ = [
   ['홈 크기', '', '선생님 홈 칸의 크기 (이름:너비x높이, 앞은 PC · | 뒤는 아이패드). 비우면 기본. 앱 [설정 → 홈 꾸미기]에서 고릅니다'],
   ['빠른 실행', '', '선생님 홈 [빠른 실행] 칸에 넣을 것과 차례 (쉼표로). 비우면 기본. 앱 [설정 → 홈 꾸미기]에서 고릅니다'],
   ['메뉴 칸', '', '선생님 옆 메뉴에 보일 것과 차례 (쉼표로). 비우면 기본. 앱 [설정 → 옆 메뉴 꾸미기]에서 고릅니다'],
+  ['닫은 홈 안내', '', '선생님 홈에서 다시 안 보기로 한 안내 (쉼표로) : 명단, 알림, 설치. 앱 [설정 → 홈 꾸미기]에서 다시 켭니다'],
   ['선생님 알림 내용', '숨김', '선생님 기기 알림에 학생 이름 · 내용을 보일지 : 숨김 (수업 화면에 떠도 안전) / 보임'],
   ['학부모 이름 로그인', '켬', '학부모가 학번과 학생 이름으로 들어와 공지 · 일정만 봅니다 (출결 · 대화는 학부모 링크로) : 켬 / 끔'],
   ['자리 크기', '6x6', '자리 바꾸기 : 줄 수 x 한 줄의 자리 수 (칠판 쪽이 1줄, 칠판을 볼 때 왼쪽이 1칸)'],
@@ -374,10 +376,23 @@ function settings_() {
   return (MEMO_.settings = out);
 }
 
-/** 학생 명단 (번호 차례) — 학번이 있는 줄만 */
+/** 학적 (12-22) : 전출 · 자퇴로 바꾼 학생은 명단 · 로그인 · 알림에서 빠진다. 줄과 기록은 시트에 그대로 (되돌릴 수 있다) */
+var LEFT_ = ['전출', '자퇴'];
+function leftWord_(v) { v = String(v || '').trim(); return LEFT_.indexOf(v) >= 0 ? v : ''; }
+/** 전출 · 자퇴한 우리 반 학생 */
+function left_() {
+  if (MEMO_.left) return MEMO_.left;
+  return (MEMO_.left = rows_('students').filter(function (s) { return s.sid && leftWord_(s.state); }).map(function (s) {
+    return { no: parseInt(s.no, 10) || 0, name: s.name, sid: s.sid, state: leftWord_(s.state), at: s.stateAt };
+  }));
+}
+/** 지금 학생 또는 전출 · 자퇴한 학생 (예전 기록에 번호 · 이름을 보일 때) */
+function person_(sid) { return student_(sid) || left_().filter(function (s) { return s.sid === String(sid); })[0] || null; }
+
+/** 학생 명단 (번호 차례) — 학번이 있고 전출 · 자퇴가 아닌 줄만 */
 function roster_() {
   if (MEMO_.roster) return MEMO_.roster;
-  var list = rows_('students').filter(function (s) { return s.sid; }).map(function (s) {
+  var list = rows_('students').filter(function (s) { return s.sid && !leftWord_(s.state); }).map(function (s) {
     return { no: parseInt(s.no, 10) || 0, name: s.name, sid: s.sid, pcode: s.pcode, pw: s.pw, memo: s.memo };
   });
   list.sort(function (a, b) { return a.no - b.no || (a.sid < b.sid ? -1 : 1); });

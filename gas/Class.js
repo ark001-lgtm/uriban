@@ -1,9 +1,9 @@
 /**
  * Class.js — 선생님과 1:1 대화 · 출결 신청 · 상담 예약 · 학급 달력 지정인
- *  · 대화 : 학생(또는 학부모) 한 사람과 선생님만 주고받는다. 학생끼리 · 학부모끼리는 서로의 대화를 볼 수 없다.
+ *  · 대화 : 학생(또는 학부모, 또는 수업만 듣는 학생) 한 사람과 선생님만 주고받는다. 학생끼리 · 학부모끼리는 서로의 대화를 볼 수 없다.
  *    읽은 곳(어디까지 읽었나)은 시트가 아니라 스크립트 속성에 둔다 (열 때마다 시트에 쓰지 않게).
- *  · 출결 신청 : 학생이 오늘 · 내일 것만 신청 → 선생님이 확인하면 [출결] 기록이 된다 (반려하면 까닭이 학생에게).
- *  · 상담 : 선생님이 연 시간에 학생이 하나만 예약 · 취소. 예약된 상담은 선생님 달력에 보인다.
+ *  · 출결 신청 : 학생 · 학부모(링크)가 오늘 · 내일 것만 신청 → 선생님이 확인하면 [출결] 기록이 된다 (반려하면 까닭이 학생에게).
+ *  · 상담 : 선생님이 연 시간에 학생 · 학부모(링크)가 저마다 하나만 예약 · 취소 (서로의 예약은 '예약됨'으로만 보인다). 예약된 상담은 선생님 달력에 보인다.
  *  · 학급 달력 : 선생님 + 선생님이 고른 학생(지정인)이 일정을 넣는다. 지정인은 자기가 넣은 것만 고치고 지운다.
  */
 
@@ -40,22 +40,27 @@ function lastAt_(list, fromTeacher) {
 }
 
 /** 내 대화방 (학생 · 학부모). 열면 선생님 말을 읽은 것으로 (미리 보기는 빼고) */
+function chatWho_(who) {
+  if (who.r !== 's' && who.r !== 'p' && who.r !== 'k') fail_('학생 · 학부모만 씁니다.');
+  // 수업만 듣는 학생 : 누구나 아는 처음 비밀번호(1234)로 남의 대화를 볼 수 없게, 비밀번호를 바꾼 뒤에만
+  if (who.r === 'k' && who.ku.hash === SCHOOL_DEFAULT_HASH_) fail_('대화는 비밀번호를 바꾼 뒤에 쓸 수 있습니다. [비밀번호 바꾸기]를 먼저 해 주세요.');
+}
 function chat_(req, who) {
-  if (who.r !== 's' && who.r !== 'p') fail_('학생 · 학부모만 씁니다.');
+  chatWho_(who);
   var w = roomWord_(who.r);
   var list = roomRows_(who.sid, w);
   if (!who.ro) markRead_('u', who.sid, w, lastAt_(list, true));
   return { on: chatOn_(), list: list.slice(-200).map(chatOut_), read: readAt_('t', who.sid, w), teacher: str_(settings_()['담임 이름'], 30) };
 }
 function chatSend_(req, who) {
-  if (who.r !== 's' && who.r !== 'p') fail_('학생 · 학부모만 씁니다.');
+  chatWho_(who);
   if (!chatOn_()) fail_('지금은 앱으로 대화를 받지 않습니다. 선생님께 직접 연락해 주세요.');
   var text = text_(req.text, 1000);
   if (!text) fail_('보낼 말을 적어 주세요.');
   burst_('chat:' + who.r + who.sid, 40);
   var w = roomWord_(who.r);
   var m = withLock_(function () { return insert_('chat', { at: stampSec_(), sid: who.sid, name: who.name, who: w, from: w, text: text }); });
-  pushTeacher_('대화 · ' + label_(who.st) + (who.r === 'p' ? ' 학부모' : ''), text.slice(0, 100), '#chat/' + who.sid + '/' + who.r);
+  pushTeacher_('대화 · ' + (who.r === 'k' ? who.name + ' (수업)' : label_(who.st) + (who.r === 'p' ? ' 학부모' : '')), text.slice(0, 100), '#chat/' + who.sid + '/' + (who.r === 'p' ? 'p' : 's'));
   return { msg: chatOut_(m) };
 }
 
@@ -70,19 +75,27 @@ function tRooms_() {
     if (m.from !== '선생님' && m.at > o.seen) o.unread++;
   });
   var rooms = Object.keys(by).map(function (k) {
-    var o = by[k], st = student_(o.sid);
+    var o = by[k], st = person_(o.sid), ku = st ? null : classUser_(o.sid);   // 우리 반이 아니면 수업만 듣는 학생
     return {
-      sid: o.sid, who: o.who === '학부모' ? 'p' : 's', no: st ? st.no : 0, name: st ? st.name : o.last.name,
+      sid: o.sid, who: o.who === '학부모' ? 'p' : 's', no: st ? st.no : 0, name: st ? st.name : ku ? ku.name : o.last.name,
+      k: !st, subjects: ku ? splitSubj_(ku.subjects) : [], left: (st && st.state) || (ku && ku.left) || '',
       last: { at: o.last.at, text: String(o.last.text).slice(0, 80), t: o.last.from === '선생님' }, unread: o.unread,
     };
   }).sort(function (a, b) { return a.last.at < b.last.at ? 1 : a.last.at > b.last.at ? -1 : 0; });
   return { rooms: rooms, unread: rooms.reduce(function (n, r) { return n + r.unread; }, 0), on: chatOn_() };
 }
+/** 수업만 듣는 학생의 교과 계정 (전출 · 자퇴도. 계정 시트를 못 읽으면 null) */
+function classUser_(sid) {
+  if (!schoolOn_()) return null;
+  try { return schoolUsers_().filter(function (u) { return u.sid === String(sid); })[0] || null; } catch (e) { console.error('교과 계정 읽기', e); return null; }
+}
+/** 대화 상대 : 우리 반 학생 · 학부모, 또는 수업만 듣는 학생 (k). left : 전출 · 자퇴 (예전 대화만 본다) */
 function roomOf_(req) {
-  var st = student_(str_(req.sid, 20));
-  if (!st) fail_('명단에 없는 학생입니다.');
-  var r = req.who === 'p' ? 'p' : 's';
-  return { st: st, r: r, w: roomWord_(r) };
+  var sid = str_(req.sid, 30), r = req.who === 'p' ? 'p' : 's';
+  var st = person_(sid), ku = !st && r === 's' ? classUser_(sid) : null;
+  if (!st && !ku) fail_('명단에 없는 학생입니다.');
+  if (ku) st = { sid: ku.sid, name: ku.name, no: 0, state: ku.left };
+  return { st: st, r: r, w: roomWord_(r), k: !!ku, role: ku ? 'k' : r, left: st.state || '', subjects: ku ? splitSubj_(ku.subjects) : [] };
 }
 /** 선생님 : 한 사람과의 대화 (열면 읽은 것으로) */
 function tChat_(req) {
@@ -90,16 +103,17 @@ function tChat_(req) {
   var list = roomRows_(x.st.sid, x.w);
   markRead_('t', x.st.sid, x.w, lastAt_(list, false));
   return {
-    sid: x.st.sid, who: x.r, no: x.st.no, name: x.st.name, list: list.slice(-300).map(chatOut_),
-    read: readAt_('u', x.st.sid, x.w), devices: devCount_()[x.r][x.st.sid] || 0,
+    sid: x.st.sid, who: x.r, no: x.st.no, name: x.st.name, k: x.k, subjects: x.subjects, left: x.left, list: list.slice(-300).map(chatOut_),
+    read: readAt_('u', x.st.sid, x.w), devices: devCount_()[x.role][x.st.sid] || 0,
   };
 }
 function tChatSend_(req) {
   var x = roomOf_(req);
+  if (x.left) fail_(x.left + '한 학생에게는 보낼 수 없습니다.');
   var text = text_(req.text, 1000);
   if (!text) fail_('보낼 말을 적어 주세요.');
   var m = withLock_(function () { return insert_('chat', { at: stampSec_(), sid: x.st.sid, name: x.st.name, who: x.w, from: '선생님', text: text }); });
-  var res = pushTo_(match_({ roles: [x.r], sids: [x.st.sid] }), appName_(), '선생님 : ' + text.slice(0, 100), '#chat');
+  var res = pushTo_(match_({ roles: [x.role], sids: [x.st.sid] }), appName_(), '선생님 : ' + text.slice(0, 100), '#chat');
   return { msg: chatOut_(m), sent: res.sent };
 }
 
@@ -108,17 +122,28 @@ function tChatSend_(req) {
 var REQ_TYPES_ = ['결석', '지각', '조퇴', '결과'];
 var REQ_WHY_ = ['아파서', '집안 사정', '기타'];
 function attReqOn_() { return on_(settings_()['출결 신청']) && feat_('att'); }
-function attReqOut_(a) { return { id: a.id, at: a.at, date: a.date, type: a.type, why: a.why, period: a.period, text: a.text, state: a.state || '신청', reply: a.reply }; }
+/** 출결 신청 · 상담 예약은 학생과 학부모(링크)만 */
+function family_(who) { if (who.r !== 's' && who.r !== 'p') fail_('학생 · 학부모만 씁니다.'); return roomWord_(who.r); }
+/** 예전 줄에는 '누가'가 없다 : 모두 학생이 한 것 */
+function byWord_(row) { return row.who === '학부모' ? '학부모' : '학생'; }
+function mineRow_(row, who) { return row.sid === who.sid && byWord_(row) === roomWord_(who.r); }
+function attReqOut_(a) { return { by: byWord_(a), id: a.id, at: a.at, date: a.date, type: a.type, why: a.why, period: a.period, text: a.text, state: a.state || '신청', reply: a.reply }; }
 
+/** 그 학생의 신청 : 학생과 학부모가 같은 목록을 본다. 상대가 적은 말과 선생님 답은 서로 보이지 않는다 */
 function attReqs_(req, who) {
-  if (who.r !== 's') fail_('학생만 씁니다.');
+  family_(who);
   return {
     on: attReqOn_(), today: today_(),
-    list: rows_('attreq').filter(function (a) { return a.sid === who.sid; }).sort(function (a, b) { return a.at < b.at ? 1 : -1; }).slice(0, 30).map(attReqOut_),
+    list: rows_('attreq').filter(function (a) { return a.sid === who.sid; }).sort(function (a, b) { return a.at < b.at ? 1 : -1; }).slice(0, 30).map(function (a) {
+      var o = attReqOut_(a);
+      o.mine = mineRow_(a, who);
+      if (!o.mine) { o.text = ''; o.reply = ''; }
+      return o;
+    }),
   };
 }
 function attReqSend_(req, who) {
-  if (who.r !== 's') fail_('학생만 신청합니다.');
+  var w = family_(who);
   if (!attReqOn_()) fail_('지금은 앱으로 출결 신청을 받지 않습니다. 선생님께 직접 말씀드려 주세요.');
   var today = today_(), tmr = addDays_(today, 1);
   var date = req.date === today || req.date === tmr ? req.date : '';
@@ -128,19 +153,22 @@ function attReqSend_(req, who) {
   var why = REQ_WHY_.indexOf(req.why) >= 0 ? req.why : '기타';
   var text = text_(req.text, 300);
   var period = str_(req.period, 20);
-  burst_('att:' + who.sid, 10);
+  burst_('att:' + who.r + who.sid, 10);
   var row = withLock_(function () {
     var dup = toObjs_('attreq', readSheet_('attreq')).filter(function (a) { return a.sid === who.sid && a.date === date && a.type === type && (a.state || '신청') === '신청'; })[0];
+    if (dup && byWord_(dup) !== w) fail_('이미 ' + (byWord_(dup) === '학부모' ? '학부모님이' : '학생이') + ' 같은 신청을 했습니다.');
     if (dup) fail_('이미 같은 신청이 있습니다. 고치려면 그 신청을 취소하고 다시 해 주세요.');
-    return insert_('attreq', { at: stamp_(), sid: who.sid, name: who.name, date: date, type: type, why: why, period: period, text: text, state: '신청', reply: '', attId: '', doneAt: '' });
+    return insert_('attreq', { at: stamp_(), sid: who.sid, name: who.name, date: date, type: type, why: why, period: period, text: text, state: '신청', reply: '', attId: '', doneAt: '', who: w });
   });
-  pushTeacher_('출결 신청 · ' + label_(who.st), mdS_(date) + ' ' + type + ' · ' + why + (text ? ' : ' + text.slice(0, 60) : ''), '#att');
-  return { req: attReqOut_(row) };
+  pushTeacher_('출결 신청 · ' + label_(who.st) + (w === '학부모' ? ' 학부모' : ''), mdS_(date) + ' ' + type + ' · ' + why + (text ? ' : ' + text.slice(0, 60) : ''), '#att');
+  var o = attReqOut_(row);
+  o.mine = true;
+  return { req: o };
 }
 function attReqCancel_(req, who) {
-  if (who.r !== 's') fail_('학생만 씁니다.');
+  family_(who);
   var a = find_('attreq', str_(req.id, 20));
-  if (!a || a.sid !== who.sid) fail_('내 신청만 취소할 수 있습니다.');
+  if (!a || !mineRow_(a, who)) fail_('내 신청만 취소할 수 있습니다.');
   if ((a.state || '신청') !== '신청') fail_('선생님이 이미 확인한 신청은 취소할 수 없습니다. 선생님께 말씀드려 주세요.');
   withLock_(function () { update_('attreq', a.id, { state: '취소' }); });
   return {};
@@ -152,7 +180,7 @@ function tAttReqs_() {
     var wa = (a.state || '신청') === '신청', wb = (b.state || '신청') === '신청';
     if (wa !== wb) return wa ? -1 : 1;
     return a.at < b.at ? 1 : -1;
-  }).slice(0, 200).map(function (a) { var o = attReqOut_(a); o.sid = a.sid; o.name = a.name; o.no = (student_(a.sid) || {}).no || 0; o.attId = a.attId; return o; });
+  }).slice(0, 200).map(function (a) { var o = attReqOut_(a); o.sid = a.sid; o.name = a.name; o.no = (person_(a.sid) || {}).no || 0; o.attId = a.attId; return o; });
   return { list: list, waiting: list.filter(function (a) { return a.state === '신청'; }).length };
 }
 /** 선생님 : 확인(→ 출결 기록) 또는 반려 { id, ok, reply, att: { type, reason, period, doc, memo } } */
@@ -164,7 +192,7 @@ function tAttReqDo_(req) {
     if (req.ok) {
       var x = req.att || {};
       var row = CRUD_.attendance({ date: a.date, sid: a.sid, type: x.type || a.type, reason: x.reason || (a.why === '아파서' ? '질병' : '기타'), period: x.period !== undefined ? x.period : a.period,
-        doc: x.doc || '', memo: x.memo !== undefined ? x.memo : (a.text ? '학생 신청 : ' + a.text : '학생 신청') });
+        doc: x.doc || '', memo: x.memo !== undefined ? x.memo : byWord_(a) + ' 신청' + (a.text ? ' : ' + a.text : '') });
       var att = a.attId && find_('attendance', a.attId) ? update_('attendance', a.attId, row) : (row.created = stamp_(), insert_('attendance', row));
       return update_('attreq', a.id, { state: '확인', reply: reply, attId: att.id, doneAt: stamp_() });
     }
@@ -172,7 +200,7 @@ function tAttReqDo_(req) {
     return update_('attreq', a.id, { state: '반려', reply: reply, attId: '', doneAt: stamp_() });
   });
   var word = out.state === '확인' ? '확인했습니다' : '돌려보냈습니다';
-  pushTo_(match_({ roles: ['s'], sids: [a.sid] }), appName_(), '출결 신청 (' + mdS_(a.date) + ' ' + a.type + ') : 선생님이 ' + word + (reply ? ' · ' + reply.slice(0, 60) : ''), '#att');
+  pushTo_(match_({ roles: [byWord_(a) === '학부모' ? 'p' : 's'], sids: [a.sid] }), appName_(), '출결 신청 (' + mdS_(a.date) + ' ' + a.type + ') : 선생님이 ' + word + (reply ? ' · ' + reply.slice(0, 60) : ''), '#att');
   var o = attReqOut_(out); o.sid = out.sid; o.name = out.name; o.attId = out.attId;
   return { req: o };
 }
@@ -182,46 +210,47 @@ function tAttReqDo_(req) {
 function counselOn_() { return on_(settings_()['상담 예약']) && feat_('counsel'); }
 function slotStart_(c) { return parseStamp_(c.date + ' ' + c.time); }
 function counselMine_(c, who) {
-  return { id: c.id, date: c.date, time: c.time, end: c.end, place: c.place, mine: c.sid === who.sid, taken: !!c.sid && c.sid !== who.sid, topic: c.sid === who.sid ? c.topic : '' };
+  var mine = mineRow_(c, who);
+  return { id: c.id, date: c.date, time: c.time, end: c.end, place: c.place, mine: mine, taken: !!c.sid && !mine, topic: mine ? c.topic : '' };
 }
-/** 학생 : 앞으로의 상담 시간 (다른 학생의 예약은 '예약됨'만) */
+/** 학생 · 학부모 : 앞으로의 상담 시간 (다른 사람의 예약은 '예약됨'만. 우리 집 학생과 학부모끼리도) */
 function counsel_(req, who) {
-  if (who.r !== 's') fail_('학생만 씁니다.');
+  family_(who);
   var now = Date.now();
   var list = rows_('counsel').filter(function (c) { return isDay_(c.date) && slotStart_(c) > now; })
     .sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; }).slice(0, 120).map(function (c) { return counselMine_(c, who); });
   return { on: counselOn_(), list: list };
 }
 function counselBook_(req, who) {
-  if (who.r !== 's') fail_('학생만 예약합니다.');
+  var w = family_(who);
   if (!counselOn_()) fail_('지금은 앱으로 상담 예약을 받지 않습니다.');
   var topic = text_(req.topic, 200);
-  burst_('counsel:' + who.sid, 10);
+  burst_('counsel:' + who.r + who.sid, 10);
   var c = withLock_(function () {
     var all = toObjs_('counsel', readSheet_('counsel'));
     var slot = all.filter(function (x) { return x.id === str_(req.id, 20); })[0];
     if (!slot || slotStart_(slot) <= Date.now()) fail_('지난 시간이거나 없어진 시간입니다. 새로 고쳐 주세요.');
-    if (slot.sid && slot.sid !== who.sid) fail_('방금 다른 학생이 예약했습니다. 다른 시간을 골라 주세요.');
-    var other = all.filter(function (x) { return x.sid === who.sid && x.id !== slot.id && slotStart_(x) > Date.now(); })[0];
+    if (slot.sid && !mineRow_(slot, who)) fail_('방금 다른 사람이 예약했습니다. 다른 시간을 골라 주세요.');
+    var other = all.filter(function (x) { return mineRow_(x, who) && x.id !== slot.id && slotStart_(x) > Date.now(); })[0];
     if (other) fail_('이미 예약한 상담(' + mdS_(other.date) + ' ' + other.time + ')이 있습니다. 먼저 취소해 주세요.');
-    return update_('counsel', slot.id, { sid: who.sid, name: who.name, topic: topic, bookedAt: stamp_() });
+    return update_('counsel', slot.id, { sid: who.sid, name: who.name, topic: topic, bookedAt: stamp_(), who: w });
   });
-  pushTeacher_('상담 예약 · ' + label_(who.st), mdS_(c.date) + ' ' + c.time + (topic ? ' · ' + topic.slice(0, 60) : ''), '#counsel');
+  pushTeacher_('상담 예약 · ' + label_(who.st) + (w === '학부모' ? ' 학부모' : ''), mdS_(c.date) + ' ' + c.time + (topic ? ' · ' + topic.slice(0, 60) : ''), '#counsel');
   return { slot: counselMine_(c, who) };
 }
 function counselCancel_(req, who) {
-  if (who.r !== 's') fail_('학생만 씁니다.');
+  family_(who);
   var c = find_('counsel', str_(req.id, 20));
-  if (!c || c.sid !== who.sid) fail_('내 예약만 취소할 수 있습니다.');
+  if (!c || !mineRow_(c, who)) fail_('내 예약만 취소할 수 있습니다.');
   if (slotStart_(c) <= Date.now()) fail_('지난 상담은 취소할 수 없습니다.');
-  withLock_(function () { update_('counsel', c.id, { sid: '', name: '', topic: '', bookedAt: '' }); });
-  pushTeacher_('상담 취소 · ' + label_(who.st), mdS_(c.date) + ' ' + c.time + ' 예약을 취소했습니다', '#counsel');
+  withLock_(function () { update_('counsel', c.id, { sid: '', name: '', topic: '', bookedAt: '', who: '' }); });
+  pushTeacher_('상담 취소 · ' + label_(who.st) + (who.r === 'p' ? ' 학부모' : ''), mdS_(c.date) + ' ' + c.time + ' 예약을 취소했습니다', '#counsel');
   return {};
 }
 
 function counselT_(c) {
-  var st = c.sid ? student_(c.sid) : null;
-  return { id: c.id, date: c.date, time: c.time, end: c.end, place: c.place, sid: c.sid, no: st ? st.no : 0, name: c.sid ? (st ? st.name : c.name) : '', topic: c.topic, bookedAt: c.bookedAt, memo: c.memo };
+  var st = c.sid ? person_(c.sid) : null;
+  return { by: c.sid ? byWord_(c) : '', id: c.id, date: c.date, time: c.time, end: c.end, place: c.place, sid: c.sid, no: st ? st.no : 0, name: c.sid ? (st ? st.name : c.name) : '', topic: c.topic, bookedAt: c.bookedAt, memo: c.memo };
 }
 /** 선생님 : 상담 시간 (지난 1년부터 : 달력에서 지난달도 본다) */
 function tCounsel_() {
@@ -249,7 +278,7 @@ function tCounselOpen_(req) {
     for (var i = 0; i < count; i++) {
       var t = hm_(start + len * i);
       if (have[req.date + ' ' + t]) { skipped++; continue; }
-      insert_('counsel', { date: req.date, time: t, end: hm_(start + len * (i + 1)), place: place, sid: '', name: '', topic: '', bookedAt: '', memo: '' });
+      insert_('counsel', { date: req.date, time: t, end: hm_(start + len * (i + 1)), place: place, sid: '', name: '', topic: '', bookedAt: '', memo: '', who: '' });
       made++;
     }
   });
@@ -260,11 +289,11 @@ function tCounselDel_(req) {
   var c = find_('counsel', str_(req.id, 20));
   if (!c) fail_('없는 상담 시간입니다.');
   withLock_(function () {
-    if (req.keep) update_('counsel', c.id, { sid: '', name: '', topic: '', bookedAt: '' });
+    if (req.keep) update_('counsel', c.id, { sid: '', name: '', topic: '', bookedAt: '', who: '' });
     else remove_('counsel', c.id);
   });
   if (c.sid && slotStart_(c) > Date.now()) {
-    pushTo_(match_({ roles: ['s'], sids: [c.sid] }), appName_(), '상담 (' + mdS_(c.date) + ' ' + c.time + ') 이 취소되었습니다. 다른 시간을 골라 주세요.', '#counsel');
+    pushTo_(match_({ roles: [byWord_(c) === '학부모' ? 'p' : 's'], sids: [c.sid] }), appName_(), '상담 (' + mdS_(c.date) + ' ' + c.time + ') 이 취소되었습니다. 다른 시간을 골라 주세요.', '#counsel');
   }
   return {};
 }
@@ -277,8 +306,8 @@ function tCounselMemo_(req) {
 /** 선생님 달력에 넣을 예약된 상담 (from ~ to) */
 function counselEvents_(from, to) {
   return rows_('counsel').filter(function (c) { return c.sid && isDay_(c.date) && c.date >= from && c.date <= to; }).map(function (c) {
-    var st = student_(c.sid);
-    return { id: '', cid: c.id, date: c.date, end: '', time: c.time, title: '상담 · ' + (st ? label_(st) : c.name), body: (c.place ? '장소 : ' + c.place + '\n' : '') + (c.topic ? '주제 : ' + c.topic : ''), kind: '상담' };
+    var st = person_(c.sid);
+    return { id: '', cid: c.id, date: c.date, end: '', time: c.time, title: '상담 · ' + (st ? label_(st) : c.name) + (byWord_(c) === '학부모' ? ' 학부모' : ''), body: (c.place ? '장소 : ' + c.place + '\n' : '') + (c.topic ? '주제 : ' + c.topic : ''), kind: '상담' };
   });
 }
 

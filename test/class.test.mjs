@@ -74,7 +74,6 @@ test('출결 신청 : 오늘 · 내일만, 같은 신청은 한 번, 선생님�
   no(srv.call('attReqSend', { date: '2027-03-04', type: '결석', why: '아파서' }, tok.kim), /오늘이나 내일/);
   no(srv.call('attReqSend', { date: '2027-03-01', type: '결석', why: '아파서' }, tok.kim), /오늘이나 내일/);
   no(srv.call('attReqSend', { date: TODAY, type: '놀기', why: '아파서' }, tok.kim), /골라/);
-  no(srv.call('attReqSend', { date: TODAY, type: '결석' }, tok.kimP), /학생만/);
   const a = ok(srv.call('attReqSend', { date: TMR, type: '결석', why: '아파서', text: '독감' }, tok.kim)).req;
   no(srv.call('attReqSend', { date: TMR, type: '결석', why: '아파서' }, tok.kim), /이미/);
   const b = ok(srv.call('attReqSend', { date: TODAY, type: '지각', why: '기타', period: '1' }, tok.lee)).req;
@@ -113,11 +112,10 @@ test('상담 예약 : 선생님이 시간을 열고, 학생은 하나만 예약 
   const list = ok(srv.call('counsel', {}, tok.kim)).list;
   assert.deepEqual(list.map((c) => c.time), ['15:00', '15:20', '15:40', '16:00']);
   assert.equal(list[0].end, '15:20');
-  no(srv.call('counsel', {}, tok.kimP), /학생만/);
   ok(srv.call('counselBook', { id: list[0].id, topic: '진로' }, tok.kim));
   assert.match(inbox('T').join('|'), /3\/3 15:00 · 진로/);
   no(srv.call('counselBook', { id: list[1].id }, tok.kim), /이미 예약한/);
-  no(srv.call('counselBook', { id: list[0].id }, tok.lee), /다른 학생/);
+  no(srv.call('counselBook', { id: list[0].id }, tok.lee), /다른 사람이 예약/);
   const leeView = ok(srv.call('counsel', {}, tok.lee)).list[0];
   assert.equal(leeView.taken, true); assert.equal(leeView.topic, ''); assert.equal(leeView.name, undefined);
   assert.equal(ok(srv.call('home', {}, tok.kim)).counsel.time, '15:00');
