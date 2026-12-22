@@ -14,7 +14,7 @@ const vac = []; for (let d = Date.UTC(2027, 2, 24); d <= Date.UTC(2027, 3, 9); d
 const plan = [{ AA_YMD: '20270301', EVENT_NM: '삼일절', SBTR_DD_SC_NM: '공휴일' }, { AA_YMD: '20270302', EVENT_NM: '개학식' }, { AA_YMD: '20270303', EVENT_NM: '진단평가' }, { AA_YMD: '20270318', EVENT_NM: '전국연합학력평가(1,2,3학년)' }, ...vac];
 const dish = ['현미밥<br/>쇠고기미역국 (5.6.16.)<br/>닭갈비 (5.6.13.15.)<br/>배추김치 (9.)<br/>요구르트 (2.)', '카레라이스 (2.5.6.)<br/>유부장국 (5.6.)<br/>깍두기 (9.)', '차조밥<br/>순두부찌개 (5.9.)<br/>고등어구이 (7.)<br/>딸기', '비빔밥 (5.6.)<br/>팽이된장국 (5.6.)<br/>오징어튀김 (6.17.)'];
 const neis = (url) => {
-  if (/schoolInfo/.test(url)) return { schoolInfo: [head(1), { row: [{ SCHUL_NM: '평택여자고등학교', ATPT_OFCDC_SC_CODE: 'J10', SD_SCHUL_CODE: '7530000' }] }] };
+  if (/schoolInfo/.test(url)) return { schoolInfo: [head(1), { row: [{ SCHUL_NM: '가나다고등학교', ATPT_OFCDC_SC_CODE: 'J10', SD_SCHUL_CODE: '7530000' }] }] };
   const q = new URL(url).searchParams;
   if (/SchoolSchedule/.test(url)) { const l = plan.filter((r) => r.AA_YMD >= q.get('AA_FROM_YMD') && r.AA_YMD <= q.get('AA_TO_YMD')); return l.length ? { SchoolSchedule: [head(l.length), { row: l }] } : { RESULT: { CODE: 'INFO-200' } }; }
   if (/mealServiceDietInfo/.test(url)) return { mealServiceDietInfo: [head(4), { row: dish.map((d, i) => ({ MLSV_YMD: '2027030' + (i + 2), MMEAL_SC_NM: '중식', DDISH_NM: d })) }] };
@@ -50,7 +50,7 @@ async function open(kind, size, token, touch) {
     const f = new URL(p, ROOT); return fs.existsSync(f) ? route.fulfill({ contentType: TYPES[path.extname(p)] || 'application/octet-stream', body: fs.readFileSync(f) }) : route.fulfill({ status: 404, body: '' });
   });
   await ctx.route(EXEC + '**', (route) => { const { action, token: tk, ...body } = JSON.parse(route.request().postData() || '{}'); route.fulfill({ contentType: 'application/json', body: JSON.stringify(srv.call(action, body, tk)) }); });
-  await ctx.route(/jsdelivr|github\.io/, (r) => r.abort());
+  await ctx.route(/jsdelivr|github\.io/, (r) => (/qrcode/.test(r.request().url()) ? r.continue() : r.abort()));
   await ctx.route('https://script.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><h1>가짜 교과 앱</h1>' }));
   const page = await ctx.newPage(); page.setDefaultTimeout(8000); page.errors = []; page.on('pageerror', (e) => page.errors.push(String(e)));
   await page.addInitScript(([k, t, tt]) => (tt ? sessionStorage : localStorage).setItem(k, t), ['uriban:' + kind + ':token', token, kind === 't']);
@@ -77,7 +77,7 @@ const audit = () => {
   return out;
 };
 const PC = { width: 1920, height: 1080 }, IPAD = { width: 1180, height: 820 }, PHONE = { width: 390, height: 844 };
-const TP = ['home', 'n', 'chat', 'att', 'counsel', 'cal', 'todos', 'students', 'view', 'push', 'settings', 'settings/home', 'settings/class', 'settings/me', 'todos/cal', 'todos/notes'], SP = ['home', 'n', 'cal', 'cal/meal', 'att', 'chat', 'counsel', 'alerts', 'more', 'pw'];
+const TP = ['home', 'n', 'chat', 'att', 'counsel', 'cal', 'todos', 'students', 'view', 'push', 'settings', 'settings/feat', 'settings/claude', 'settings/alert', 'settings/home', 'settings/menu', 'settings/look', 'settings/class', 'settings/neis', 'settings/link', 'settings/device', 'settings/me', 'subj/essay', 'todos/cal', 'todos/notes'], SP = ['home', 'n', 'cal', 'cal/meal', 'att', 'chat', 'counsel', 'alerts', 'more', 'pw'];
 async function tour(label, kind, size, token, touch, pages) {
   const page = await open(kind, size, token, touch); const lines = [];
   for (const p of pages) {

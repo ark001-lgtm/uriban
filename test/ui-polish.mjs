@@ -28,15 +28,15 @@ const gap = () => { const m = document.querySelector('.memocard').getBoundingCli
   check(await until(async () => await p.evaluate(overlap) === 0 && await p.evaluate(gap) <= 24), '메모를 늘려도 아래 칸이 밀려 내려감');
   await p.setViewportSize({ width: 390, height: 844 });
   check(await until(async () => !(await p.$('.bento.pack')) && await p.evaluate(overlap) === 0), '창을 휴대폰 크기로 줄이면 한 줄로'); await p.setViewportSize({ width: 1920, height: 1080 });
-  await p.goto('https://app.test/uriban/t/#settings'); await p.waitForSelector('#feat');
+  await p.goto('https://app.test/uriban/t/#settings/alert'); await p.waitForSelector('#alert');
   const was = val('상담 예약'); await p.click('.switch[aria-label="상담 예약"]');
   check(await until(() => val('상담 예약') === '끔') && was !== '끔', '스위치 : 누르면 바로 저장 (상담 예약 끔)');
   check(await until(() => p.locator('.switch[aria-label="상담 예약"][aria-checked="false"]').count()), '스위치 모양도 꺼짐');
   await p.click('.switch[aria-label="상담 예약"]'); check(await until(() => val('상담 예약') === '켬'), '다시 켜면 켬');
-  await p.click('.setseg a:has-text("학급 정보")'); await p.waitForSelector('.setform'); const keep = val('상담 예약');
-  await p.locator('.setform > div', { hasText: '담임 이름' }).locator('input').fill('김○○ 선생님'); await p.click('button:has-text("설정 저장")');
+  await p.click('.setnav a:has-text("학급 정보")'); await p.waitForSelector('.setform'); const keep = val('상담 예약');
+  await p.locator('.setform > div', { hasText: '담임 이름' }).locator('input').fill('김○○ 선생님'); await p.click('#class form button[type=submit]');
   check(await until(() => val('담임 이름') === '김○○ 선생님') && val('상담 예약') === keep, '학급 정보 저장 : 스위치 값은 그대로');
-  for (const [h, sel] of [['#settings/claude', '#claude'], ['#settings/menu', '#menu'], ['#settings/home', '#home'], ['#settings/me', 'text=선생님 계정']]) { await p.goto('https://app.test/uriban/t/' + h); check(await until(() => p.locator(sel).first().isVisible()), h + ' 주소로 바로 열림'); }
+  for (const [h, sel] of [['#settings/claude', '#claude'], ['#settings/menu', '#menu'], ['#settings/home', '#home'], ['#settings/me', 'text=OTP · 로그아웃'], ['#settings/neis', 'text=인증키를 왜 넣나요?'], ['#settings/link', '#link'], ['#settings/feat', '#feat']]) { await p.goto('https://app.test/uriban/t/' + h); check(await until(() => p.locator(sel).first().isVisible()), h + ' 주소로 바로 열림'); }
   check(!p.errors.length, 'PC 오류 없음 ' + p.errors.join(' | '));
 }
 {
@@ -46,7 +46,7 @@ const gap = () => { const m = document.querySelector('.memocard').getBoundingCli
   await row.locator('b').first().click(); check(await row.locator('button:has-text("링크 복사")').isVisible(), '이름을 누르면 단추가 펼쳐짐');
   await row.locator('b').first().click(); check(!(await row.locator('button:has-text("링크 복사")').isVisible()), '다시 누르면 접힘');
   S(srv.call('t.students', {}, T)); check(await p.locator('.clst button:has-text("비밀번호 초기화")').count() === S(srv.call('t.students', {}, T)).list.filter((x) => !/^처음/.test(x.pw)).length, '[비밀번호 초기화]는 비밀번호를 바꾼 학생에게만');
-  await p.click('.jump button:has-text("엑셀")'); check(await until(() => p.evaluate(() => { const t = document.getElementById('xls').getBoundingClientRect().top; return t >= 0 && t < 500; })), '[엑셀로 명단 넣기]를 누르면 그 자리로');
+  check(await p.evaluate(() => { const x = document.getElementById('xls').getBoundingClientRect().top; return [...document.querySelectorAll('main .card')].every((c) => c.getBoundingClientRect().top >= x); }), '명단 넣기 · 고치기가 맨 위');
   check(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, '휴대폰 : 옆으로 넘치지 않음'); check(!p.errors.length, '휴대폰 오류 없음 ' + p.errors.join(' | '));
 }
 await b.close(); console.log(fail.length ? '실패 ' + fail.length + ' : ' + fail.join(' / ') : '모두 통과'); process.exit(fail.length ? 1 : 0);

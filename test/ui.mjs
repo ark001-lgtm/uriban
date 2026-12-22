@@ -447,7 +447,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
     await page.click('#feat .switch[aria-label="출결"]');
     await page.waitForFunction(() => /출결 기능을 다시 켰습니다/.test(document.getElementById('toast').innerText), null, { timeout: 8000 });
     check(await page.$('#side a[data-k="#att"]') !== null, '다시 켜면 메뉴에 돌아옴');
-    await page.click('.setseg a:has-text("꾸미기")'); await page.waitForSelector('#home .olist');
+    await page.click('.setnav a:has-text("홈 꾸미기")'); await page.waitForSelector('#home .olist');
     await page.click('#home .olist label:has-text("빠른 실행") input');
     await page.click('#home button:has-text("홈 저장")');
     await page.waitForFunction(() => /홈을 바꿨습니다/.test(document.getElementById('toast').innerText), null, { timeout: 8000 });
@@ -779,13 +779,13 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await tp.click('#side a[href="#subj/essay"]');
   await tp.waitForTimeout(300);
   check(await fr.locator('#keep').inputValue() === '쓰던 내용', '돌아오면 쓰던 것이 그대로 (다시 열지 않음)');
-  check((await tp.$$('.stabs .stab')).length === 3 && /에세이/.test(await tp.$eval('.stab.on', (a) => a.textContent)), '교과 업무 위 탭 : 학업 관리 · 에세이 · 실험 (한 앱처럼)');
-  await tp.click('.stabs .stab:has-text("실험")');
+  check(!(await tp.$('.stabs')) && /에세이/.test(await tp.$eval('#side a.on', (a) => a.textContent)), '교과 업무 위쪽에 옆 메뉴와 겹치는 탭이 없음');
+  await tp.click('#side a[href="#subj/experiment"]');
   await tp.waitForFunction(() => { const f = document.querySelector('#sframes iframe:not([hidden])'); return f && /hub=experiment/.test(f.src); }, null, { timeout: 10000 });
-  check(/실험/.test(await tp.$eval('.stab.on', (a) => a.textContent)), '탭을 누르면 그 앱으로');
-  await tp.click('.stabs .stab:has-text("에세이")');
+  check(/실험/.test(await tp.$eval('#side a.on', (a) => a.textContent)), '옆 메뉴를 누르면 그 앱으로');
+  await tp.click('#side a[href="#subj/essay"]');
   await tp.waitForTimeout(300);
-  check(await fr.locator('#keep').inputValue() === '쓰던 내용', '탭을 오가도 쓰던 것이 그대로');
+  check(await fr.locator('#keep').inputValue() === '쓰던 내용', '메뉴를 오가도 쓰던 것이 그대로');
   await tp.goto('https://app.test/uriban/t/#subj/accounts');
   await tp.waitForFunction(() => location.hash === '#students/acc', null, { timeout: 10000 });
   check(true, '예전 주소(학생 계정)는 학생 명단 · 계정으로');
@@ -796,8 +796,8 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   check(/hub=experiment\.test\./.test(await tpop.frameLocator('iframe').locator('#u').textContent()), '[테스트 학생] : 새 창에 테스트 학생 링크');
   await tpop.close(); await tp.bringToFront();
   await tp.goto('https://app.test/uriban/t/#home'); await settle(tp);
-  await tp.waitForSelector('.card:has-text("교과 업무") a[href="#subj/academic"]');
-  check(true, '홈의 교과 업무 카드에 바로 가기');
+  await tp.waitForSelector('.calcard');
+  check(!(await tp.$('main a[href="#subj/academic"]')), '홈에 옆 메뉴와 겹치는 교과 업무 칸이 없음');
   check(tp.errors.length === 0, '선생님 교과 업무 오류 없음 ' + tp.errors.join(' | '));
 
   // 학생 명단 · 계정 : 한 화면에서 우리 반 명단 + 교과 계정 (수강 과목 · 1234 · 더하기 · 지우기)

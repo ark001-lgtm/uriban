@@ -182,10 +182,9 @@
   var MENU = [
     [null, [['#home', 'home', '홈']]],
     ['담임 업무', [['#n', 'notice', '공지 · 가정통신문'], ['#chat', 'talk', '대화'], ['#att', 'att', '출결'], ['#counsel', 'clock', '상담'],
-      ['#cal', 'cal', '학급 달력'], ['#todos', 'note', '교무수첩']]],
+      ['#cal', 'cal', '학급 달력'], ['#todos', 'note', '교무수첩'], ['#push', 'send', '알림 보내기']]],
     ['교과 업무', SUBJ.map(function (a) { return ['#subj/' + a[0], a[1], a[2]]; })],
     ['학생 · 보호자', [['#students', 'person', '학생 명단 · 계정'], ['#view', 'eye', '학생 · 학부모 화면 보기']]],
-    ['알림', [['#push', 'send', '알림 보내기']]],
     ['시스템', [['#settings', 'set', '설정']]],
   ];
   /* 기능 숨기기 · 메뉴 꾸미기 (2026-12-22) : 설정에서 숨긴 기능은 메뉴 · 홈 · 학생 · 학부모 화면에서 모두 빠진다 (서버도 막는다) */
@@ -219,7 +218,7 @@
     vis.forEach(function (m) { if (out.length < 3 && out.indexOf(m) < 0) out.push(m); });
     return [['#home', 'home', '홈']].concat(out.slice(0, 3).map(function (m) { return [m[0], m[1], SHORT[m[0]] || m[2]]; }));
   }
-  var FOLD = 'uriban:t:fold';
+  var FOLD = 'uriban:t:fold', SHUT = 'uriban:t:shut';   // 옆 메뉴 접기 · 닫아 둔 묶음
   var wide = self.matchMedia ? matchMedia('(min-width: 1024px)') : { matches: true };
   /** 로그인 · 처음 설정 화면에서는 메뉴를 숨긴다 */
   function hideMenus() {
@@ -237,12 +236,25 @@
   function drawMenus() {
     var side = $('side');
     side.textContent = '';
+    var shut = [];
+    try { shut = splitList(localStorage.getItem(SHUT)); } catch (e) { /* 모두 펴 둔다 */ }
     menuGroups().forEach(function (g) {
-      if (g[0]) side.appendChild(h('div.grp', g[0]));
+      // 묶음 제목을 누르면 접고 편다 (보고 있는 메뉴와 새 것이 있는 메뉴는 접어도 보인다)
+      var box = h('div.gbox' + (g[0] && shut.indexOf(g[0]) >= 0 ? '.shut' : ''));
+      if (g[0] && g[0] !== '시스템') {
+        var head = h('button.grp', { type: 'button', 'aria-expanded': String(shut.indexOf(g[0]) < 0), onclick: function () {
+          var now = box.classList.toggle('shut');
+          head.setAttribute('aria-expanded', String(!now));
+          shut = shut.filter(function (x) { return x !== g[0]; }).concat(now ? [g[0]] : []);
+          try { localStorage.setItem(SHUT, shut.join(',')); } catch (e) { /* 이번만 */ }
+        } }, h('span', g[0]), UB.icon('down'));
+        box.appendChild(head);
+      }
       g[1].forEach(function (m) {
         var dot = m[0] === '#chat' ? h('span.dot#dotC', { hidden: true }) : m[0] === '#att' ? h('span.dot#dotA', { hidden: true }) : null;
-        side.appendChild(h('a', { href: m[0], 'data-k': m[0], title: m[2], onclick: function () { if (!wide.matches) drawer(false); } }, UB.icon(m[1]), h('span.lb', m[2]), dot));
+        box.appendChild(h('a', { href: m[0], 'data-k': m[0], title: m[2], onclick: function () { if (!wide.matches) drawer(false); } }, UB.icon(m[1]), h('span.lb', m[2]), dot));
       });
+      side.appendChild(box);
     });
     side.hidden = false;
     document.body.classList.remove('nomenu');
@@ -253,15 +265,25 @@
     nav.hidden = false;
     var mb = $('menuBtn');
     mb.textContent = '';
-    mb.appendChild(UB.icon('side', '메뉴 접기 · 펴기'));
+    var mbWord = h('span.wideonly');
+    mb.appendChild(UB.icon('side'));
+    mb.appendChild(mbWord);
     mb.hidden = false;
+    var folded = function (f) {
+      document.body.classList.toggle('fold', f);
+      mbWord.textContent = f ? '메뉴 펴기' : '메뉴 접기';
+      mb.setAttribute('aria-label', wide.matches ? mbWord.textContent : '메뉴 열기');
+      mb.title = mb.getAttribute('aria-label');
+    };
     mb.onclick = function () {
       if (!wide.matches) return drawer(!document.body.classList.contains('drawer'));
       var f = !document.body.classList.contains('fold');
-      document.body.classList.toggle('fold', f);
+      folded(f);
       try { if (f) localStorage.setItem(FOLD, '1'); else localStorage.removeItem(FOLD); } catch (e) { /* 이번만 */ }
     };
-    try { document.body.classList.toggle('fold', localStorage.getItem(FOLD) === '1'); } catch (e) { /* 없어도 된다 */ }
+    var f0 = false;
+    try { f0 = localStorage.getItem(FOLD) === '1'; } catch (e) { /* 펴 둔다 */ }
+    folded(f0);
     $('sideShade').onclick = function () { drawer(false); };
     var tools = $('topTools');
     tools.textContent = '';
@@ -271,7 +293,6 @@
     tools.appendChild(h('span.term.wideonly', UB.term()));
     tools.appendChild(h('button.iconbtn#findBtn', { type: 'button', title: '찾기 (Ctrl+K)', onclick: openFinder }, UB.icon('search', '찾기'), h('span.wideonly', '찾기'), h('kbd.wideonly', 'Ctrl K')));
     tools.appendChild(h('a.iconbtn', { href: '#home', title: '새 대화 · 출결 신청' }, UB.icon('bell', '새 대화 · 출결 신청'), h('span.dot#dotT', { hidden: true })));
-    tools.appendChild(h('a.iconbtn.wideonly', { href: '#settings', title: '설정' }, UB.icon('set', '설정')));
   }
   document.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K') && me && me.otp) { e.preventDefault(); openFinder(); }
@@ -404,7 +425,15 @@
     };
     var reopen = function () { ready = false; status.textContent = '다시 여는 중…'; getTok(); frame.src = '../s/?preview=1'; };
     viewMsg = function (e) {
-      if (e.origin !== location.origin || e.source !== frame.contentWindow || !e.data || e.data.type !== 'ub-view-ready') return;
+      if (e.origin !== location.origin || e.source !== frame.contentWindow || !e.data) return;
+      if (e.data.type === 'ub-open-subj') {
+        var a = SUBJ.filter(function (x) { return x[0] === e.data.app; })[0];
+        if (a) openSubj(function () { return subjLink(a[0], 'test'); }, a[2] + ' · 테스트 학생').then(function (link) {
+          if (link) { status.textContent = '창이 막혀서 열지 못했습니다. 눌러서 여세요 : '; status.appendChild(link); }
+        }).catch(UB.oops);
+        return;
+      }
+      if (e.data.type !== 'ub-view-ready') return;
       ready = true; send();
     };
     page(h('div.vlayout', h('div.vleft', tools, h('div.vhead', status, h('button.btn.small.gray', { type: 'button', onclick: reopen }, '다시 열기'))), frameBox));
@@ -512,10 +541,7 @@
       }).catch(function (e) { status.textContent = ''; slot.textContent = ''; slot.appendChild(h('p.err', e.message)); });
     };
     var reload = h('button.btn.small.gray', { type: 'button', title: '이 화면을 새로 엽니다', onclick: load }, '새로 고침');
-    var tabs = h('nav.stabs', { 'aria-label': '교과 업무' }, SUBJ.map(function (x) {
-      return h('a.stab' + (x[0] === id ? '.on' : ''), { href: '#subj/' + x[0], 'aria-current': x[0] === id ? 'page' : null }, UB.icon(x[1]), h('span', x[2]));
-    }));
-    page(h('div.shead.subjhead', tabs, h('span.sp'), status, reload, win('test', '테스트 학생', '.gray'), win('teacher', '새 창', '.gray')), slot);
+    page(h('div.shead.subjhead', h('h2.sr', a[2]), status, h('span.sp'), reload, win('test', '테스트 학생', '.gray'), win('teacher', '새 창', '.gray')), slot);
     var l = frameLayer();
     Object.keys(frames).forEach(function (k) { if (k !== id && !frames[k].hidden) { frames[k].hidden = true; frames[k].usedAt = Date.now(); } });
     document.body.classList.add('subj');
@@ -537,8 +563,7 @@
   }
 
   function enter() {
-    $('appname').textContent = (me.app || '우리 반') + ' · 선생님';
-    $('who').textContent = me.cls && (me.app || '').indexOf(me.cls) < 0 ? me.cls : '';
+    showName();
     drawMenus();
     UB.save('me', { me: me });
     var st = UB.saved('t.students');
@@ -606,14 +631,66 @@
    * 홈 (2026-12-22 선생님 요청) : 달력 + 옆에 메모 (고른 날 칸 · 빠른 추가는 없앰 : 날을 누르면 넣는 창, 일정을 누르면 고치기 · 완료 · 지우기)
    * 칸은 [설정 → 홈 꾸미기]에서 보일 것과 차례를 고른다 (설정 '홈 칸'). 숨긴 기능의 칸(급식 · 교과 업무)은 저절로 빠진다.
    */
-  var HOME_CARDS = [['cal', '달력'], ['memo', '메모'], ['meal', '급식'], ['today', '오늘의 업무'], ['quick', '빠른 실행'], ['cls', '담임반 현황'], ['notices', '최근 공지'], ['subj', '교과 업무']];
-  function homeCardsOn(id) { return (id !== 'meal' || featOn('meal')) && (id !== 'subj' || featOn('subj')); }
+  var HOME_CARDS = [['cal', '달력'], ['memo', '메모'], ['meal', '급식'], ['today', '오늘의 업무'], ['quick', '빠른 실행'], ['cls', '담임반 현황'], ['notices', '최근 공지']];
+  function homeCardsOn(id) { return id !== 'meal' || featOn('meal'); }
+  function homeName(id) { return HOME_CARDS.filter(function (x) { return x[0] === id; })[0][1]; }
+  /** 빠른 실행에 넣을 수 있는 것 : [이름, 주소, 그림]. 앞의 여섯이 기본 (설정 '빠른 실행') */
+  var QUICKS = [['새 공지', '#n', 'notice'], ['알림 보내기', '#push', 'send'], ['출결 적기', '#att', 'att'], ['화면 보기', '#view', 'eye'], ['상담 열기', '#counsel', 'clock'], ['학생 명단', '#students', 'person'],
+    ['대화', '#chat', 'talk'], ['학급 달력', '#cal', 'cal'], ['교무수첩', '#todos', 'note'], ['메모', '#todos/notes', 'note'], ['완료한 일', '#todos/done', 'ok'],
+    ['학업 관리', '#subj/academic', 'book'], ['에세이 수행평가', '#subj/essay', 'note'], ['실험 수행평가', '#subj/experiment', 'flask'], ['학생 앱 QR코드', '#settings/link', 'qr']];
+  function quickOrder(pick) {
+    pick = pick || (me && me.quick ? splitList(me.quick) : null);
+    var on = QUICKS.filter(function (q) { return hrefOn(q[1].split('/').length > 1 && q[1].indexOf('#subj') !== 0 ? q[1].split('/')[0] : q[1]); });
+    if (!pick || !pick.length) return on.filter(function (q) { return QUICKS.indexOf(q) < 6; });
+    return on.filter(function (q) { return pick.indexOf(q[0]) >= 0; }).sort(function (a, b) { return pick.indexOf(a[0]) - pick.indexOf(b[0]); });
+  }
   /** 보일 홈 칸 id 차례 (pick : 설정 화면에서 고르는 중인 이름 목록) */
   function homeOrder(pick) {
     pick = pick || (me && me.homeCards ? splitList(me.homeCards) : null);
     var list = HOME_CARDS.filter(function (c) { return homeCardsOn(c[0]); });
+    if (pick) pick = pick.filter(function (n) { return HOME_CARDS.some(function (c) { return c[1] === n; }); });   // 없앤 칸(교과 업무) 이름은 건너뛴다
     if (pick && pick.length) list = list.filter(function (c) { return pick.indexOf(c[1]) >= 0; }).sort(function (a, b) { return pick.indexOf(a[1]) - pick.indexOf(b[1]); });
     return list.map(function (c) { return c[0]; });
+  }
+  /* 홈 칸 크기 (2026-12-22 선생님 요청) : 설정 '홈 크기' = "달력:8x520, 메모:4 | 달력:7, 메모:5" — 앞은 PC, | 뒤는 아이패드(가로). 너비는 12칸 가운데 몇 칸, 높이는 px (없으면 내용만큼) */
+  function between(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function homeSizes(v) {
+    var parts = String(v === undefined ? (me && me.homeSize) || '' : v).split('|'), out = { pc: {}, mid: {} };
+    ['pc', 'mid'].forEach(function (k, i) {
+      splitList(parts[i]).forEach(function (t) {
+        var m = /^(.+?)\s*:\s*(\d{1,2})(?:x(\d{2,4}))?$/.exec(t);
+        var c = m && HOME_CARDS.filter(function (x) { return x[1] === m[1]; })[0];
+        if (c) out[k][c[0]] = { w: between(+m[2], k === 'pc' ? 3 : 4, 12), h: m[3] ? between(+m[3], 160, 1600) : 0 };
+      });
+    });
+    return out;
+  }
+  function sizeText(z) {
+    var one = function (o) { return HOME_CARDS.filter(function (c) { return o[c[0]]; }).map(function (c) { var x = o[c[0]]; return c[1] + ':' + x.w + (x.h ? 'x' + x.h : ''); }).join(', '); };
+    var a = one(z.pc), b = one(z.mid);
+    return b ? a + ' | ' + b : a;
+  }
+  /** 이 화면에서 홈을 어떻게 놓나 : pc(12칸) · mid(아이패드 가로, 12칸) · two(두 줄) · one(휴대폰 한 줄) */
+  function homeDev() { var w = innerWidth; return w < 768 ? 'one' : w < 1024 ? 'two' : w < 1280 ? 'mid' : 'pc'; }
+  /** 칸마다 { w, h }. 아이패드 크기를 따로 정하지 않았으면 PC 것을 좁은 화면에 맞게 바꿔 쓴다 */
+  function homeSpans(ids, z, dev) {
+    var pc = ids.map(function (id) { return z.pc[id] || { w: !id ? 12 : id === 'cal' ? 8 : 4, h: 0 }; });
+    if (dev === 'pc') return pc;
+    if (dev === 'two') return pc.map(function (x) { return { w: x.w >= 7 ? 12 : 6, h: 0 }; });
+    var mid = [], row = [];
+    var close = function () {
+      var sum = row.reduce(function (n, x) { return n + x.w; }, 0);
+      row.forEach(function (x) {
+        var w = 6;
+        if (row.length === 1) w = Math.max(6, x.w);
+        else if (row.length === 2 && sum === 12) { var small = Math.max(5, Math.min(row[0].w, row[1].w)); w = x.w >= 6 ? 12 - small : small; if (row[0].w === row[1].w) w = 6; }
+        mid.push({ w: w, h: 0 });
+      });
+      row = [];
+    };
+    pc.forEach(function (x) { if (row.reduce(function (n, y) { return n + y.w; }, 0) + x.w > 12) close(); row.push(x); });
+    close();
+    return ids.map(function (id, i) { return z.mid[id] || mid[i]; });
   }
   var hmMonth = null, hmDay = null, hmParts = null;
   function home() {
@@ -621,11 +698,11 @@
     showMany([['t.home'], ['calendar', monthBody(hmMonth)], ['t.list', { tab: 'todos' }], ['t.list', { tab: 'notes' }]], function (r, cached) { drawHome(r[0], cached); });
   }
   /** 달력만 저장해 둔 것으로 다시 그린다 */
-  function homeCal() {
-    var P = hmParts;
+  function homeCal(P) {   // P : 미리보기에서 그릴 때만 (그달 달력)
+    P = P || hmParts;
     if (!P || !P.cal) return;
-    var c = UB.saved(UB.keyOf('calendar', monthBody(hmMonth))), t = UB.saved(TODO_KEY);
-    var ym = hmMonth;
+    var ym = P.ym || hmMonth;
+    var c = UB.saved(UB.keyOf('calendar', monthBody(ym))), t = UB.saved(TODO_KEY);
     var move = function (n) {
       hmMonth = addMonth(ym, n);
       hmDay = hmMonth === UB.today().slice(0, 7) ? UB.today() : null;
@@ -682,7 +759,7 @@
   /** 급식 : 오늘 (없으면 다음에 급식이 있는 날) */
   function mealCard(r) {
     var body;
-    if (r.mealError) body = h('div', h('p.err', '급식을 불러오지 못했습니다 : ' + r.mealError), h('p.small', '[설정]의 학교 이름 · 나이스 인증키를 확인해 주세요.'));
+    if (r.mealError) body = h('div', h('p.err', '급식을 불러오지 못했습니다 : ' + r.mealError), h('p.small', h('a', { href: '#settings/neis' }, '설정 → 나이스 연결 · 인증키'), '를 확인해 주세요.'));
     else if (r.meal && r.meal.length) body = mealBox(r.meal);
     else if (r.mealNext) body = h('div', h('p.small', '오늘은 급식이 없습니다. 다음 급식 : ' + UB.dayLabel(r.mealNext.date)), mealBox(r.mealNext.list));
     else if (r.meal) body = h('p.empty', '이번 주 급식 정보가 없습니다 (방학 · 휴일이거나 나이스에 아직 올라오지 않음)');
@@ -695,13 +772,25 @@
     dots(r.chatNew || 0, r.attNew || 0);
     var keep = hmParts && hmParts.memo && main.contains(hmParts.memo) ? hmParts.memo : null;
     hmParts = { cal: h('div'), memo: keep };
-    var act = function (href, icon, text) { return hrefOn(href) ? h('a.qact', { href: href }, h('span.mic', UB.icon(icon)), text) : null; };
+    var build = homeBuild(r, hmParts, quickOrder());
+    var cards = homeOrder().map(function (k) { var c = build[k](); c.dataset.hc = k; return c; });
+    var bento = h('div.bento', cards.length ? cards : card(null, null, h('p.empty', '홈에 보일 칸이 없습니다. '), h('a', { href: '#settings/home' }, '설정 → 홈 꾸미기')));
+    // 학생 명단이 비어 있으면 : 가장 먼저 할 일
+    var first = r.students ? null : h('div.card.primary.big', h('div.state', UB.icon('person'), h('div', h('b', '먼저 학생 명단을 넣어 주세요'), h('p', '명단이 있어야 학생이 로그인하고, 출결 · 상담 · 대화를 쓸 수 있습니다.'), h('a.btn', { href: '#students' }, '학생 명단 넣기'))));
+    page(first, bento, h('div.tips', myPushCard(), UB.installCard('알림')),
+      h('div.homefoot', cached ? h('p.small.sys', UB.icon('info'), ' 저장해 둔 내용 · 새 내용을 받는 중') : h('p.small.sys', UB.icon('ok'), ' 서버 연결 정상 · ' + new Date().toTimeString().slice(0, 5) + ' 확인'),
+      h('p.small.homeedit', h('a', { href: '#settings/home' }, UB.icon('set'), ' 홈 꾸미기'))));
+    homeCal();
+    pack(bento, homeSizes());
+  }
+  /** 홈 칸 만들기 : { 칸 id : 만드는 함수 }. P = { cal, memo } 자리, quicks = 빠른 실행에 넣을 것 */
+  function homeBuild(r, P, quicks) {
     var sv = UB.saved('t.home');
     var asOf = '우리 반 · ' + (sv ? new Date(sv.at).toTimeString().slice(0, 5) : '지금') + ' 기준';
     var today = UB.today();
-    var build = {
-      cal: function () { var c = h('div.card.calcard', hmParts.cal); c.classList.add('s8'); return c; },
-      memo: function () { if (!hmParts.memo) hmParts.memo = memoCard(); else hmParts.memo.sync(); hmParts.memo.classList.add('s4'); return hmParts.memo; },
+    return {
+      cal: function () { var c = h('div.card.calcard', P.cal); c.classList.add('s8'); return c; },
+      memo: function () { if (!P.memo) P.memo = memoCard(); else P.memo.sync(); P.memo.classList.add('s4'); return P.memo; },
       meal: function () { var c = mealCard(r); c.classList.add('s4'); return c; },
       today: function () {
         var evs = (r.week || []).filter(function (e) { return e.date <= today && (e.end || e.date) >= today; });
@@ -719,50 +808,50 @@
         c.classList.add('s4'); return c;
       },
       quick: function () {
-        var c = card('빠른 실행', null, h('div.qacts', act('#n', 'notice', '새 공지'), act('#push', 'send', '알림 보내기'), act('#att', 'att', '출결 적기'),
-          act('#view', 'eye', '화면 보기'), act('#counsel', 'clock', '상담 열기'), act('#students', 'person', '학생 명단')));
+        var c = card('빠른 실행', null, quicks.length ? h('div.qacts', quicks.map(function (q) { return h('a.qact', { href: q[1] }, h('span.mic', UB.icon(q[2])), q[0]); }))
+          : h('p.empty', '넣은 것이 없습니다. [설정 → 홈 꾸미기]에서 고르세요.'));
         c.classList.add('s4', 'qrun'); return c;
       },
       cls: function () {
         var c = card('담임반 현황', h('a.small', { href: '#students' }, '명단'), h('p.sub', asOf),
           h('div.totals', h('div.tot', h('span.small', '학생'), h('b.stat', r.students)), h('div.tot', h('span.small', '학생 알림'), h('b.stat', r.devices.s)),
             h('div.tot', h('span.small', '학부모 알림'), h('b.stat', r.devices.p)), h('div.tot', h('span.small', '내 기기'), h('b.stat', r.devices.t))),
-          r.students ? null : h('p.err', '학생 명단이 비어 있습니다. [학생 명단]에서 붙여 넣으세요.'));
+          r.students ? null : h('p.err', '학생 명단이 비어 있습니다.'));
         c.classList.add('s4'); return c;
       },
       notices: function () {
-        var c = card('최근 공지', h('a.small', { href: '#n' }, '모두'), r.notices.length ? h('ul.list', r.notices.map(noticeRow)) : h('p.empty', '공지가 없습니다'),
-          h('div.btns', h('a.btn.small', { href: '#n' }, '새 공지')));
-        c.classList.add('s4'); return c;
-      },
-      subj: function () {
-        var c = card('교과 업무', null, h('div.qacts', SUBJ.map(function (x) { return act('#subj/' + x[0], x[1], x[2]); })),
-          h('p.small', '성적 · 수행평가 · 과제 · 세특. 학생 계정 · 수강 과목은 [학생 명단 · 계정]에서.'));
+        var c = card('최근 공지', h('a.small', { href: '#n' }, '모두'), r.notices.length ? h('ul.list', r.notices.map(noticeRow)) : h('p.empty', '공지가 없습니다'));
         c.classList.add('s4'); return c;
       },
     };
-    var cards = homeOrder().map(function (k) { return build[k](); });
-    var bento = h('div.bento', cards.length ? cards : card(null, null, h('p.empty', '홈에 보일 칸이 없습니다. '), h('a', { href: '#settings/home' }, '설정 → 홈 꾸미기')));
-    page(bento, h('div.tips', myPushCard(), UB.installCard('알림')),
-      h('div.homefoot', cached ? h('p.small.sys', UB.icon('info'), ' 저장해 둔 내용 · 새 내용을 받는 중') : h('p.small.sys', UB.icon('ok'), ' 서버 연결 정상 · ' + new Date().toTimeString().slice(0, 5) + ' 확인'),
-      h('p.small.homeedit', h('a', { href: '#settings/home' }, UB.icon('set'), ' 홈 꾸미기'))));
-    homeCal();
-    pack(bento);
   }
   /** 홈 칸을 빈틈없이 쌓는다 : 칸마다 제 높이만큼 줄을 차지하게 (휴대폰은 한 줄이라 그대로) */
-  var packRO = null, twoCol = window.matchMedia('(min-width: 768px)'), midCol = window.matchMedia('(min-width: 1024px) and (max-width: 1279px)');
-  function pack(box) {
+  var packRO = null;
+  /** z = homeSizes(), view = 미리보기일 때 { dev, after } (없으면 이 화면 크기대로) */
+  function pack(box, z, view) {
     if (packRO) { packRO.disconnect(); packRO = null; }
     var fit = function () {
-      box.classList.toggle('pack', twoCol.matches);
-      Array.prototype.forEach.call(box.children, function (c) {
+      var dev = view ? view.dev : homeDev(), many = dev !== 'one';
+      var list = Array.prototype.slice.call(box.children);
+      var sp = homeSpans(list.map(function (c) { return c.dataset.hc; }), z, dev === 'one' ? 'pc' : dev);
+      box.classList.toggle('pack', many);
+      list.forEach(function (c, i) {
+        var col = many ? 'span ' + sp[i].w : 'span 12', tall = many && sp[i].h ? sp[i].h + 'px' : '';
+        if (c.style.gridColumnEnd !== col) { c.style.gridColumnStart = 'auto'; c.style.gridColumnEnd = col; }
+        if (c.style.height !== tall) c.style.height = tall;
+        c.classList.toggle('fixh', !!tall);
+      });
+      list.forEach(function (c, i) {
         // 아이패드 가로 : 메모는 옆 달력과 같은 높이로 (아래에 들어갈 칸이 없어 비어 보이므로)
-        var beside = midCol.matches && c.classList.contains('memocard') && c.previousElementSibling && c.previousElementSibling.classList.contains('calcard');
-        c.classList.toggle('fill', beside);
-        var span = twoCol.matches ? 'span ' + Math.ceil(((beside ? c.previousElementSibling : c).offsetHeight + 16) / 4) : '';
+        var prev = c.previousElementSibling;
+        var beside = dev === 'mid' && !sp[i].h && c.dataset.hc === 'memo' && prev && prev.dataset.hc === 'cal' && sp[i].w + sp[i - 1].w <= 12;
+        c.classList.toggle('fill', !!beside);
+        var span = many ? 'span ' + Math.ceil(((beside ? prev : c).offsetHeight + 16) / 4) : '';
         if (c.style.gridRowEnd !== span) c.style.gridRowEnd = span;
       });
+      if (view && view.after) view.after();
     };
+    box.fit = fit;
     fit();
     if (!window.ResizeObserver) return;
     packRO = new ResizeObserver(fit);
@@ -776,10 +865,7 @@
     var c = card(null, null, h('p', '학생 · 학부모 대화와 출결 신청 · 상담 예약이 오면 이 기기로 알려 드립니다 (이름 · 내용은 숨김).'), st === 'denied' ? h('p.err', '이 기기의 알림이 막혀 있습니다 (브라우저 설정).') : h('div.btns', b));
     return c;
   }
-  function mealBox(list) {
-    if (!list || !list.length) return h('p.empty', '급식 정보가 없습니다');
-    return h('div', list.map(function (m) { return h('div', h('b', m.type), h('div.meal', m.dishes.join(' · '))); }));
-  }
+  var mealBox = UB.meals;
 
   /* ───────── 공지 ───────── */
 
@@ -1198,11 +1284,22 @@
     Array.prototype.forEach.call(document.querySelectorAll('.modal'), function (m) { m.remove(); });
     document.body.classList.remove('modalopen');
   }
-  /** 날을 누르면 : 그날 것 + 바로 넣기 (일정 · 할 일 구분 없이 '일정' 하나). 학급 달력에서는 처음부터 '학생 · 학부모도 봄' */
-  function whoSeg(name, value) {
-    if (!featOn('classcal')) return null;   // 학급 달력을 숨기면 '나만 보기'만
-    return seg(name, [['선생님', '나만 보기'], ['모두', '👥 학생 · 학부모도 봄']], value, function () {});
+  /** 학생 · 학부모와 공유 : 켜고 끄는 스위치. 새 일정은 늘 꺼진 채로 시작한다. 학급 달력 기능을 숨겼으면 켤 수 없다 */
+  function shareRow(was, note) {
+    var can = featOn('classcal'), on = can && !!was;
+    var word = h('span.small');
+    var sw = h('button.switch', { type: 'button', role: 'switch', 'aria-label': '학생 · 학부모와 공유', disabled: !can, onclick: function () { on = !on; draw(); } }, h('span.knob'));
+    var draw = function () {
+      sw.classList.toggle('on', on);
+      sw.setAttribute('aria-checked', String(on));
+      word.textContent = !can ? '학급 달력 기능이 꺼져 있어 공유할 수 없습니다 (설정 → 기능 켜고 끄기)' : on ? '켜짐 : 학생 · 학부모 달력에도 보입니다' : '꺼짐 : 나만 봅니다' + (note || '');
+    };
+    var box = h('div.share', UB.icon('class'), h('div.t', h('b', '학생 · 학부모와 공유'), word), sw);
+    box.target = function () { return can ? (on ? '모두' : '선생님') : (was ? '모두' : '선생님'); };
+    draw();
+    return box;
   }
+  /** 날을 누르면 : 그날 것 + 바로 넣기 (일정 · 할 일 구분 없이 '일정' 하나) */
   function dayModal(day, byDay, mode) {
     var items = (byDay[day] || []).filter(function (x) { return showIn(mode, x); });
     var cls = mode === 'cls';
@@ -1210,16 +1307,16 @@
     var time = h('input', { type: 'time', 'aria-label': '시각 (선택)' });
     var end = h('input', { type: 'date', min: day, 'aria-label': '끝나는 날 (선택)' });
     var body = h('textarea', { maxLength: 3000, rows: 3, placeholder: '자세히 (선택) · https:// 주소를 적으면 누를 수 있습니다', 'aria-label': '자세히' });
-    var who = whoSeg('mw' + Date.now(), cls ? '모두' : '선생님');
+    var share = shareRow(false, cls ? ' (이 달력에는 안 나오고 교무수첩에 있음)' : '');
     var btn = h('button.btn', { type: 'submit' }, '넣기');
     var form = h('form.mform', { onsubmit: function (e) {
       e.preventDefault();
       var t = title.value.trim();
       if (!t) { UB.toast('제목을 적어 주세요', true); title.focus(); return; }
       m.close();
-      addEvent({ date: day, end: end.value > day ? end.value : '', time: time.value, title: t, body: body.value, target: who ? segValue(who) : '선생님' }).catch(UB.oops);
+      addEvent({ date: day, end: end.value > day ? end.value : '', time: time.value, title: t, body: body.value, target: share.target() }).catch(UB.oops);
     } }, h('label.f', '제목'), title, h('div.two', h('label.f', '시각 (선택)', time), h('label.f', '끝나는 날 (여러 날이면)', end)),
-      who ? h('label.f', '누가 보나') : null, who, h('label.f', '자세히 (선택)'), body, h('div.btns', btn));
+      share, h('label.f', '자세히 (선택)'), body, h('div.btns', btn));
     var list = items.length ? h('ul.list.mlist', items.map(itemRow)) : h('p.empty', '이날은 비어 있습니다.');
     var m = modal(UB.dayLabel(day), h('div', list, h('h3.madd', '＋ 이날 넣기'), form), { focus: title });
   }
@@ -1256,16 +1353,16 @@
       var time = h('input', { type: 'time', value: e.time || '' });
       var title = h('input', { type: 'text', maxLength: 60, value: e.title });
       var body = h('textarea', { maxLength: 3000, rows: 4, value: e.body || '' });
-      var who = whoSeg('ew' + Date.now(), e.kind === '선생님만' ? '선생님' : '모두');
+      var share = shareRow(e.kind !== '선생님만');
       box.textContent = '';
       box.appendChild(h('form.mform', { onsubmit: function (ev) {
         ev.preventDefault();
         if (!title.value.trim()) return UB.toast('제목을 적어 주세요', true);
         if (!date.value) return UB.toast('날짜를 골라 주세요', true);
         m.close();
-        saveEvent(e, { date: date.value, end: end.value > date.value ? end.value : '', time: time.value, title: title.value.trim(), body: body.value, target: who ? segValue(who) : (e.kind === '학급' ? '모두' : '선생님') });
+        saveEvent(e, { date: date.value, end: end.value > date.value ? end.value : '', time: time.value, title: title.value.trim(), body: body.value, target: share.target() });
       } }, h('label.f', '제목'), title, h('div.two', h('label.f', '날짜', date), h('label.f', '끝나는 날', end)), h('label.f', '시각 (선택)', time),
-        h('label.f', '자세히'), body, who ? h('label.f', '누가 보나') : null, who,
+        h('label.f', '자세히'), body, share,
         h('div.btns', h('button.btn.small', { type: 'submit' }, '저장'), h('button.btn.small.gray', { type: 'button', onclick: view }, '그만'))));
       title.focus();
     };
@@ -1510,7 +1607,7 @@
   function quickBar(opt) {
     opt = opt || {};
     var kind = 'event';   // event 일정 · note 메모
-    var mine = true;      // 일정 : 선생님만 보기
+    var mine = true;      // 일정 : 나만 보기 (공유는 늘 꺼진 채로 시작)
     var input = h('input.qinput', { type: 'text', maxLength: 200, enterKeyHint: 'done', autocomplete: 'off',
       placeholder: '예 : 내일 3시 학부모 상담' });
     var pills = h('div.qpills');
@@ -1528,7 +1625,7 @@
       [['event', UB.icl('cal', '일정')], ['note', UB.icl('note', '메모')]].forEach(function (x) {
         pills.appendChild(h('button.qpill' + (kind === x[0] ? '.on' : ''), { type: 'button', onclick: function () { kind = x[0]; draw(); input.focus(); } }, x[1]));
       });
-      if (kind === 'event' && featOn('classcal')) pills.appendChild(h('button.qpill.lock', { type: 'button', onclick: function () { mine = !mine; draw(); } }, mine ? UB.icl('lock', '나만 보기') : UB.icl('class', '학생 · 학부모도 봄')));
+      if (kind === 'event' && featOn('classcal')) pills.appendChild(h('button.qpill.lock', { type: 'button', 'aria-pressed': String(!mine), title: '학생 · 학부모와 공유', onclick: function () { mine = !mine; draw(); } }, mine ? UB.icl('lock', '공유 꺼짐 · 나만') : UB.icl('class', '공유 켜짐 · 학생 · 학부모')));
       chips.textContent = '';
       if (kind === 'note') { if (has) chips.appendChild(h('span.chip', '새 메모를 열어 이어 씁니다')); return; }
       if (has) chips.appendChild(h('span.chip', (q.date === UB.today() ? '오늘' : UB.md(q.date)) + (q.end ? ' ~ ' + UB.md(q.end) : '')));
@@ -1542,10 +1639,10 @@
       var text = input.value;
       var q = now();
       if (kind !== 'note' && !q.title) return UB.toast('무엇을 할지 적어 주세요', true);
-      var k = kind;
-      input.value = ''; kind = 'event'; draw();
+      var k = kind, to = mine || !featOn('classcal') ? '선생님' : '모두';
+      input.value = ''; kind = 'event'; mine = true; draw();
       var back = function (err) { if (!input.value) input.value = text; draw(); UB.oops(err); };
-      if (k === 'event') addEvent({ date: q.date, end: q.end, time: q.time, title: q.title, target: mine || !featOn('classcal') ? '선생님' : '모두' }).catch(back);
+      if (k === 'event') addEvent({ date: q.date, end: q.end, time: q.time, title: q.title, target: to }).catch(back);
       else {
         newNote = { title: text.replace(/(^|\s)#[^\s#]+/, ' ').trim(), tag: q.tag };
         location.hash = '#todos/note/new';
@@ -1649,7 +1746,7 @@
       });
       UB.stale('calendar', 't.home', 'home');
       redrawNotebook();
-      UB.toast('일정을 넣었습니다 · ' + UB.md(row.date) + (row.time ? ' ' + timeWord(row.time) : '') + (row.target === '선생님' ? ' (나만 보기)' : ''));
+      UB.toast('일정을 넣었습니다 · ' + UB.md(row.date) + (row.time ? ' ' + timeWord(row.time) : '') + (row.target === '선생님' ? ' (나만 보기)' : ' (학생 · 학부모와 공유)'));
     }, function (e) {
       placeEvent(ev, function (l) { for (var i = l.length - 1; i >= 0; i--) if (l[i].tmp === mark) l.splice(i, 1); return l; });
       redrawNotebook();
@@ -1741,7 +1838,7 @@
       h('div.btns', h('button.btn.small', { type: 'submit' }, '저장'), h('button.btn.small.gray', { type: 'button', onclick: close }, '그만')));
   }
   function kindTag(e) {
-    return e.off ? h('span.tag.red', '쉬는 날') : e.kind === '학교' ? h('span.tag.gray', '학교') : e.kind === '학급' ? h('span.tag', '학급 달력') : e.kind === '상담' ? h('span.tag.green', '상담') : h('span.tag.yel', '나만');
+    return e.off ? h('span.tag.red', '쉬는 날') : e.kind === '학교' ? h('span.tag.gray', '학교') : e.kind === '학급' ? h('span.tag', '공유') : e.kind === '상담' ? h('span.tag.green', '상담') : h('span.tag.yel', '나만');
   }
   /** 교무수첩 목록의 한 줄 : 네모 = 완료 (달력에서 빠지고 [완료한 일]에 남음), 줄을 누르면 자세히 · 고치기 · 지우기 */
   function agendaRow(x) {
@@ -2249,7 +2346,7 @@
     });
     var classCard = card('우리 반 학생 ' + r.list.length + '명', null,
       r.list.length ? h('div.scroll', h('table.t.clst', h('thead', h('tr', h('th', '번호'), h('th', '이름 · 학번'), h('th', '우리 반 비밀번호'), h('th.tgl'), h('th', '알림 기기'), h('th', '학부모'), h('th', '학급 달력'), h('th', '교과 계정 (수강 과목)'), h('th', '화면 보기'))), h('tbody', rows))) : h('p.empty', '명단이 비어 있습니다'),
-      h('p.small', '학생 앱 주소 : ', h('b', r.shell), ' — 학생은 학번과 처음 비밀번호 1234 로 들어와 바꿉니다. 학부모 링크는 학생마다 다르니 그 학부모께만 보내 주세요. 링크가 없는 학부모는 학번 + 학생 이름으로 들어와 공지 · 일정만 봅니다.'),
+      h('p.small', '학생은 학번과 처음 비밀번호 1234 로 들어와 바꿉니다. ', h('a', { href: '#settings/link' }, '학생 앱 주소 · QR코드'), h('br'), '학부모 링크는 학생마다 다르니 그 학부모께만 보내 주세요. 링크가 없는 학부모는 학번 + 학생 이름으로 들어와 공지 · 일정만 봅니다.'),
       h('p.small', '학급 달력 [지정] : 그 학생이 학급 달력에 일정을 넣을 수 있습니다 (자기가 넣은 것만 고침). 우리 반 비밀번호와 교과 계정 비밀번호는 따로입니다. [비밀번호 초기화]는 비밀번호를 바꾼 학생에게만 보입니다.'));
     classCard.id = 'cls';
 
@@ -2294,7 +2391,7 @@
         var list = shown();
         countEl.textContent = list.length === a.list.length ? '' : list.length + '명 보임';
         listBox.textContent = '';
-        if (!list.length) { listBox.appendChild(h('p.empty', a.list.length ? '찾는 학생이 없습니다' : '교과 계정이 없습니다. 아래 [명단 넣기 · 고치기]에서 넣으세요.')); drawBulk(); return; }
+        if (!list.length) { listBox.appendChild(h('p.empty', a.list.length ? '찾는 학생이 없습니다' : '교과 계정이 없습니다. 위 [명단 넣기 · 고치기]에서 넣으세요.')); drawBulk(); return; }
         var all = h('input', { type: 'checkbox', 'aria-label': '보이는 학생 모두 고르기', checked: list.every(function (x) { return accSel[x.sid]; }),
           onchange: function () { list.forEach(function (x) { accSel[x.sid] = all.checked; }); drawAcc(); } });
         listBox.appendChild(h('div.scroll', h('table.t.acct', h('thead', h('tr', h('th', all), h('th', '학번 · 이름'), h('th', '수강 과목'), h('th', '교과 비밀번호'), h('th', ''))),
@@ -2347,12 +2444,12 @@
     var which = seg('pastewhich', [['cls', '우리 반 명단'], ['acc', '교과 계정']], xlsWhich, function (v) { xlsWhich = v; showWhich(); });
     var showWhich = function () { classBox.hidden = !!accBox2 && xlsWhich === 'acc'; if (accBox2) accBox2.hidden = xlsWhich !== 'acc'; };
     showWhich();
-    var pasteCard = card('명단 넣기 · 고치기 (엑셀)', null, accBox2 ? which : null, classBox, accBox2);
+    var pasteCard = card('명단 넣기 · 고치기', null, r.list.length ? null : h('p.first', h('b', '가장 먼저 할 일입니다. '), '학생 명단을 넣어야 학생이 로그인하고, 출결 · 상담 · 대화를 쓸 수 있습니다.'), accBox2 ? which : null, classBox, accBox2);
 
     pasteCard.id = 'xls';
+    if (!r.list.length) pasteCard.classList.add('todo1');
     var jump = function (el, icon, text) { return h('button.qpill', { type: 'button', onclick: function () { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, UB.icl(icon, text)); };
-    page(h('div.jump', jump(classCard, 'class', '우리 반 ' + r.list.length + '명'), jump(accCard, 'book', '교과 계정' + (a.on ? ' ' + a.list.length + '명' : '')), jump(pasteCard, 'download', '엑셀로 명단 넣기')),
-      classCard, accCard, pasteCard);
+    page(pasteCard, r.list.length ? h('div.jump', jump(classCard, 'class', '우리 반 ' + r.list.length + '명'), jump(accCard, 'book', '교과 계정' + (a.on ? ' ' + a.list.length + '명' : ''))) : null, classCard, accCard);
     var to = { acc: accCard, xls: pasteCard }[(location.hash.split('/')[1] || '')];
     if (to && to.scrollIntoView) setTimeout(function () { to.scrollIntoView({ block: 'start' }); }, 50);
   }
@@ -2389,8 +2486,8 @@
     var drop = h('label.xdrop', { ondragover: function (e) { e.preventDefault(); drop.classList.add('over'); }, ondragleave: function () { drop.classList.remove('over'); },
       ondrop: function (e) { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) take(e.dataTransfer.files[0]); } },
     file, h('b', '엑셀 파일 고르기'), h('span.small', UB.coarse ? '채운 양식이나 나이스에서 저장한 명단' : '채운 양식이나 나이스에서 저장한 명단 · 여기에 끌어다 놓아도 됩니다'));
-    return h('div.xls', h('ol.steps', h('li', '양식을 받아 채우고 저장합니다. ', h('button.btn.small.gray', { type: 'button', onclick: opt.form }, UB.icon('download'), ' 엑셀 양식 받기')),
-      h('li', '채운 파일을 고릅니다. 나이스에서 엑셀로 저장한 명단은 양식 없이 그대로 골라도 됩니다.')), drop, out, opt.note);
+    return h('div.xls', h('div.xtop', h('ol.steps', h('li', '양식을 받아 채우고 저장합니다. ', h('button.btn.small.gray', { type: 'button', onclick: opt.form }, UB.icon('download'), ' 엑셀 양식 받기')),
+      h('li', '채운 파일을 고릅니다. 나이스에서 엑셀로 저장한 명단은 양식 없이 그대로 골라도 됩니다.')), drop), out, opt.note);
   }
   function peopleTable(rows, head) {
     return h('div.scroll.xprev', h('table.t', h('thead', h('tr', head.map(function (x) { return h('th', x); }))), h('tbody', rows)));
@@ -2415,7 +2512,7 @@
         var kinds = {};
         if (!g) mine.forEach(function (x) { if (x.cls) kinds[x.grade + '-' + x.cls] = 1; });
         if (!mine.length) { out.appendChild(h('p.err', p.list.length ? '이 파일에는 ' + g + '학년 ' + c + '반 학생이 없습니다. (다른 반 ' + other.length + '명)' : NO_ROWS)); gone(p).forEach(function (x) { if (x) out.appendChild(x); }); return; }
-        if (Object.keys(kinds).length > 1) { out.appendChild(h('p.err', '여러 반이 들어 있습니다. [설정 → 학급 설정]에 학년과 반을 먼저 적어 주세요.')); return; }
+        if (Object.keys(kinds).length > 1) { out.appendChild(h('p.err', '여러 반이 들어 있습니다. [설정 → 학급 정보]에 학년과 반을 먼저 적어 주세요.')); return; }
         var have = {}, inFile = {};
         list.forEach(function (s) { have[s.sid] = s; });
         var rows = mine.map(function (x) {
@@ -2497,17 +2594,11 @@
 
   /* ───────── 설정 ───────── */
 
-  /** 설명이 '… : 켬 / 끔' 처럼 끝나면 둘 중 고르기 */
-  function choices(note, value) {
-    var m = /(?:^|:\s*)([^\s:\/()]{1,4})(?:\s*\([^)]*\))?\s*\/\s*([^\s\/()]{1,4})\s*$/.exec(note || '');
-    if (!m) return null;
-    var opts = [m[1], m[2]];
-    return value === '' || opts.indexOf(value) >= 0 ? opts : null;
-  }
   /** 설정을 저장하고 화면(메뉴 · 홈)을 바로 다시 그린다 */
   function saveLook(values, btn, done) {
     return UB.busy(btn, UB.api('t.settingsSave', { values: values })).then(function (x) {
       if (x.me) { me = Object.assign(me || {}, x.me); UB.save('me', { me: me }); }
+      UB.patchSaved('t.settings', function (d) { (d.list || []).forEach(function (y) { if (values[y.key] !== undefined) y.value = values[y.key]; }); });   // 스위치가 옛 모양으로 깜빡이지 않게
       UB.stale('t.settings', 't.home', 'me');
       if (!featOn('subj')) dropFrames();
       drawMenus();
@@ -2620,7 +2711,7 @@
     var body = h('div', h('p.small', '불러오는 중…'));
     var draw = function (x) {
       body.textContent = '';
-      var sw = h('button.switch' + (x.on ? '.on' : ''), { type: 'button', role: 'switch', 'aria-checked': String(x.on), 'aria-label': 'Claude로 일정 넣기', onclick: function () {
+      var sw = h('button.switch' + (x.on ? '.on' : ''), { type: 'button', role: 'switch', 'aria-checked': String(x.on), 'aria-label': '클로드로 일정 넣기', onclick: function () {
         UB.busy(sw, UB.api('t.inboxSet', { on: !x.on })).then(function (r) {
           me.inbox = r.on; UB.save('me', { me: me }); draw(r);
           UB.toast(r.on ? (x.made ? '다시 켰습니다' : '드라이브에 「' + r.name + '」 시트를 만들었습니다') : '껐습니다. 이제 일정함을 읽지 않습니다');
@@ -2638,7 +2729,7 @@
         (navigator.clipboard ? navigator.clipboard.writeText(word) : Promise.reject()).then(function () { UB.toast('복사했습니다. Claude 에 붙여 넣으세요'); }, function () { ta.focus(); ta.select(); UB.toast('글을 골라 두었습니다. 직접 복사해 주세요'); });
       } }, '설명 복사'), h('a.btn.small.gray', { href: x.url, target: '_blank', rel: 'noopener' }, '일정함 열기'), pull));
     };
-    var c = card('Claude로 일정 넣기', null, h('p.small', 'Claude 대화창에 말로 쓴 일정을 앱 달력에 넣습니다. 늘 나만 보기로 들어가고, 학생 · 학부모에게는 보이지 않습니다. 앱은 일정함 시트에서 일정만 읽어 옵니다.'), body);
+    var c = card('클로드로 일정 넣기', null, h('p.small', 'Claude 대화창에 말로 쓴 일정을 앱 달력에 넣습니다. 늘 나만 보기로 들어가고, 학생 · 학부모에게는 보이지 않습니다. 앱은 일정함 시트에서 일정만 읽어 옵니다.'), body);
     c.id = 'claude';
     UB.api('t.inbox').then(draw, function (e) { body.textContent = ''; body.appendChild(h('p.small', e.message || '불러오지 못했습니다')); });
     return c;
@@ -2663,18 +2754,205 @@
     return c;
   }
   var SORT_WORD = UB.coarse ? '왼쪽 손잡이를 잡고 위아래로 끌면 차례가 바뀝니다.' : '줄을 잡고 위아래로 끌면 차례가 바뀝니다.';
+  /* 홈 꾸미기 (2026-12-22 선생님 요청) : 진짜 홈을 줄여서 보여 주는 미리보기에서 끌어서 자리를 바꾸고, 오른쪽 · 아래 손잡이로 크기를 바꾼다.
+   *  [홈 저장]을 눌러야 홈이 바뀐다. 크기는 PC 와 아이패드(가로)를 따로 정할 수 있다. 휴대폰은 늘 한 줄. */
   function homeLookCard() {
-    var pick = me.homeCards ? splitList(me.homeCards) : null;
-    var order = homeOrder(pick);
-    var avail = HOME_CARDS.filter(function (x) { return homeCardsOn(x[0]); });
-    var items = order.map(function (k) { return [HOME_CARDS.filter(function (x) { return x[0] === k; })[0][1], true]; })
-      .concat(avail.filter(function (x) { return order.indexOf(x[0]) < 0; }).map(function (x) { return [x[1], false]; }));
-    var save = h('button.btn', { type: 'button', disabled: true }, '홈 저장');
-    var list = orderList(items, function () { save.disabled = false; });
-    save.onclick = function () { saveLook({ '홈 칸': items.filter(function (x) { return x[1]; }).map(function (x) { return x[0]; }).join(', ') }, save, function () { UB.toast('홈을 바꿨습니다'); }); };
-    var reset = h('button.btn.gray', { type: 'button', onclick: function () { saveLook({ '홈 칸': '' }, reset, function () { UB.toast('홈을 처음대로 되돌렸습니다'); }); } }, '처음대로');
-    var c = card('홈 꾸미기', h('a.small', { href: '#home' }, '홈 보기'), h('p.small', '네모를 끄면 홈에서 빠지고, ' + SORT_WORD + ' 숨긴 기능(급식 · 교과 업무)의 칸은 저절로 빠집니다.'), list, h('div.btns', save, reset));
+    var here = homeDev(), order = homeOrder();
+    var items = order.map(function (k) { return [homeName(k), true]; })
+      .concat(HOME_CARDS.filter(function (x) { return homeCardsOn(x[0]) && order.indexOf(x[0]) < 0; }).map(function (x) { return [x[1], false]; }));
+    var picked = quickOrder(), able = quickOrder(QUICKS.map(function (q) { return q[0]; }));
+    var quicks = picked.map(function (q) { return [q[0], true]; }).concat(able.filter(function (q) { return picked.indexOf(q) < 0; }).map(function (q) { return [q[0], false]; }));
+    var z = homeSizes(), view = { dev: here === 'mid' ? 'mid' : 'pc' }, can = here !== 'one';
+    var names = function (l) { return l.filter(function (x) { return x[1]; }).map(function (x) { return x[0]; }); };
+    var idOf = function (name) { return HOME_CARDS.filter(function (x) { return x[1] === name; })[0][0]; };
+    var sel = null, bento = null, scale = 1;
+
+    var save = h('button.btn', { type: 'button', disabled: true, onclick: function () {
+      if (!names(items).length) return UB.toast('칸을 하나는 남겨 주세요', true);
+      saveLook({ '홈 칸': names(items).join(', '), '홈 크기': sizeText(z), '빠른 실행': names(quicks).join(', ') }, save, function () { UB.toast('홈을 바꿨습니다'); });
+    } }, '홈 저장');
+    var reset = h('button.btn.gray', { type: 'button', onclick: function () { saveLook({ '홈 칸': '', '홈 크기': '', '빠른 실행': '' }, reset, function () { UB.toast('홈을 처음대로 되돌렸습니다'); }); } }, '처음대로');
+    var changed = function () { save.disabled = false; main.dataset.dirty = '1'; };
+
+    var bar = h('div.pvbar', { role: 'group', 'aria-label': '고른 칸 크기' });
+    var sheet = h('div.pvsheet'), wrap = h('div.pvwrap', sheet), listBox = h('div'), quickBox = h('div');
+    var spanOf = function (id) { var ids = shownIds(); return homeSpans(ids, z, view.dev)[ids.indexOf(id)]; };
+    var shownIds = function () { return names(items).map(idOf); };
+    /** 크기 바꾸기. 아이패드 크기를 처음 바꿀 때는 지금 보이는 모양을 그대로 적어 두고 시작한다 */
+    var setSize = function (id, w, tall) {
+      var o = z[view.dev];
+      if (view.dev === 'mid' && !Object.keys(o).length) { var ids = shownIds(); homeSpans(ids, z, 'mid').forEach(function (x, i) { o[ids[i]] = { w: x.w, h: x.h }; }); }
+      o[id] = { w: between(w, view.dev === 'pc' ? 3 : 4, 12), h: tall ? between(tall, 160, 1600) : 0 };
+      changed(); fitAll(); drawBar();
+    };
+    var drawBar = function () {
+      bar.textContent = '';
+      if (!can) { bar.appendChild(h('p.small', '휴대폰에서는 모두 한 줄로 보입니다. 칸 크기는 PC · 아이패드에서 바꿀 수 있습니다.')); return; }
+      var x = sel && shownIds().indexOf(sel) >= 0 ? spanOf(sel) : null;
+      if (!x) { bar.appendChild(h('p.small', UB.coarse ? '칸을 꾹 눌러 끌면 자리가 바뀌고, 오른쪽 · 아래 보라색 손잡이를 끌면 크기가 바뀝니다. 칸을 누르면 단추로도 바꿀 수 있습니다.' : '칸을 끌면 자리가 바뀌고, 오른쪽 · 아래 보라색 손잡이를 끌면 크기가 바뀝니다. 칸을 누르면 단추로도 바꿀 수 있습니다.')); return; }
+      var card = bento.querySelector('[data-hc="' + sel + '"]'), tall = x.h || card.offsetHeight;
+      var b = function (text, label, fn, off) { return h('button.btn.small.gray', { type: 'button', 'aria-label': homeName(sel) + ' ' + label, disabled: !!off, onclick: fn }, text); };
+      [h('b.pvsel', homeName(sel)),
+        h('span.pvg', h('span.small', '너비'), b('−', '너비 줄이기', function () { setSize(sel, x.w - 1, x.h); }, x.w <= (view.dev === 'pc' ? 3 : 4)), h('span.pvn', x.w + '/12'), b('+', '너비 늘리기', function () { setSize(sel, x.w + 1, x.h); }, x.w >= 12)),
+        h('span.pvg', h('span.small', '높이'), b('−', '높이 줄이기', function () { setSize(sel, x.w, Math.round((tall - 40) / 20) * 20); }, x.h === 160), h('span.pvn', x.h || '자동'), b('+', '높이 늘리기', function () { setSize(sel, x.w, Math.round((tall + 40) / 20) * 20); }), x.h ? b('자동', '높이 내용만큼', function () { setSize(sel, x.w, 0); }) : null),
+        b('홈에서 빼기', '홈에서 빼기', function () { items.forEach(function (it) { if (it[0] === homeName(sel)) it[1] = false; }); sel = null; changed(); drawList(); drawView(); })].forEach(function (e) { bar.appendChild(e); });
+    };
+    var pick = function (id) {
+      sel = id;
+      Array.prototype.forEach.call(bento.children, function (c) { c.classList.toggle('pvon', c.dataset.hc === sel); });
+      drawBar();
+    };
+    /** 줄인 만큼 자리도 줄인다 */
+    var fitAll = function () {
+      if (!bento) return;
+      var room = wrap.clientWidth, main0 = innerWidth - (wide.matches ? $('side').offsetWidth : 0) - 2 * (parseFloat(getComputedStyle(main).paddingLeft) || 0);
+      var full = !can ? innerWidth - 32 : view.dev === homeDev() ? main0 : view.dev === 'pc' ? 1400 : 868;
+      scale = Math.min(can ? 1 : 0.6, room / full);
+      sheet.style.width = full + 'px';
+      sheet.style.transform = 'scale(' + scale + ')';
+      sheet.style.marginLeft = Math.max(0, (room - full * scale) / 2) + 'px';
+      sheet.style.setProperty('--inv', String(1 / scale));
+      if (bento.fit) bento.fit(); else tall();
+    };
+    var tall = function () { wrap.style.height = Math.ceil(sheet.offsetHeight * scale) + 'px'; };
+    view.after = tall;
+    var drawView = function () {
+      var sv = UB.saved('t.home');
+      sheet.textContent = '';
+      bento = h('div.bento.pv');
+      if (!sv) { sheet.appendChild(h('p.empty', '불러오는 중…')); return; }
+      var P = { cal: h('div'), memo: null, ym: UB.today().slice(0, 7) };
+      hmDay = UB.today();
+      var qs = names(quicks), build = homeBuild(sv.data, P, able.filter(function (q) { return qs.indexOf(q[0]) >= 0; }).sort(function (a, b) { return qs.indexOf(a[0]) - qs.indexOf(b[0]); }));
+      shownIds().forEach(function (id) {
+        var c = build[id]();
+        c.dataset.hc = id;
+        Array.prototype.forEach.call(c.children, function (x) { x.inert = true; });
+        var ov = h('div.pvov', { role: 'button', tabindex: '0', 'aria-label': homeName(id) + ' 칸 고르기', onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(id); } } },
+          h('span.pvname', homeName(id)), can ? [h('span.pvh.r', { title: '끌어서 너비 바꾸기' }), h('span.pvh.b', { title: '끌어서 높이 바꾸기' }), h('span.pvh.c', { title: '끌어서 크기 바꾸기' })] : null);
+        ov.addEventListener('pointerdown', function (e) {
+          var g = e.target.closest('.pvh');
+          if (g) resize(e, c, g); else grab(e, c);
+        });
+        c.appendChild(ov);
+        c.classList.toggle('pvon', id === sel);
+        bento.appendChild(c);
+      });
+      sheet.appendChild(bento);
+      homeCal(P);
+      if (!can) view.dev = 'one';
+      pack(bento, z, view);
+      fitAll();
+    };
+    /** 손잡이를 끌어 크기 바꾸기 */
+    var resize = function (ev, c, g) {
+      if (ev.button || ev.isPrimary === false) return;
+      ev.preventDefault();
+      var id = c.dataset.hc, was = spanOf(id), x0 = ev.clientX, y0 = ev.clientY, h0 = c.offsetHeight, unit = (bento.offsetWidth + 16) / 12 * scale;
+      var hor = !g.classList.contains('b'), ver = !g.classList.contains('r'), last = '';
+      pick(id);
+      document.body.classList.add('sizing');
+      var move = function (e) {
+        if (e.pointerId !== ev.pointerId) return;
+        var w = hor ? between(was.w + Math.round((e.clientX - x0) / unit), view.dev === 'pc' ? 3 : 4, 12) : was.w, dy = (e.clientY - y0) / scale;
+        var tall = !ver || (!was.h && Math.abs(dy) < 12) ? was.h : between(Math.round((h0 + dy) / 20) * 20, 160, 1600);
+        if (w + 'x' + tall === last) return;
+        last = w + 'x' + tall;
+        setSize(id, w, tall);
+      };
+      var end = function (e) {
+        if (e.pointerId !== ev.pointerId) return;
+        document.body.classList.remove('sizing');
+        document.removeEventListener('pointermove', move, true); document.removeEventListener('pointerup', end, true); document.removeEventListener('pointercancel', end, true);
+      };
+      document.addEventListener('pointermove', move, true); document.addEventListener('pointerup', end, true); document.addEventListener('pointercancel', end, true);
+    };
+    /** 칸을 끌어 자리 바꾸기 (마우스는 바로, 손가락 · 펜슬은 꾹 눌러서). 끌지 않고 누르면 고르기 */
+    var grab = function (ev, c) {
+      if (ev.button || ev.isPrimary === false) return;
+      var mouse = ev.pointerType === 'mouse', on = false, x0 = ev.clientX, y0 = ev.clientY, x = x0, y = y0, last = null, tag = null, tick = null, gave = false;
+      var hold = mouse ? null : setTimeout(function () { lift(); }, 300);
+      var at = function () { var l = document.elementsFromPoint(x, y); for (var i = 0; i < l.length; i++) { var k = l[i].closest && l[i].closest('.pv > .card'); if (k) return k; } return null; };
+      var lift = function () {
+        on = true;
+        c.classList.add('pvup');
+        document.body.classList.add('dragging');
+        tag = h('div.dragtag' + (mouse ? '' : '.up'), homeName(c.dataset.hc));
+        document.body.appendChild(tag);
+        if (!mouse && navigator.vibrate) try { navigator.vibrate(15); } catch (e) { /* 없어도 된다 */ }
+        tick = setInterval(function () { if (y < 110) window.scrollBy(0, -10); else if (y > innerHeight - 60) window.scrollBy(0, 10); else return; place(); }, 16);
+        place();
+      };
+      var place = function () {
+        tag.style.left = x + 'px'; tag.style.top = y + 'px';
+        var t = at();
+        if (!t || t === c) { last = null; return; }
+        if (t === last) return;
+        bento.insertBefore(c, c.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING ? t.nextSibling : t);
+        fitAll();
+        last = at();   // 자리가 바뀐 뒤 손 밑에 있는 칸 : 벗어날 때까지 다시 바꾸지 않는다
+        if (last === c) last = null;
+      };
+      var move = function (e) {
+        if (e.pointerId !== ev.pointerId) return;
+        x = e.clientX; y = e.clientY;
+        if (!on) {
+          if (Math.abs(x - x0) + Math.abs(y - y0) < 6) return;
+          if (!mouse) { gave = true; return end(); }   // 손가락이 먼저 움직이면 화면 밀기
+          lift();
+        }
+        place();
+      };
+      var end = function () {
+        clearTimeout(hold); clearInterval(tick);
+        if (tag) tag.remove();
+        c.classList.remove('pvup');
+        document.body.classList.remove('dragging');
+        document.removeEventListener('pointermove', move, true); document.removeEventListener('pointerup', up, true); document.removeEventListener('pointercancel', stop, true);
+      };
+      var up = function (e) { if (e.pointerId === ev.pointerId) stop(e, true); };
+      var stop = function (e, tap) {
+        if (e.pointerId !== ev.pointerId) return;
+        var was = on;
+        end(); on = false;
+        if (!was) { if (tap === true && !gave) pick(c.dataset.hc); return; }
+        eatClick();
+        var now = Array.prototype.map.call(bento.children, function (k) { return homeName(k.dataset.hc); });
+        var before = names(items).join();
+        items.splice.apply(items, [0, items.length].concat(now.map(function (n) { return items.filter(function (it) { return it[0] === n; })[0]; }), items.filter(function (it) { return !it[1]; })));
+        if (now.join() !== before) changed();
+        drawList(); pick(c.dataset.hc);
+      };
+      document.addEventListener('pointermove', move, true); document.addEventListener('pointerup', up, true); document.addEventListener('pointercancel', stop, true);
+    };
+    wrap.addEventListener('touchmove', function (e) { if (document.body.classList.contains('dragging')) e.preventDefault(); }, { passive: false });
+    wrap.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+    var drawList = function () {
+      listBox.textContent = '';
+      listBox.appendChild(orderList(items, function () { changed(); drawView(); drawBar(); showQuick(); }));
+      showQuick();
+    };
+    var showQuick = function () { quickBox.hidden = names(items).indexOf('빠른 실행') < 0; };
+    quickBox.appendChild(h('h3.olh', '빠른 실행에 넣을 것'));
+    quickBox.appendChild(orderList(quicks, function () { changed(); drawView(); }));
+
+    var devs = can ? h('div.calmode', { role: 'group', 'aria-label': '미리보기 화면' }, [['pc', 'PC'], ['mid', '아이패드 (가로)']].map(function (d) {
+      var b = h('button' + (view.dev === d[0] ? '.on' : ''), { type: 'button', 'aria-pressed': String(view.dev === d[0]), onclick: function () {
+        view.dev = d[0];
+        Array.prototype.forEach.call(devs.children, function (y) { y.classList.toggle('on', y === b); y.setAttribute('aria-pressed', String(y === b)); });
+        drawView(); drawBar();
+      } }, d[1]);
+      return b;
+    })) : null;
+    var c = card('홈 꾸미기', h('div.pvact', reset, save), h('div', h('div.pvtop', devs, bar), wrap),
+      h('div.lookcols', h('div', h('h3.olh', '홈에 보일 칸'), h('p.small', '네모를 끄면 홈에서 빠지고, ' + SORT_WORD), listBox), quickBox));
     c.id = 'home';
+    drawList();
+    drawBar();
+    setTimeout(function () { if (main.contains(c)) { drawView(); drawBar(); } }, 0);   // 화면에 붙은 뒤에 (너비를 재야 한다)
+    var need = [['t.home'], ['calendar', monthBody(UB.today().slice(0, 7))], ['t.list', { tab: 'todos' }], ['t.list', { tab: 'notes' }]];
+    if (need.some(function (x) { return !UB.saved(UB.keyOf(x[0], x[1])); })) UB.getMany(need, function () { if (main.contains(c)) drawView(); }).catch(function () {});
     return c;
   }
   function menuLookCard() {
@@ -2694,72 +2972,176 @@
       saveLook({ '메뉴 칸': names.join(', ') }, save, function () { UB.toast('옆 메뉴를 바꿨습니다'); });
     };
     var reset = h('button.btn.gray', { type: 'button', onclick: function () { saveLook({ '메뉴 칸': '' }, reset, function () { UB.toast('옆 메뉴를 처음대로 되돌렸습니다'); }); } }, '처음대로');
-    var c = card('옆 메뉴 꾸미기', null, h('p.small', '네모를 끄면 옆 메뉴(휴대폰은 [메뉴])에서 빠지고, ' + SORT_WORD + ' 홈 · 설정은 늘 있습니다. 휴대폰 아래 메뉴는 대화 · 출결 · 교무수첩(숨기면 옆 메뉴 차례대로)입니다.'),
+    var c = card('옆 메뉴 꾸미기', null, h('p.small', '네모를 끄면 옆 메뉴(휴대폰은 [메뉴])에서 빠지고, ' + SORT_WORD + ' 홈 · 설정은 늘 있습니다. 옆 메뉴의 묶음 제목(담임 업무 · 교과 업무 …)을 누르면 그 묶음을 접고 펼 수 있습니다. 휴대폰 아래 메뉴는 대화 · 출결 · 교무수첩(숨기면 옆 메뉴 차례대로)입니다.'),
       h('div', lists), h('div.btns', save, reset));
     c.id = 'menu';
     return c;
   }
-  var LOOK_KEYS = ['숨긴 기능', '홈 칸', '메뉴 칸', '연락 받기', '급식 보이기'];
-  var SET_TABS = [['feat', 'task', '기능'], ['home', 'home', '홈 · 메뉴 꾸미기'], ['class', 'class', '학급 정보'], ['me', 'person', '내 기기 · 계정']];
-  function setTab() { var k = location.hash.split('/')[1] || 'feat'; k = { menu: 'home', claude: 'feat' }[k] || k; return SET_TABS.some(function (x) { return x[0] === k; }) ? k : 'feat'; }
-  /** 켬 / 끔 설정 하나 : 누르면 바로 저장 */
-  function setSwitch(s) {
-    var on = s.value !== '끔';
-    var sw = h('button.switch' + (on ? '.on' : ''), { type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': s.key, onclick: function () {
-      var v = {}; v[s.key] = on ? '끔' : '켬';
-      saveLook(v, sw, function () { UB.toast(s.key + (on ? ' : 껐습니다' : ' : 켰습니다')); });
-    } }, h('span.knob'));
-    return h('li', h('div.row.frow2', h('div.t', h('b', s.key), h('span.small', String(s.note || '').replace(/\s*:?\s*켬\s*\/\s*끔\s*$/, ''))), sw));
+  /* 설정 (2026-12-22 선생님 요청) : 설정을 열면 그 안에 또 옆 메뉴가 나오고, 고르면 옆에 그것만 보인다. 휴대폰은 목록 → 고른 것 */
+  var SET_MENU = [
+    ['기능', [['feat', 'task', '기능 켜고 끄기'], ['claude', 'cal', '클로드로 일정 넣기'], ['alert', 'bell', '알림과 신청']]],
+    ['화면', [['home', 'home', '홈 꾸미기'], ['menu', 'side', '옆 메뉴 꾸미기'], ['look', 'sun', '화면 밝기']]],
+    ['학급', [['class', 'class', '학급 정보'], ['neis', 'meal', '나이스 연결 · 인증키'], ['link', 'qr', '학생 앱 주소 · QR코드']]],
+    ['내 기기 · 계정', [['device', 'phone', '이 기기 알림'], ['me', 'lock', '비밀번호 · 로그아웃']]],
+  ];
+  function setSub() {
+    var k = location.hash.split('/')[1] || '';
+    return SET_MENU.some(function (g) { return g[1].some(function (x) { return x[0] === k; }); }) ? k : '';
   }
   function settings() {
-    show('t.settings', null, function (r) {
-      var inputs = {};
-      var tab = setTab();
-      var sws = [];
-      var rows = r.list.filter(function (s) { return !/^자리|^건의함$|^자유게시판$/.test(s.key) && LOOK_KEYS.indexOf(s.key) < 0; }).map(function (s) {
-        var opts = choices(s.note, s.value || '');
-        if (opts && opts.indexOf('켬') >= 0 && opts.indexOf('끔') >= 0) { sws.push(setSwitch(s)); return null; }
-        inputs[s.key] = opts ? h('select', opts.map(function (o) { return h('option', { value: o, selected: o === s.value }, o); }))
-          : h('input', { type: s.key === '나이스 인증키' ? 'password' : 'text', value: s.value || '' });
-        return h('div', { style: { marginBottom: '8px' } }, h('label.f', s.key), inputs[s.key], s.note ? h('div.small', s.note) : null);
-      });
-      var save = h('button.btn', { type: 'submit' }, '설정 저장');
-      var refresh = h('button.btn.gray', { type: 'button', onclick: function () { UB.busy(refresh, UB.api('t.refresh')).then(function () { UB.forgetSaved(); UB.save('me', { me: me }); UB.toast('시트를 다시 읽었습니다'); prefetchAll(); }).catch(UB.oops); } }, '시트 다시 불러오기');
+    var k = setSub() || (phone.matches ? '' : 'feat');
+    var draw = function (r) {
+      var nav = h('nav.setnav', { 'aria-label': '설정 메뉴' }, SET_MENU.map(function (g) {
+        return h('div', h('div.sgrp', g[0]), g[1].map(function (x) { return h('a' + (x[0] === k ? '.on' : ''), { href: '#settings/' + x[0], 'aria-current': x[0] === k ? 'page' : null }, UB.icon(x[1]), h('span', x[2]), UB.icon('right')); }));
+      }));
+      if (phone.matches) {
+        if (k) page(h('a.setback', { href: '#settings' }, UB.icon('left'), '설정'), SET_DRAW[k](r));
+        else page(h('div.card.setcard', nav));
+        return;
+      }
+      page(h('div.setwrap', h('div.card.setcard', nav), h('div.setpane', SET_DRAW[k](r))));
+    };
+    if (/^(alert|class|neis)$/.test(k)) show('t.settings', null, draw); else draw(null);
+  }
+  /** 켬 / 끔 하나 : 누르면 바로 바뀌고 저장된다 */
+  function setSwitch(key, title, note, r, onWord, offWord) {
+    var s = r.list.filter(function (x) { return x.key === key; })[0];
+    if (!s) return null;
+    var on = s.value === (onWord || '켬') || (!onWord && s.value !== '끔');
+    var sw = h('button.switch' + (on ? '.on' : ''), { type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': title, onclick: function () {
+      var v = {}; v[key] = on ? offWord || '끔' : onWord || '켬';
+      saveLook(v, sw, function () { UB.toast(title + (on ? ' : 껐습니다' : ' : 켰습니다')); });
+    } }, h('span.knob'));
+    return h('li', h('div.row.frow2', h('div.t', h('b', title), h('span.small', note)), sw));
+  }
+  /** 글로 적는 설정 : 이 칸들만 저장한다. rows = [[항목, 이름표, 도움말, 칸 모양]] */
+  function setForm(r, rows, done) {
+    var inputs = {};
+    var save = h('button.btn', { type: 'submit' }, '저장');
+    var val = function (k) { var s = r.list.filter(function (x) { return x.key === k; })[0]; return (s && s.value) || ''; };
+    return h('form', { onsubmit: function (e) {
+      e.preventDefault();
+      var v = {};
+      Object.keys(inputs).forEach(function (k) { v[k] = inputs[k].value.trim(); });
+      UB.busy(save, UB.api('t.settingsSave', { values: v })).then(function (x) {
+        if (x.me) me = Object.assign(me || {}, x.me);
+        UB.toast('저장했습니다');
+        UB.forgetSaved(); UB.save('me', { me: me });
+        showName();
+        prefetchAll().then(function () { if (done && setSub() && location.hash.indexOf('#settings') === 0) done(); });
+      }).catch(UB.oops);
+    } }, h('div.setform', rows.map(function (x) {
+      inputs[x[0]] = h('input', Object.assign({ type: 'text', value: val(x[0]), autocomplete: 'off', 'aria-label': x[1] }, x[3] || {}));
+      return h('div', h('label.f', x[1]), inputs[x[0]], x[2] ? h('div.small', x[2]) : null);
+    })), h('div.btns', save));
+  }
+  function showName() {
+    $('appname').textContent = (me.app || '우리 반') + ' · 선생님';
+    $('who').textContent = me.cls && (me.app || '').indexOf(me.cls) < 0 ? me.cls : '';
+  }
+  /** 학생 · 학부모 앱 주소 (선생님 화면 주소의 바로 위) */
+  function studentUrl() { return new URL('../', location.href.split(/[?#]/)[0]).href; }
+  /** QR코드를 그린 그림판 (둘레 흰 여백 4칸). title · foot 이 있으면 위 · 아래에 글도 (저장해서 인쇄할 때) */
+  function qrCanvas(text, px, title, foot) {
+    var q;
+    try { q = qrcode(0, 'M'); q.addData(text); q.make(); } catch (e) { return null; }
+    var n = q.getModuleCount(), cell = Math.floor(px / (n + 8)), side = cell * (n + 8), top = title ? 90 : 0, bot = foot ? 70 : 0;
+    var c = h('canvas'); c.width = side; c.height = side + top + bot;
+    var g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#292535';
+    for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + 4) * cell, top + (y + 4) * cell, cell, cell);
+    g.textAlign = 'center';
+    if (title) { g.font = '700 44px "Pretendard Variable", Pretendard, "Malgun Gothic", sans-serif'; g.fillText(title, side / 2, 70, side - 40); }
+    if (foot) { g.font = '500 26px "Pretendard Variable", Pretendard, "Malgun Gothic", sans-serif'; g.fillText(foot, side / 2, top + side + 22, side - 40); }
+    return c;
+  }
+  function linkCard() {
+    var url = studentUrl(), short = url.replace(/^https:\/\//, '');
+    var qr = qrCanvas(url, 520);
+    if (qr) { qr.setAttribute('role', 'img'); qr.setAttribute('aria-label', '학생 · 학부모 앱 주소 QR코드'); }
+    var copy = h('button.btn.small.gray', { type: 'button', onclick: function () {
+      (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { UB.toast('주소를 복사했습니다'); }, function () { UB.toast('복사하지 못했습니다. 주소를 길게 눌러 복사해 주세요', true); });
+    } }, '주소 복사');
+    var c = card('학생 앱 주소 · QR코드', null, h('p.small', '학생과 학부모가 함께 쓰는 주소입니다. 주소를 누르면 새 창에서 열립니다.'),
+      h('a.applink', { href: url, target: '_blank', rel: 'noopener' }, UB.icon('open'), h('span', url)),
+      h('div.btns', copy),
+      qr ? h('div.qrbig', qr) : h('p.err', 'QR코드를 만들지 못했습니다. 인터넷 연결을 확인하고 이 화면을 새로 고쳐 주세요.'),
+      qr ? h('div.btns.center', h('button.btn', { type: 'button', onclick: function () {
+        var big = qrCanvas(url, 1200);
+        modal((me.app || '우리 반') + ' 앱', h('div.qrfull', big, h('p', h('b', short)), h('p.small', '휴대폰 카메라로 찍으면 바로 열립니다. 학생은 학번과 비밀번호(처음 1234)로 들어갑니다.')));
+      } }, '크게 보기 (교실 화면)'), h('button.btn.gray', { type: 'button', onclick: function () {
+        qrCanvas(url, 900, (me.app || '우리 반') + ' 앱', short).toBlob(function (b) { saveBlob(b, '우리반_앱_QR코드.png'); });
+      } }, UB.icon('download'), ' 그림으로 저장')) : null,
+      h('p.small', '학부모께는 [학생 명단 · 계정]에서 학생마다 다른 [학부모 링크]를 보내 드리면 출결과 대화까지 볼 수 있습니다. 이 주소로 들어오면 공지와 일정만 보입니다.'));
+    c.id = 'link';
+    return c;
+  }
+  function neisSet(r) {
+    var key = (r.list.filter(function (x) { return x.key === '나이스 인증키'; })[0] || {}).value;
+    var c = card('나이스 연결 · 인증키', h('span.tag' + (key ? '.green' : '.yel'), key ? '인증키 넣음' : '인증키 없음'),
+      h('p.small', '나이스에서 우리 학교 학사일정과 급식을 가져와 달력과 홈에 보여 줍니다.'),
+      setForm(r, [['학교 이름', '학교 이름', '나이스에 있는 정식 이름'], ['나이스 인증키', '나이스 인증키', '받은 글자를 그대로 붙여 넣으세요', { type: 'password' }]], settings),
+      h('div.why', h('h3', '인증키를 왜 넣나요?'),
+        h('p', '나이스는 학사일정과 급식 자료를 공개하지만, 인증키가 없으면 맛보기로 ', h('b', '한 달에 5개까지만'), ' 줍니다. 인증키는 자료를 모두 받겠다고 신청한 사람에게 주는 번호입니다.'),
+        h('div.scroll', h('table.t', h('thead', h('tr', h('th', ''), h('th', '인증키 없음'), h('th', '인증키 있음'))), h('tbody',
+          h('tr', h('td', '학사일정'), h('td', '한 달에 5개까지만 (나머지는 빠짐)'), h('td', '모두 나옴')),
+          h('tr', h('td', '방학'), h('td', '끝나는 날을 알 수 없음'), h('td', '시작과 끝이 나옴')),
+          h('tr', h('td', '급식'), h('td', '한 달에 5번까지만'), h('td', '모두 나옴'))))),
+        h('h3', '넣어도 안전한가요?'),
+        h('p', '학교가 이미 공개한 일정과 급식만 읽는 번호입니다. 학생 이름 · 성적 같은 나이스 업무 자료와는 이어지지 않습니다. 인증키는 선생님 구글 시트에 저장하고, 학생 · 학부모 화면에는 보내지 않습니다.'),
+        h('h3', '어디서 받나요?'),
+        h('p', h('a', { href: 'https://open.neis.go.kr/', target: '_blank', rel: 'noopener' }, '나이스 교육정보 개방 포털'), ' → 로그인 → 마이페이지 → 인증키 신청 (무료)')));
+    c.id = 'neis';
+    return c;
+  }
+  var SET_DRAW = {
+    feat: featCard, claude: inboxCard, home: homeLookCard, menu: menuLookCard, link: linkCard, neis: neisSet,
+    alert: function (r) {
+      var rows = [featOn('att') ? setSwitch('출결 신청', '출결 신청', '학생이 앱으로 결석 · 지각 · 조퇴 · 결과를 신청합니다 (오늘 · 내일 것만)', r) : null,
+        featOn('counsel') ? setSwitch('상담 예약', '상담 예약', '선생님이 연 상담 시간에 학생이 예약합니다', r) : null,
+        featOn('classcal') ? setSwitch('내일 일정 알림', '내일 일정 알림', '공유한 일정이 다음 날 있으면 저녁 7시에 학생 · 학부모에게 알립니다', r) : null,
+        setSwitch('할 일 아침 알림', '아침 알림', '오늘 교무수첩에 적어 둔 것을 아침 7시 30분에 선생님께 알립니다', r),
+        setSwitch('선생님 알림 내용', '알림에 이름 · 내용 보이기', '끄면 선생님 기기의 알림에 학생 이름과 내용이 보이지 않습니다 (수업 화면에 떠도 안전)', r, '보임', '숨김'),
+        setSwitch('학부모 이름 로그인', '학부모 이름 로그인', '학부모가 학번과 학생 이름으로 들어와 공지 · 일정만 봅니다 (출결 · 대화는 학부모 링크로)', r)];
+      var c = card('알림과 신청', null, h('p.small', '누르면 바로 바뀝니다.'), h('ul.list', rows));
+      c.id = 'alert';
+      return c;
+    },
+    look: function () { return card('화면 밝기', null, UB.theme.picker(), h('p.small', '기기 설정을 따르거나 밝게 · 어둡게로 고정합니다. 이 기기에만 적용됩니다.')); },
+    class: function (r) {
+      var refresh = h('button.btn.small.gray', { type: 'button', onclick: function () { UB.busy(refresh, UB.api('t.refresh')).then(function () { UB.forgetSaved(); UB.save('me', { me: me }); UB.toast('시트를 다시 읽었습니다'); prefetchAll(); }).catch(UB.oops); } }, '시트 다시 불러오기');
+      var c = h('div', card('학급 정보', null,
+        setForm(r, [['앱 이름', '앱 이름', '앱 맨 위와 알림에 보이는 이름'], ['학년', '학년', '숫자만 (예 : 2). 우리 학년 행사만 고를 때 씁니다', { inputMode: 'numeric' }], ['반', '반', '숫자만 (예 : 3)', { inputMode: 'numeric' }],
+          ['담임 이름', '담임 이름', '학생 · 학부모 화면에 보입니다 (예 : 김○○ 선생님)']]),
+        h('p.small', '학급 달력에 일정을 넣을 학생(지정인)은 ', h('a', { href: '#students' }, '학생 명단 · 계정'), '에서 고릅니다.')),
+      card('구글 시트', null, h('p.small', '자료는 모두 선생님 구글 시트에 있습니다. 시트를 직접 고쳐도 되고, 고친 것이 앱에 안 보이면 [시트 다시 불러오기]를 누르세요.'),
+        h('div.btns', h('a.btn.small', { href: r.sheet, target: '_blank', rel: 'noopener' }, '구글 시트 열기'), refresh), h('p.small', '우리 반 ' + r.version)));
+      c.id = 'class';
+      return c;
+    },
+    device: function () {
+      var test = h('button.btn.ghost', { onclick: function () { UB.busy(test, UB.push.sync(true).then(UB.push.test)).then(function (x) { UB.toast(x.sent ? '시험 알림을 보냈습니다' : '보내지 못했습니다', !x.sent); }).catch(UB.oops); } }, '이 기기에 시험 알림');
+      var on = h('button.btn', { onclick: function () { UB.busy(on, UB.push.enable()).then(function () { UB.toast('이 기기에서 알림을 받습니다'); again(settings); }).catch(UB.oops); } }, UB.icl('bell', '이 기기에서 알림 받기'));
+      var ok = UB.push.state() === 'granted';
+      return card('이 기기 알림', null, h('p', ok ? '이 기기는 대화 · 출결 신청 · 상담 알림을 받습니다 ✓' : '이 기기는 아직 알림을 받지 않습니다'), h('div.btns', ok ? test : on));
+    },
+    me: function () {
       var old = h('input', { type: 'password', autocomplete: 'current-password' });
       var pw1 = h('input', { type: 'password', autocomplete: 'new-password' });
       var pwBtn = h('button.btn', { type: 'submit' }, '비밀번호 바꾸기');
       var outAll = h('button.btn.gray', { onclick: function () { sure(outAll, '다른 기기를 모두 로그아웃할까요?', function () { UB.busy(outAll, UB.api('t.logoutAll')).then(function () { UB.toast('다른 기기의 선생님 로그인을 모두 풀었습니다'); }).catch(UB.oops); }); } }, '다른 기기 모두 로그아웃');
       var out = h('button.btn.danger', { onclick: function () { sure(out, '한 번 더 누르면 로그아웃', function () { UB.busy(out, UB.push.disable()).then(function () { UB.setToken(''); me = null; location.hash = ''; showLogin(); }); }); } }, '로그아웃');
-      var test = h('button.btn.ghost', { onclick: function () { UB.busy(test, UB.push.sync(true).then(UB.push.test)).then(function (x) { UB.toast(x.sent ? '시험 알림을 보냈습니다' : '보내지 못했습니다', !x.sent); }).catch(UB.oops); } }, '이 기기에 시험 알림');
-      var on = h('button.btn', { onclick: function () { UB.busy(on, UB.push.enable()).then(function () { UB.toast('이 기기에서 알림을 받습니다'); again(settings); }).catch(UB.oops); } }, UB.icl('bell', '이 기기에서 알림 받기'));
-      var tabs = h('div.nbseg.setseg', SET_TABS.map(function (x) { return h('a' + (tab === x[0] ? '.on' : ''), { href: '#settings/' + x[0], 'aria-current': tab === x[0] ? 'page' : null }, UB.icl(x[1], x[2])); }));
-      var sheet = h('p.small', '우리 반 ' + r.version + ' · 학생 앱 : ', h('b', 'https://ark001-lgtm.github.io/uriban/'));
-      if (tab === 'feat') page(tabs, h('div.cols', featCard(), h('div', card('알림과 신청', null, h('p.small', '누르면 바로 바뀝니다.'), h('ul.list', sws)), inboxCard())));
-      else if (tab === 'home') page(tabs, h('div.cols', homeLookCard(), menuLookCard()));
-      else if (tab === 'class') page(tabs,
-        card('학급 설정', h('a.small', { href: r.sheet, target: '_blank', rel: 'noopener' }, '구글 시트 열기'), h('form', { onsubmit: function (e) {
-          e.preventDefault();
-          var v = {};
-          Object.keys(inputs).forEach(function (k) { v[k] = inputs[k].value; });
-          UB.busy(save, UB.api('t.settingsSave', { values: v })).then(function () { UB.toast('저장했습니다'); UB.forgetSaved(); UB.save('me', { me: me }); prefetchAll(); }).catch(UB.oops);
-        } }, h('div.setform', rows), h('div.btns', save, refresh)), h('p.small', '구글 시트를 직접 고쳐도 됩니다. 고치면 바로 앱에 보입니다 (안 보이면 [시트 다시 불러오기]).')));
-      else page(tabs, h('div.cols', h('div',
-          card('화면 밝기', null, UB.theme.picker(), h('p.small', '기기 설정을 따르거나 밝게 · 어둡게로 고정합니다. 이 기기에만 적용됩니다.')),
-          card('이 기기 알림', null, h('p', UB.push.state() === 'granted' ? '이 기기는 대화 · 출결 신청 · 상담 알림을 받습니다 ✓' : '이 기기는 아직 알림을 받지 않습니다'), h('div.btns', UB.push.state() === 'granted' ? test : on)),
-          card(null, null, sheet)),
-        card('선생님 계정', null, h('form', { onsubmit: function (e) {
-            e.preventDefault();
-            var bad = UB.pwProblem(pw1.value, '', 10);
-            if (bad) return UB.toast(bad, true);
-            UB.busy(pwBtn, Promise.all([hashPw(old.value), hashPw(pw1.value)]).then(function (x) { return UB.api('t.password', { old: x[0], h: x[1] }); }))
-              .then(function () { UB.toast('비밀번호를 바꿨습니다 (다른 기기는 다시 로그인)'); old.value = pw1.value = ''; }).catch(UB.oops);
-          } }, h('label.f', '지금 비밀번호'), old, h('label.f', '새 비밀번호 (10글자 이상)'), pw1, h('div.btns', pwBtn)),
-            h('div.btns', h('button.btn.gray', { onclick: otpSetup }, 'OTP 다시 등록 (휴대폰을 바꿨을 때)'), outAll, out))));
-      var to = (location.hash.split('/')[1] || '');
-      var el = (to === 'menu' || to === 'claude') && document.getElementById(to);
-      if (el) setTimeout(function () { el.scrollIntoView({ block: 'start' }); }, 30);
-    });
-  }
+      return h('div', card('비밀번호 바꾸기', null, h('form', { onsubmit: function (e) {
+        e.preventDefault();
+        var bad = UB.pwProblem(pw1.value, '', 10);
+        if (bad) return UB.toast(bad, true);
+        UB.busy(pwBtn, Promise.all([hashPw(old.value), hashPw(pw1.value)]).then(function (x) { return UB.api('t.password', { old: x[0], h: x[1] }); }))
+          .then(function () { UB.toast('비밀번호를 바꿨습니다 (다른 기기는 다시 로그인)'); old.value = pw1.value = ''; }).catch(UB.oops);
+      } }, h('label.f', '지금 비밀번호'), old, h('label.f', '새 비밀번호 (10글자 이상)'), pw1, h('div.btns', pwBtn))),
+      card('OTP · 로그아웃', null, h('div.btns', h('button.btn.gray', { onclick: otpSetup }, 'OTP 다시 등록 (휴대폰을 바꿨을 때)'), outAll, out)));
+    },
+  };
 
   start();
 })();

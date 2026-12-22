@@ -63,7 +63,7 @@ test('화면 파일에 Apps Script 주소 말고 다른 서버가 없다', () =>
   assert.match(cfg, /self\.UB_EXEC = 'https:\/\/script\.google\.com\/macros\/s\/[^']+\/exec';/);
   for (const f of ['common/ub.js', 's/app.js', 't/app.js', 'common/sw-core.js']) {
     const urls = [...read(f).matchAll(/https?:\/\/[^\s'"`)]+/g)].map((x) => x[0]);
-    for (const u of urls) if (u !== 'http://www.w3.org/2000/svg') assert.match(u, /^https:\/\/(ark001-lgtm\.github\.io|script\.google\.com)/, f + ' : ' + u);   // svg 는 이름표(서버 아님)
+    for (const u of urls) if (u !== 'http://www.w3.org/2000/svg' && u !== 'https://open.neis.go.kr/') assert.match(u, /^https:\/\/(ark001-lgtm\.github\.io|script\.google\.com)/, f + ' : ' + u);   // svg 는 이름표(서버 아님), 나이스는 [설정]의 인증키 신청 안내 링크(선생님이 누를 때만 열림)
   }
 });
 

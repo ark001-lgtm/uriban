@@ -163,10 +163,10 @@ const parts = {
   async 꾸미기() {
     const page = await open('t', PC, T);
     await page.goto('https://app.test/uriban/t/#settings/home'); await page.waitForSelector('#home .olist');
-    const names = (p) => p.$$eval('#home .olist li', (l) => l.map((x) => x.textContent.trim()));
+    const names = (p) => p.$$eval('#home .lookcols > div:first-child .olist li', (l) => l.map((x) => x.textContent.trim()));
     const was = await names(page);
     check(!/[▲▼]/.test(await page.innerText('#home')), '화살표가 없음');
-    const row = (p, t) => p.locator('#home .olist li', { hasText: t }).first();
+    const row = (p, t) => p.locator('#home .lookcols > div:first-child .olist li', { hasText: t }).first();
     await row(page, '메모').scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
     const a = await row(page, '메모').boundingBox(), b = await row(page, '빠른 실행').boundingBox();
     await page.mouse.move(a.x + 160, a.y + a.height / 2); await page.mouse.down(); await page.mouse.move(a.x + 162, a.y + 40, { steps: 3 }); await page.mouse.move(b.x + 160, b.y + b.height / 2 + 6, { steps: 8 });
@@ -183,6 +183,7 @@ const parts = {
     await row(page, '급식').locator('label').click();
     check(!(await row(page, '급식').locator('input').isChecked()), '그냥 누르면 네모만 꺼짐');
     // 옆 메뉴
+    await page.click('.setnav a:has-text("옆 메뉴 꾸미기")'); await page.waitForSelector('#menu .olist');
     const mn = () => page.$$eval('#menu .olist', (l) => [...l[0].children].map((x) => x.textContent.trim()));
     const m0 = await mn();
     await page.locator('#menu .olist li').first().scrollIntoViewIfNeeded(); await page.waitForTimeout(200);
@@ -196,7 +197,7 @@ const parts = {
     // 손가락 : 손잡이는 바로, 줄은 꾹 눌러서. 그냥 밀면 화면이 움직인다
     const ph = await open('t', PHONE, T, true);
     await ph.goto('https://app.test/uriban/t/#settings/home'); await ph.waitForSelector('#home .olist');
-    await ph.evaluate(() => document.querySelector('#home').scrollIntoView()); await ph.waitForTimeout(500);
+    await ph.waitForSelector('.pv .card'); await ph.waitForTimeout(500); await ph.evaluate(() => document.querySelector('#home .lookcols .olist li').scrollIntoView({ block: 'center' })); await ph.waitForTimeout(300);
     const cdp = await ph.context().newCDPSession(ph);
     const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
     const p0 = await names(ph), g = await ph.locator('#home .grip').nth(0).boundingBox(), li = await ph.locator('#home .olist li').nth(2).boundingBox();

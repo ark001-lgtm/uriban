@@ -512,11 +512,17 @@
     draw();
     return box;
   };
+  /** 급식 : 메뉴 하나에 한 줄 (2026-12-22 선생님 요청) */
+  UB.meals = function (list) {
+    var h = UB.h;
+    if (!list || !list.length) return h('p.empty', '급식 정보가 없습니다');
+    return h('div.meals', list.map(function (m) { return h('div', h('b', m.type), h('ul.meal', m.dishes.map(function (x) { return h('li', x); }))); }));
+  };
   /** 버튼을 누르는 동안 막고 '...' 표시 → 끝나면 되돌림 */
   UB.busy = function (btn, promise) {
     var label = btn.textContent;
     btn.disabled = true;
-    btn.textContent = '잠시만요…';
+    btn.textContent = '로딩중...';
     return promise.then(function (v) { btn.disabled = false; btn.textContent = label; return v; }, function (e) { btn.disabled = false; btn.textContent = label; throw e; });
   };
   /** 오류는 화면에 알리고 삼킨다 */
@@ -653,6 +659,8 @@
     task: 'M9 4h6v3H9zM7 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1M8 13l2.5 2.5L16 10',
     talk: 'M4 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3a2 2 0 0 1-1-2V7a2 2 0 0 1 2-2zM19 9h1a2 2 0 0 1 2 2v6a2 2 0 0 1-1 1.7V21l-3-2h-5a2 2 0 0 1-1.7-1',
     plus: 'M12 5v14M5 12h14',
+    qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.500v2.500M20 14v2.500M14 20h2.500M20 20h-.01',
+    sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2.500v2M12 19.500v2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M2.500 12h2M19.500 12h2M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400',
     link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
     clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
     star: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z',

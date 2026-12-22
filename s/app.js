@@ -321,10 +321,7 @@
   }
   /** 선생님이 [설정 → 기능 켜고 끄기]에서 숨긴 기능 */
   function off(id) { return !!(me && me.off && me.off.indexOf(id) >= 0); }
-  function mealBox(list) {
-    if (!list || !list.length) return h('p.empty', '급식 정보가 없습니다');
-    return h('div', list.map(function (m) { return h('div', h('b', m.type), h('div.meal', m.dishes.join(' · '))); }));
-  }
+  var mealBox = UB.meals;
 
   /**
    * 홈 : 되도록 간단하게 — ① 지금 할 일 하나(진하게) ② 새 소식 ③ 오늘 (일정 · 급식 · 자리)
@@ -360,7 +357,7 @@
       var line = function (label, body) { return h('div.tline', h('span.small', label), h('div', body)); };
       var today = card('오늘 · ' + UB.dayLabel(r.today), h('a.small', { href: '#cal' }, '이번 주'),
         line('일정', todayEv.length ? todayEv.map(function (e) { return (e.time ? e.time + ' ' : '') + e.title + (e.off ? ' (쉬는 날)' : ''); }).join(' · ') : '없어요'),
-        me.role !== 's' && r.meal && r.meal.length ? line('급식', r.meal.map(function (m) { return m.dishes.join(' · '); }).join(' / ')) : null,
+        me.role !== 's' && r.meal && r.meal.length ? line('급식', mealBox(r.meal)) : null,
         r.counsel ? line('상담', h('a', { href: '#counsel' }, UB.md(r.counsel.date) + ' ' + r.counsel.time + (r.counsel.place ? ' · ' + r.counsel.place : ''))) : null,
         me.role === 'p' && r.att && !off('att') ? line('출결', h('a', { href: '#att' }, r.att.length ? UB.md(r.att[0].date) + ' ' + r.att[0].type + ' (최근 기록)' : '기록 없음 (모두 출석)')) : null);
       var qTip = me.role === 'q' ? h('p.small', UB.icon('info'), ' 학번과 이름으로 들어와 공지 · 일정만 보입니다. 우리 아이 출결 · 선생님과 대화는 담임 선생님이 보내 주신 학부모 링크로 들어와 주세요.') : null;
@@ -379,7 +376,8 @@
 
   /** 누르면 우리 반 서버가 3분짜리 한 번 쓰는 링크를 만들어 주고, 그 앱의 학생 화면이 새 창으로 열린다 */
   function openSubject(a, btn, slot) {
-    if (UB.view && !a.test) return UB.toast('미리 보기에서는 열 수 없습니다', true);
+    // 선생님의 화면 보기 : 선생님 화면이 테스트 학생으로 새 창에 연다 (실제 학생 계정으로는 들어가지 않는다)
+    if (UB.view) { window.parent.postMessage({ type: 'ub-open-subj', app: a.id }, location.origin); return; }
     UB.busy(btn, UB.openLink(function () { return UB.api('subject', { app: a.id }).then(function (r) { return r.url; }); }, a.name + ' 열기')).then(function (link) {
       if (!link) return;
       slot.textContent = '';
@@ -397,7 +395,7 @@
           h('span.mic', UB.icon(a.icon || 'book')), h('div.t', h('b', a.name), h('span.small', a.desc || '')), UB.icon('open'));
         return h('li', b);
       })), slot,
-      h('p.small', list.some(function (a) { return a.test; }) ? '예시 학생 : 모든 교과를 테스트 학생으로 열어 봅니다 (실제 학생 자료와 섞이지 않음).' : '로그인하지 않아도 바로 열립니다. 새 창에서 열려요.'));
+      h('p.small', UB.view ? '화면 보기 : 누르면 테스트 학생으로 새 창에 열립니다 (실제 학생 자료와 섞이지 않음).' : '로그인하지 않아도 바로 열립니다. 새 창에서 열려요.'));
   }
   /** 수업만 듣는 학생(k)의 홈 : 처음 비밀번호면 바꾸기 → 교과 앱 */
   function kHome() {

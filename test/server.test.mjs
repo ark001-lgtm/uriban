@@ -25,7 +25,7 @@ test('setup : 시트 탭 · 설정 · 15분 자동 일 · 처음 설정 코드',
   assert.match(srv.logs.join('\n'), /처음 설정 코드 : \d{4}-\d{4}/);
   srv.run('setup()');
   assert.deepEqual(kinds(), ['onSheetEdit:change', 'onSheetEdit:edit', 'tick:time'], '두 번 실행해도 자동 일은 그대로');
-  assert.equal(srv.tab('설정').getLastRow(), 19, '설정 18줄 + 머리줄 (자리 · 게시판은 넣지 않음, 두 번 넣지 않음)');
+  assert.equal(srv.tab('설정').getLastRow(), 21, '설정 20줄 + 머리줄 (자리 · 게시판은 넣지 않음, 두 번 넣지 않음)');
 });
 
 test('선생님 : 처음 설정 코드 → 비밀번호 → OTP 등록 전에는 다른 일 못 함 → 로그인에 OTP', () => {
