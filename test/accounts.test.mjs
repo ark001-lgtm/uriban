@@ -66,6 +66,7 @@ test('비밀번호 새 보관 : 예전 값도 받고, 켜면 로그인 때 새 �
   const { srv } = readyClass();
   const { users } = withSchool(srv, { key: 'abc123teacherhash', pepper: PEP });
   // 끈 채로(PW_UPGRADE_ = false) : 예전 값 그대로
+  srv.run('PW_UPGRADE_ = false');
   const k = ok(srv.call('login', { sid: '10101', h: 'x', sh: sha('k-pass-123') }));
   assert.equal(cell(users, '10101', '비밀번호'), sha('k-pass-123'));
   // 켜면 : 로그인에 성공할 때 h1$… 로

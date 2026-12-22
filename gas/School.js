@@ -46,7 +46,7 @@ function shaHex_(v) { return /^[0-9a-f]{64}$/.test(String(v || '')); }
  * 처음 비밀번호 1234 는 모두 아는 값이라 그대로 둔다 (1234 로 되돌리기 · '처음 비밀번호' 표시가 지금처럼 된다).
  * 하나만 고치지 말 것 : 네 곳이 같은 값을 읽고 쓴다.
  */
-var PW_UPGRADE_ = false;   // 네 앱이 모두 새 방식을 읽게 된 뒤에 켠다
+var PW_UPGRADE_ = true;    // 2026-12-22 켬 (네 앱 모두 새 방식을 읽는 것을 올린 뒤). 끄면 새로 쓰는 것만 멈춘다 : 이미 바뀐 값은 계속 읽는다
 function pepper_() { var p = typeof EDU_PEPPER_ !== 'undefined' ? String(EDU_PEPPER_) : ''; return /^[0-9a-f]{64}$/.test(p) ? p : ''; }
 function pwHex_(bytes) { return bytes.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join(''); }
 function pwMac_(salt, sha) { return pwHex_(Utilities.computeHmacSha256Signature('h1|' + salt + '|' + sha, pepper_())); }
