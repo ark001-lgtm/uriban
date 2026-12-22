@@ -337,7 +337,7 @@ function meOf_(who) {
   me.contact = chatOn_();
   me.meal = on_(c['급식 보이기']) && feat_('meal');
   me.off = featOff_();
-  if (who.r === 't') { me.homeCards = str_(c['홈 칸'], 300); me.menuItems = str_(c['메뉴 칸'], 400); }
+  if (who.r === 't') { me.homeCards = str_(c['홈 칸'], 300); me.menuItems = str_(c['메뉴 칸'], 400); me.inbox = inboxOn_(); }
   return me;
 }
 

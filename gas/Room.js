@@ -126,11 +126,16 @@ function calendar_(req, who) {
   if (who.r === 't' && feat_('counsel')) events = events.concat(counselEvents_(from, to));
   var out = { from: from, to: to };
   try {
-    neisEvents_(from, to).forEach(function (e) { events.push({ date: e.date, title: e.title, body: e.body, kind: '학교', off: e.off }); });
+    neisEvents_(from, to).forEach(function (e) { 
+      var o = { date: e.date, title: e.title, body: e.body, kind: '학교', off: e.off };
+      if (who.r === 't') { o.nk = e.nk; if (e.fixed) o.fixed = true; }
+      events.push(o);
+    });
   } catch (e) { out.neisError = String(e.message || e); }
   events.sort(function (a, b) {
     if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-    if (a.kind === '학교' || b.kind === '학교') return a.kind === '학교' ? -1 : 1;
+    if (a.kind !== b.kind && (a.kind === '학교' || b.kind === '학교')) return a.kind === '학교' ? -1 : 1;
+    if (a.kind === '학교') return 0;
     return (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0;
   });
   out.events = events;

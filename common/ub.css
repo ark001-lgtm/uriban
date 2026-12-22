@@ -167,7 +167,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .day { padding: 8px 0; border-top: 1px solid var(--line); display: flex; gap: 12px; }
 .day:first-child { border-top: 0; }
 .day .d { width: 68px; flex: none; font-weight: 700; color: var(--main); }
-.day .d.today { color: var(--bad); }
+.day .d.today { color: var(--main); }
+.day .d.today::after { content: "오늘"; display: block; width: max-content; margin-top: 2px; padding: 0 7px; border-radius: 9px; background: var(--main); color: var(--on-main, #fff); font-size: 11.5px; line-height: 18px; }
 .day .e { flex: 1; }
 .meal { font-size: 15px; color: var(--sub); }
 
@@ -590,3 +591,16 @@ img { -webkit-touch-callout: none; }
 .olist .iconbtn { min-width: 40px; min-height: 40px; color: var(--muted); }
 .olist .iconbtn:disabled { opacity: .3; cursor: default; }
 .olh { margin: 12px 0 2px; font-size: 14px; color: var(--muted); font-weight: 600; }
+
+/* ───────── 2026-12-22 달력 : 쉬는 날은 빨간 날짜 · 끌어서 날짜 옮기기 ───────── */
+.cal7 .cell.sat .n { color: var(--sat); }
+.cal7 .cell.sun .n { color: var(--bad); }   /* 일요일 · 쉬는 날 (토요일과 겹치면 빨간색) */
+.it.mv { cursor: grab; -webkit-touch-callout: none; }
+.it.lift { opacity: .35; }
+.dragtag { position: fixed; z-index: 95; pointer-events: none; max-width: 200px; margin: 0; padding: 4px 9px; border-radius: 8px; font-size: 14px; font-weight: 600; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; transform: translate(10px, 8px); box-shadow: 0 6px 20px rgba(40, 25, 80, .22); }
+.dragtag.up { transform: translate(-50%, -170%); }   /* 손가락에 가리지 않게 위로 */
+.cal7 .cell.drop { background: var(--main-2); border-color: var(--main); outline: 2px dashed var(--main); outline-offset: -1px; }
+body.dragging, body.dragging * { cursor: grabbing !important; }
+.day .d.offday { color: var(--bad); }
+.steps { margin: 6px 0 10px; padding-left: 20px; color: var(--sub); font-size: 14px; line-height: 1.6; }

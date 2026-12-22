@@ -73,7 +73,8 @@
       no.view = true;
       return Promise.reject(no);
     }
-    var req = Object.assign({}, body || {}, { action: action, token: UB.token() });
+    var used = UB.token(), mine = owner(), again = arguments[2] === true;
+    var req = Object.assign({}, body || {}, { action: action, token: used });
     var once = function () {
       return fetch(self.UB_EXEC, { method: 'POST', body: JSON.stringify(req), headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
         .then(function (r) { if (!r.ok) throw new Error('서버에 닿지 못했습니다 (' + r.status + ')'); return r.json(); });
@@ -84,11 +85,14 @@
     }).catch(function (e) {
       throw new Error(e && /서버|인터넷/.test(e.message) ? e.message : '서버에 닿지 못했습니다. 잠시 뒤 다시 해 주세요.');
     }).then(function (j) {
-      if (j.token) UB.setToken(j.token);
+      // 답을 기다리는 동안 로그인이 새것으로 바뀌었으면 (비밀번호 바꾸기 · 로그인 늘리기) 늦게 온 예전 답이 새 로그인을 지우거나 덮지 않게
+      var changed = UB.token() !== used;
+      if (j.token && !changed) UB.setToken(j.token);
       if (!j.ok) {
+        if (j.login && changed && UB.token() && owner() === mine && !again) return UB.api(action, body, true);   // 새 로그인으로 한 번 더
         var err = new Error(j.error || '오류가 났습니다.');
-        err.login = !!j.login;
-        if (j.login && action !== 'login' && UB.onLoginLost) UB.onLoginLost(err.message);
+        err.login = !!j.login && !changed;
+        if (err.login && action !== 'login' && UB.onLoginLost) UB.onLoginLost(err.message);
         throw err;
       }
       return j;

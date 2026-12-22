@@ -30,6 +30,9 @@ var TABS_ = {
     title: '교무수첩', cols: [['id', 'ID'], ['title', '할 일'], ['memo', '메모'], ['due', '마감'], ['tag', '분류'], ['important', '중요'],
       ['done', '완료'], ['doneAt', '완료 시각'], ['created', '만든 시각']],
   },
+  neisfix: {
+    title: '학사일정 고침', cols: [['id', 'ID'], ['key', '나이스 원래 날짜|이름'], ['date', '날짜'], ['title', '제목'], ['body', '내용'], ['off', '쉬는 날'], ['hide', '달력에서 뺌'], ['at', '고친 시각']],
+  },
   notes: { title: '메모', cols: [['id', 'ID'], ['title', '제목'], ['body', '내용'], ['tag', '태그'], ['pinned', '고정'], ['created', '만든 시각'], ['updated', '고친 시각']] },
   posts: {
     title: '게시판', cols: [['id', 'ID'], ['board', '게시판'], ['title', '제목'], ['body', '내용'], ['sid', '학번'], ['name', '이름'],

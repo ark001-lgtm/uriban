@@ -69,38 +69,161 @@ function neisMonths_(from, to) {
 }
 function neisMonthEnd_(m) { var y = +m.slice(0, 4), mo = +m.slice(5, 7); return m + '-' + ('0' + new Date(Date.UTC(y, mo, 0)).getUTCDate()).slice(-2); }
 
-/** 학사일정 [{ date, title, body, off }] (우리 학년 행사 + 학년 표시가 없는 행사) */
+/* ───────── 학사일정 ─────────
+ * 2026-12-22 선생님 요청 : 겹쳐 나오는 것은 하나로 · 방학은 시작과 끝에만 · 쉬는 날은 날짜를 빨갛게 · 선생님이 고칠 수 있게
+ */
+
+/** 방학 (나이스는 방학을 날마다 한 줄씩 준다). '여름방학식' 같은 하루 행사는 아니다 */
+var NEIS_VAC_ = /^(여름|겨울|봄|가을|학년말|학기말|하계|동계|춘계|단기)?방학(기간|중)?$/;
+/** 같은 쉬는 날을 다르게 적은 것 → 한 이름으로 */
+var NEIS_SAME_ = [
+  [/성탄|기독탄신|크리스마스/, '성탄절'], [/^신정|1월1일|^새해(첫날)?$/, '신정'], [/석가탄신|부처님오신/, '부처님오신날'],
+  [/^(삼일절|31절)/, '삼일절'], [/^(노동절|근로자의날)/, '노동절'],
+];
+function neisBare_(t) { return String(t).replace(/\([^)]*\)/g, '').replace(/[\s·.,‧ㆍ]/g, ''); }
+
+/** 한 달치 [{ date, title, body, off, v(방학), g(학년 표시) }]. 6시간 기억 */
+function neisMonth_(school, key, m) {
+  var cache = CacheService.getScriptCache();
+  var ck = 'neis:ev2:' + neisGen_() + ':' + school.code + ':' + m;
+  var hit = cache.get(ck);
+  if (hit) return JSON.parse(hit);
+  var list = [], seen = {};
+  // 인증키가 없으면 나이스는 몇 쪽을 달라고 해도 늘 첫 5줄만 준다 (여러 쪽을 이으면 같은 일정이 겹친다)
+  neisAll_('SchoolSchedule', { ATPT_OFCDC_SC_CODE: school.atpt, SD_SCHUL_CODE: school.code, AA_FROM_YMD: neisYmd_(m + '-01'), AA_TO_YMD: neisYmd_(neisMonthEnd_(m)) }, key, key ? 2 : 1)
+    .forEach(function (r) {
+      var title = String(r.EVENT_NM || '').trim();
+      if (!title || NEIS_NOISE_.test(title)) return;
+      var kind = String(r.SBTR_DD_SC_NM || '');
+      var v = NEIS_VAC_.test(neisBare_(title));
+      var e = { date: neisDay_(r.AA_YMD), title: title, body: String(r.EVENT_CNTNT || '').trim(), off: !v && /휴업일|공휴일/.test(kind), v: v,
+        g: NEIS_GRADE_KEYS_.map(function (k) { return String(r[k] || '').toUpperCase(); }).join('') };
+      var id = e.date + '|' + title.replace(/\s/g, '') + '|' + e.g;
+      if (seen[id]) { seen[id].off = seen[id].off || e.off; return; }   // 주간 · 야간처럼 똑같은 줄
+      seen[id] = e;
+      list.push(e);
+    });
+  try { cache.put(ck, JSON.stringify(list), CACHE_SEC_); } catch (e) { /* 크면 기억 안 함 */ }
+  return list;
+}
+function neisMine_(e, g) { return !(g >= 1 && g <= 6 && e.g && e.g.indexOf('Y') >= 0 && e.g.charAt(g - 1) !== 'Y'); }
+function neisNextMonth_(m, n) { return new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7); }
+
+/** 같은 날 겹친 것 하나로 : 이름이 같거나, 둘 다 쉬는 날이고 한 이름이 다른 이름을 품으면 (성탄절 · 기독탄신일(성탄절)) */
+function neisMerge_(list) {
+  var out = [], byDay = {};
+  list.forEach(function (e) {
+    var bare = e.off ? neisBare_(e.title) : e.title.replace(/\s/g, '');   // 쉬는 날만 괄호를 떼고 견준다 (지필평가(국어) · 지필평가(수학)은 다른 것)
+    var same = e.off ? NEIS_SAME_.filter(function (s) { return s[0].test(bare); })[0] : null;
+    var x = { date: e.date, title: same ? same[1] : e.title, body: e.body, off: e.off };
+    var b = same ? same[1] : bare;
+    var day = byDay[e.date] = byDay[e.date] || [];
+    var twin = day.filter(function (y) { return y.b === b || (y.e.off && x.off && (y.b.indexOf(b) >= 0 || b.indexOf(y.b) >= 0)); })[0];
+    if (twin) {
+      twin.e.off = twin.e.off || x.off;
+      if (!twin.e.body) twin.e.body = x.body;
+      return;
+    }
+    day.push({ b: b, e: x });
+    out.push(x);
+  });
+  return out;
+}
+
+/** 방학 기간 [{ title, from, to }] : 주말 · 공휴일로 끊긴 것은 잇고 (10일까지), 달을 넘어가면 앞뒤 달도 본다 */
+function neisVacs_(school, key, months, g) {
+  var GAP = 10, by = {};
+  var add = function (m) {
+    var any = false;
+    neisMonth_(school, key, m).forEach(function (e) { if (e.v && neisMine_(e, g)) { (by[neisBare_(e.title)] = by[neisBare_(e.title)] || {})[e.date] = 1; any = true; } });
+    return any;
+  };
+  months.forEach(add);
+  var all = function () { var d = []; Object.keys(by).forEach(function (t) { d = d.concat(Object.keys(by[t])); }); return d.sort(); };
+  var first = months[0], last = months[months.length - 1], i, d;
+  for (i = 0; key && i < 3 && (d = all()).length && d[0] <= addDays_(first + '-01', GAP); i++) { first = neisNextMonth_(first, -1); if (!add(first)) break; }
+  for (i = 0; key && i < 3 && (d = all()).length && d[d.length - 1] >= addDays_(neisMonthEnd_(last), -GAP); i++) { last = neisNextMonth_(last, 1); if (!add(last)) break; }
+  var out = [];
+  Object.keys(by).forEach(function (t) {
+    var run = null;
+    Object.keys(by[t]).sort().forEach(function (day) {
+      if (run && day <= addDays_(run.to, GAP)) { run.to = day; return; }
+      run = { title: t, from: day, to: day };
+      out.push(run);
+    });
+  });
+  return out;
+}
+
+/**
+ * 학사일정 [{ date, title, body, off(쉬는 날), nk(나이스 원래 날짜|이름), fixed(선생님이 고침) }]
+ *  우리 학년 행사 + 학년 표시가 없는 행사. 선생님이 고친 것 · 뺀 것은 '학사일정 고침' 탭에 따로 두고 여기서 바꿔 낀다
+ */
 function neisEvents_(from, to) {
+  var fixes = {}, moved = [];
+  rows_('neisfix').forEach(function (f) {
+    if (!f.key) return;
+    fixes[f.key] = 1;
+    if (f.hide !== 'O' && isDay_(f.date) && f.date >= from && f.date <= to) moved.push({ date: f.date, title: f.title, body: f.body, off: f.off === 'O', nk: f.key, fixed: true });
+  });
+  return neisBase_(from, to).filter(function (e) { return !fixes[e.nk]; }).concat(moved).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+}
+/** 나이스에서 온 그대로 (겹친 것 · 방학만 다듬음) */
+function neisBase_(from, to) {
   var school = neisSchool_();
   if (!school) return [];
   var c = settings_();
   var key = str_(c['나이스 인증키'], 64);
   var g = parseInt(c['학년'], 10) || 0;
-  var cache = CacheService.getScriptCache();
-  var out = [];
-  neisMonths_(from, to).forEach(function (m) {
-    var ck = 'neis:ev:' + neisGen_() + ':' + school.code + ':' + m;
-    var hit = cache.get(ck);
-    var list;
-    if (hit) list = JSON.parse(hit);
-    else {
-      list = [];
-      neisAll_('SchoolSchedule', { ATPT_OFCDC_SC_CODE: school.atpt, SD_SCHUL_CODE: school.code, AA_FROM_YMD: neisYmd_(m + '-01'), AA_TO_YMD: neisYmd_(neisMonthEnd_(m)) }, key, key ? 2 : 8)
-        .forEach(function (r) {
-          var title = String(r.EVENT_NM || '').trim();
-          if (!title || NEIS_NOISE_.test(title)) return;
-          var flags = NEIS_GRADE_KEYS_.map(function (k) { return String(r[k] || '').toUpperCase(); });
-          list.push({ date: neisDay_(r.AA_YMD), title: title, body: String(r.EVENT_CNTNT || '').trim(), off: /휴업일|공휴일/.test(String(r.SBTR_DD_SC_NM || '')), g: flags.join('') });
-        });
-      try { cache.put(ck, JSON.stringify(list), 21600); } catch (e) { /* 크면 기억 안 함 */ }
-    }
-    list.forEach(function (e) {
-      if (e.date < from || e.date > to) return;
-      if (g >= 1 && g <= 6 && e.g && e.g.indexOf('Y') >= 0 && e.g.charAt(g - 1) !== 'Y') return;
-      out.push({ date: e.date, title: e.title, body: e.body, off: e.off });
+  var months = neisMonths_(from, to);
+  var list = [], vac = false;
+  months.forEach(function (m) {
+    neisMonth_(school, key, m).forEach(function (e) {
+      if (!neisMine_(e, g)) return;
+      if (e.v) { vac = true; return; }
+      if (e.date >= from && e.date <= to) list.push(e);
     });
   });
+  var out = neisMerge_(list);
+  if (vac) {
+    neisVacs_(school, key, months, g).forEach(function (v) {
+      var one = !key || v.from === v.to;   // 인증키가 없으면 몇 줄만 와서 끝을 알 수 없다
+      if (v.from >= from && v.from <= to) out.push({ date: v.from, title: v.title + (one ? '' : ' 시작'), body: one ? '' : v.from + ' ~ ' + v.to, off: false });
+      if (!one && v.to >= from && v.to <= to) out.push({ date: v.to, title: v.title + ' 끝', body: v.from + ' ~ ' + v.to, off: false });
+    });
+  }
+  out.forEach(function (e) { e.nk = e.date + '|' + e.title; });
   return out;
+}
+
+/**
+ * 학사일정 고치기 (선생님) { nk, date, title, body, off } · 달력에서 빼기 { nk, hide: true } · 다시 넣기 { nk, hide: false } · 원래대로 { nk, reset: true }
+ *  나이스 자료는 그대로 두고 우리 앱에서 보이는 것만 바꾼다. 학생 · 학부모 달력에도 똑같이 보인다
+ */
+function tNeisFix_(req) {
+  var nk = str_(req.nk, 90);
+  if (!isDay_(nk.slice(0, 10)) || nk.charAt(10) !== '|') fail_('어느 일정인지 알 수 없습니다. 새로 고쳐 주세요.');
+  var row = null;
+  if (!req.reset) {
+    var old = rows_('neisfix').filter(function (f) { return f.key === nk; })[0];
+    if (req.hide === true) {
+      row = { key: nk, date: old ? old.date : '', title: old ? old.title : '', body: old ? old.body : '', off: old ? old.off : '', hide: 'O', at: stamp_() };   // 고친 적이 없으면 비워 둔다
+    } else if (req.hide === false) {
+      if (old && old.date) row = { hide: '', at: stamp_() };   // 고친 것은 고친 대로 다시 보인다
+    } else {
+      if (!isDay_(req.date)) fail_('날짜를 골라 주세요.');
+      var title = str_(req.title, 60);
+      if (!title) fail_('제목을 적어 주세요.');
+      row = { key: nk, date: req.date, title: title, body: text_(req.body, 3000), off: req.off ? 'O' : '', hide: '', at: stamp_() };
+    }
+  }
+  withLock_(function () {
+    var had = toObjs_('neisfix', readSheet_('neisfix')).filter(function (f) { return f.key === nk; });
+    if (row && had.length) return update_('neisfix', had[0].id, row);
+    if (row) return insert_('neisfix', row);
+    had.forEach(function (f) { remove_('neisfix', f.id); });
+  });
+  return { nk: nk };
 }
 
 /** 급식 메뉴 다듬기 : 알레르기 번호 (1.2.5.) 와 기호를 뺀다 */
@@ -122,9 +245,10 @@ function neisMeals_(from, to) {
     if (hit) days = JSON.parse(hit);
     else {
       days = {};
-      neisAll_('mealServiceDietInfo', { ATPT_OFCDC_SC_CODE: school.atpt, SD_SCHUL_CODE: school.code, MLSV_FROM_YMD: neisYmd_(m + '-01'), MLSV_TO_YMD: neisYmd_(neisMonthEnd_(m)) }, key, key ? 1 : 12)
+      neisAll_('mealServiceDietInfo', { ATPT_OFCDC_SC_CODE: school.atpt, SD_SCHUL_CODE: school.code, MLSV_FROM_YMD: neisYmd_(m + '-01'), MLSV_TO_YMD: neisYmd_(neisMonthEnd_(m)) }, key, 1)
         .forEach(function (r) {
           var day = neisDay_(r.MLSV_YMD);
+          if ((days[day] || []).some(function (x) { return x.type === String(r.MMEAL_SC_NM || '급식'); })) return;   // 겹친 줄
           var dishes = String(r.DDISH_NM || '').split(/<br\s*\/?>/i).map(neisDish_).filter(String);
           (days[day] = days[day] || []).push({ type: String(r.MMEAL_SC_NM || '급식'), dishes: dishes, cal: String(r.CAL_INFO || '').trim() });
         });

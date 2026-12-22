@@ -311,7 +311,7 @@
     if (!days.length) return h('p.empty', '일정이 없습니다');
     var today = UB.today();
     return h('div', days.map(function (d) {
-      return h('div.day', h('div.d' + (d === today ? '.today' : ''), UB.md(d)), h('div.e', by[d].map(function (e) {
+      return h('div.day', h('div.d' + (d === today ? '.today' : '') + (by[d].some(function (e) { return e.off; }) ? '.offday' : ''), UB.md(d)), h('div.e', by[d].map(function (e) {
         var line = h('div', e.off ? h('span.tag.red', '쉬는 날') : e.kind === '학급' ? h('span.tag', '우리 반') : null, ' ', e.time ? h('b', e.time + ' ') : null, e.title, e.end ? h('span.small', ' ~ ' + UB.md(e.end)) : null,
           e.by ? h('span.small', ' · ' + e.by) : null, e.body ? h('div.small', UB.para(e.body)) : null);
         if (e.mine && onMine) return h('button.row.evmine', { type: 'button', onclick: function () { onMine(e); }, title: '내가 넣은 일정 : 눌러서 고치기' }, line, UB.icon('note'));

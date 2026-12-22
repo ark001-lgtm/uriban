@@ -13,7 +13,8 @@ function teacherActions_() {
     't.seatsShuffle': tSeatsShuffle_, 't.seatsApply': tSeatsApply_,
     't.students': tStudents_, 't.studentsPaste': tStudentsPaste_, 't.resetPw': tResetPw_, 't.newParent': tNewParent_,
     't.settings': tSettings_, 't.settingsSave': tSettingsSave_, 't.refresh': tRefresh_,
-    't.viewAs': tViewAs_, 't.school': tSchool_, 't.schoolAll': tSchoolAll_, 't.done': tDone_, 't.doneList': tDoneList_,
+    't.viewAs': tViewAs_, 't.school': tSchool_, 't.schoolAll': tSchoolAll_, 't.done': tDone_, 't.doneList': tDoneList_, 't.neisFix': tNeisFix_,
+    't.inbox': tInbox_, 't.inboxSet': tInboxSet_, 't.inboxPull': inboxPull_,
     't.accounts': tAccounts_, 't.accountsSave': tAccountsSave_, 't.accountReset': tAccountReset_, 't.accountsDel': tAccountsDel_,
     't.rooms': tRooms_, 't.chat': tChat_, 't.chatSend': tChatSend_, 't.attReqs': tAttReqs_, 't.attReqDo': tAttReqDo_,
     't.counsel': tCounsel_, 't.counselOpen': tCounselOpen_, 't.counselDel': tCounselDel_, 't.counselMemo': tCounselMemo_, 't.calEditor': tCalEditor_,
@@ -332,7 +333,11 @@ function tDoneList_() {
   var td = rows_('todos').filter(function (t) { return t.done === 'O'; }).map(function (t) {
     return { tab: 'todos', id: t.id, date: t.due, title: t.title, body: t.memo, kind: '할 일', done: true, doneAt: t.doneAt };
   });
-  return { list: ev.concat(td).sort(function (a, b) { return (a.doneAt || '') < (b.doneAt || '') ? 1 : -1; }).slice(0, 300) };
+  // 달력에서 뺀 학교 일정 (나이스) : 되돌리기만
+  var nf = rows_('neisfix').filter(function (f) { return f.hide === 'O'; }).map(function (f) {
+    return { tab: 'neis', id: f.key, date: f.date || f.key.slice(0, 10), title: f.title || f.key.slice(11), body: f.body, kind: '학교', done: true, doneAt: f.at };
+  });
+  return { list: ev.concat(td, nf).sort(function (a, b) { return (a.doneAt || '') < (b.doneAt || '') ? 1 : -1; }).slice(0, 300) };
 }
 function tDel_(req) {
   var tab = crudKey_(req.tab);
