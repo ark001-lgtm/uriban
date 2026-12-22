@@ -325,16 +325,19 @@ function meOf_(who) {
     me.sid = who.sid; me.no = who.no; me.name = who.name;
     me.first = who.r === 's' && who.sid !== DEMO_SID_ && !pwRec_(who.sid).h;
     me.board = false;   // 게시판은 쓰지 않음 (선생님과 1:1 대화로)
-    if (who.r === 'q') { me.lite = true; me.contact = false; me.meal = on_(c['급식 보이기']); return me; }   // 공지 · 일정만
+    if (who.r === 'q') { me.lite = true; me.contact = false; me.meal = on_(c['급식 보이기']) && feat_('meal'); me.off = featOff_(); return me; }   // 공지 · 일정만
     if (who.r === 's') {
       me.subjects = subjectsOf_(who);
       me.calEdit = canCal_(who);
-      me.att = on_(c['출결 신청']);
-      me.counsel = on_(c['상담 예약']);
+      me.att = attReqOn_();
+      me.counsel = counselOn_();
+      if (who.sid === DEMO_SID_) me.calEdit = feat_('classcal');   // 예시 학생 (화면 보기) : 모든 기능을 보이게
     }
   }
-  me.contact = on_(c['연락 받기']);
-  me.meal = on_(c['급식 보이기']);
+  me.contact = chatOn_();
+  me.meal = on_(c['급식 보이기']) && feat_('meal');
+  me.off = featOff_();
+  if (who.r === 't') { me.homeCards = str_(c['홈 칸'], 300); me.menuItems = str_(c['메뉴 칸'], 400); }
   return me;
 }
 

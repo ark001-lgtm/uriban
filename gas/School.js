@@ -127,7 +127,9 @@ function ktag_(hash) { return mac_('k|' + hash).slice(0, 12); }
 
 /** 학생이 열 수 있는 교과 앱 (계정이 있으면 셋 모두. 설정이 없거나 시트를 못 읽으면 빈 목록 — 우리 반 화면은 그대로 뜬다) */
 function subjectsOf_(who) {
-  if ((who.r !== 's' && who.r !== 'k') || !schoolOn_()) return [];
+  if ((who.r !== 's' && who.r !== 'k') || !schoolOn_() || !feat_('subj')) return [];
+  // 예시 학생 (선생님의 화면 보기) : 모든 교과 앱을 듣는 것으로 (열면 테스트 학생 화면)
+  if (who.sid === DEMO_SID_) return SCHOOL_APPS_.map(function (a) { return { id: a.id, name: a.name, desc: a.desc, icon: a.icon, test: true }; });
   try {
     if (!who.ku && schoolIds_().indexOf(',' + who.sid + ',') < 0) return [];
     return SCHOOL_APPS_.map(function (a) { return { id: a.id, name: a.name, desc: a.desc, icon: a.icon }; });
@@ -153,6 +155,11 @@ function subject_(req, who) {
   if (who.r !== 's' && who.r !== 'k') fail_('학생만 열 수 있습니다.');
   var a = SCHOOL_APPS_.filter(function (x) { return x.id === str_(req.app, 20); })[0];
   if (!a) fail_('알 수 없는 앱입니다.');
+  if (who.sid === DEMO_SID_) {   // 선생님의 화면 보기 (예시 학생) : 교과 앱의 테스트 학생 화면으로 (실제 학생 계정은 쓰지 않는다)
+    if (!who.ro) fail_('알 수 없는 학생입니다.');
+    var t = tSchool_({ app: a.id, role: 'test' }, who);
+    return { url: t.url, name: a.name, test: true };
+  }
   if (!schoolUser_(who.sid, true)) fail_('교과 앱 계정이 없습니다. 선생님께 말씀드려 주세요.');
   var payload = ['sso1', a.id, who.sid, String(Date.now() + SCHOOL_LINK_MS_), schoolNonce_()].join('.');
   console.log('교과 앱 열기 : ' + who.sid + ' → ' + a.id);
@@ -170,6 +177,7 @@ function schoolExec_(id) {
 function tSchool_(req, who) {
   var tab = SCHOOL_TEACHER_.filter(function (x) { return x.id === str_(req.app, 20); })[0];
   if (!tab) fail_('알 수 없는 앱입니다.');
+  if (!feat_('subj')) fail_('교과 업무를 숨겨 두었습니다. [설정 → 기능 켜고 끄기]에서 켜세요.');
   var role = req.role === 'test' ? 'test' : 'teacher';
   if (tab.view && role !== 'teacher') fail_('이 화면은 테스트 학생으로 열 수 없습니다.');
   var appId = tab.app || tab.id;
@@ -177,7 +185,14 @@ function tSchool_(req, who) {
   if (!url) fail_('교과 앱 주소가 아직 설정되지 않았습니다. (서버를 다시 올려야 합니다)');
   var payload = [appId, role, String(Date.now() + SCHOOL_LINK_MS_), schoolNonce_()].join('.');
   console.log('교과 업무 열기 : ' + tab.name + (role === 'test' ? ' (테스트 학생)' : ''));
-  return { url: url + '?hub=' + encodeURIComponent(payload + '.' + schoolSign_(payload)) + (tab.view ? '&view=' + tab.view : ''), name: tab.name };
+  // skin=ub : 우리 반 앱 안에서 열 때 우리 반 앱과 같은 모양으로 (교과 앱이 읽는다)
+  return { url: url + '?hub=' + encodeURIComponent(payload + '.' + schoolSign_(payload)) + (tab.view ? '&view=' + tab.view : '') + '&skin=ub', name: tab.name };
+}
+/** 교과 업무 미리 열기 : 세 앱의 교사 화면 링크를 한 번에 (홈이 뜬 뒤 화면 뒤에서 미리 띄워 둔다) */
+function tSchoolAll_(req, who) {
+  var links = {};
+  SCHOOL_APPS_.forEach(function (a) { links[a.id] = tSchool_({ app: a.id }, who).url; });
+  return { links: links };
 }
 /** 선생님 메뉴에 보일 교과 앱 (설정이 없으면 빈 목록) */
 function tSchoolList_() {

@@ -148,9 +148,10 @@ function neisGen_() { return props_().getProperty('neis:gen') || '0'; }
 /** 저녁 7시 : 내일 학급 일정이 있으면 학생 · 학부모에게 (나이스 휴업일 · 공휴일도) */
 function tomorrowPush_() {
   var day = addDays_(today_(), 1);
+  if (!feat_('classcal')) return;
   var items = rows_('events', true).filter(function (e) {
     var end = isDay_(e.end) && e.end > e.date ? e.end : e.date;
-    return e.target !== '선생님' && isDay_(e.date) && e.date <= day && end >= day;
+    return e.target !== '선생님' && e.done !== 'O' && isDay_(e.date) && e.date <= day && end >= day;
   }).map(function (e) { return e.title; });
   try { neisEvents_(day, day).forEach(function (e) { if (e.off || items.length) items.push(e.title); }); } catch (e) { /* 나이스가 안 되면 학급 일정만 */ }
   if (!items.length) return;
@@ -163,7 +164,7 @@ function tomorrowPush_() {
 function todoPush_() {
   var day = today_();
   var due = rows_('todos', true).filter(function (t) { return t.done !== 'O' && t.due && t.due <= day; });
-  var ev = rows_('events', true).filter(function (e) { return e.date === day && e.target === '선생님'; })
+  var ev = rows_('events', true).filter(function (e) { return e.date === day && e.target === '선생님' && e.done !== 'O'; })
     .sort(function (a, b) { return (a.time || '') < (b.time || '') ? -1 : 1; });
   if (!due.length && !ev.length) return;
   var head = [ev.length ? '오늘 일정 ' + ev.length + '개' : '', due.length ? '할 일 ' + due.length + '개' : ''].filter(String).join(' · ');

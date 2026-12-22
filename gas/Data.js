@@ -22,7 +22,10 @@ var TABS_ = {
     title: '연락', cols: [['id', 'ID'], ['at', '시각'], ['sid', '학번'], ['name', '이름'], ['who', '누가'], ['kind', '종류'], ['date', '날짜'],
       ['text', '내용'], ['done', '확인'], ['reply', '선생님 답']],
   },
-  events: { title: '학급 일정', cols: [['id', 'ID'], ['date', '날짜'], ['end', '끝'], ['title', '제목'], ['body', '내용'], ['target', '대상'], ['time', '시각'], ['by', '넣은 사람']] },
+  events: {
+    title: '학급 일정', cols: [['id', 'ID'], ['date', '날짜'], ['end', '끝'], ['title', '제목'], ['body', '내용'], ['target', '대상'], ['time', '시각'], ['by', '넣은 사람'],
+      ['done', '완료'], ['doneAt', '완료 시각']],
+  },
   todos: {
     title: '교무수첩', cols: [['id', 'ID'], ['title', '할 일'], ['memo', '메모'], ['due', '마감'], ['tag', '분류'], ['important', '중요'],
       ['done', '완료'], ['doneAt', '완료 시각'], ['created', '만든 시각']],
@@ -60,7 +63,7 @@ var SETTINGS_ = [
   ['학년', '', '숫자만 (예 : 2). 나이스 학사일정에서 우리 학년 행사만 고릅니다'],
   ['반', '', '숫자만 (예 : 3)'],
   ['담임 이름', '', '학생 · 학부모 화면에 보입니다 (예 : 김○○ 선생님)'],
-  ['나이스 인증키', '', 'open.neis.go.kr 에서 무료로 받습니다. 비워 두면 학사일정 · 급식을 조금만 가져옵니다'],
+  ['나이스 인증키', '', 'open.neis.go.kr (나이스 교육정보 개방 포털) → 로그인 → 마이페이지 → 인증키 신청에서 무료로 받습니다. 비워 두어도 되지만 한 번에 조금씩만 가져옵니다'],
   ['급식 보이기', '켬', '켬 / 끔'],
   ['건의함', '끔', '(쓰지 않음 · 선생님과 대화로 바뀜)'],
   ['자유게시판', '끔', '(쓰지 않음)'],
@@ -70,6 +73,9 @@ var SETTINGS_ = [
   ['학급 달력 지정인', '', '선생님 말고 학급 달력에 일정을 넣을 수 있는 학생 (번호, 쉼표로. 예 : 3, 15). [학생 명단]에서 고를 수 있습니다'],
   ['내일 일정 알림', '켬', '다음 날 학급 일정이 있으면 저녁 7시에 학생 · 학부모에게 알림 : 켬 / 끔'],
   ['할 일 아침 알림', '켬', '오늘까지인 교무수첩 할 일을 아침 7시 30분에 선생님께 알림 : 켬 / 끔'],
+  ['숨긴 기능', '', '선생님 · 학생 · 학부모 화면에서 모두 숨길 기능 (쉼표로) : 대화, 출결, 상담, 학급 달력, 급식, 교과 업무, 알림 보내기, 화면 보기. 앱 [설정 → 기능 켜고 끄기]에서 고릅니다'],
+  ['홈 칸', '', '선생님 홈에 보일 칸과 차례 (쉼표로). 비우면 기본. 앱 [설정 → 홈 꾸미기]에서 고릅니다'],
+  ['메뉴 칸', '', '선생님 옆 메뉴에 보일 것과 차례 (쉼표로). 비우면 기본. 앱 [설정 → 옆 메뉴 꾸미기]에서 고릅니다'],
   ['선생님 알림 내용', '숨김', '선생님 기기 알림에 학생 이름 · 내용을 보일지 : 숨김 (수업 화면에 떠도 안전) / 보임'],
   ['학부모 이름 로그인', '켬', '학부모가 학번과 학생 이름으로 들어와 공지 · 일정만 봅니다 (출결 · 대화는 학부모 링크로) : 켬 / 끔'],
   ['자리 크기', '6x6', '자리 바꾸기 : 줄 수 x 한 줄의 자리 수 (칠판 쪽이 1줄, 칠판을 볼 때 왼쪽이 1칸)'],
@@ -80,6 +86,25 @@ var SETTINGS_ = [
   ['자리 떨어뜨리기', '', '짝 · 앞뒤 · 옆이 되지 않게 할 두 학생 번호. 예 : 4/9, 12/20'],
   ['자리 같은 짝 피하기', '켬', '지난 두 번의 짝과 다시 짝이 되지 않게 : 켬 / 끔'],
 ];
+
+/**
+ * 기능 숨기기 (2026-12-22 선생님 요청) : 설정 '숨긴 기능'에 적은 기능은 선생님 메뉴 · 홈과 학생 · 학부모 화면에서 모두 사라지고,
+ * 학생 · 학부모가 그 기능을 부르면 서버가 막는다. 공지 · 가정통신문은 앱의 바탕이라 숨기지 않는다.
+ */
+var FEATS_ = { chat: '대화', att: '출결', counsel: '상담', classcal: '학급 달력', meal: '급식', subj: '교과 업무', push: '알림 보내기', view: '화면 보기' };
+/** 숨긴 기능 id 목록 */
+function featOff_() {
+  var names = String(settings_()['숨긴 기능'] || '').split(/\s*[,，\/]\s*/).map(function (x) { return x.trim(); }).filter(String);
+  return Object.keys(FEATS_).filter(function (k) { return names.indexOf(FEATS_[k]) >= 0; });
+}
+function feat_(id) { return featOff_().indexOf(id) < 0; }
+/** 학생 · 학부모 요청 → 그 요청이 속한 기능 (숨기면 막는다) */
+var FEAT_ACTS_ = {
+  chat: 'chat', chatSend: 'chat', contact: 'chat', contacts: 'chat',
+  attendance: 'att', attReqs: 'att', attReqSend: 'att', attReqCancel: 'att',
+  counsel: 'counsel', counselBook: 'counsel', counselCancel: 'counsel',
+  calSave: 'classcal', calDel: 'classcal', subject: 'subj',
+};
 
 var MEMO_ = {};     // 요청 하나 안에서 다시 읽지 않게
 var CACHE_SEC_ = 21600, CHUNK_ = 90000;   // 6시간 (구글 기억이 허락하는 가장 긴 시간)
@@ -246,7 +271,7 @@ function warm_() {
   try { seatGrid_(); } catch (e) { console.error('미리 읽기 자리', e); }
   var day = today_();
   try { neisEvents_(day.slice(0, 8) + '01', addDays_(day, 40)); } catch (e) { /* 나이스가 잠깐 안 돼도 된다 */ }
-  try { if (on_(settings_()['급식 보이기'])) neisMeals_(day, addDays_(day, 13)); } catch (e) { /* 위와 같다 */ }
+  try { if (on_(settings_()['급식 보이기']) && feat_('meal')) neisMeals_(day, addDays_(day, 13)); } catch (e) { /* 위와 같다 */ }
 }
 
 /** 큰 값은 90KB 씩 나눠 기억한다 (구글 기억 한 칸은 100KB 까지) */

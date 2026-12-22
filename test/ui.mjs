@@ -279,49 +279,75 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   check(S(srv.call('t.counsel', {}, T)).list.length === 7, '상담 시간 열기 : 3칸 더 (모두 7칸)');
   await page.waitForTimeout(400);
   await shot(page, '26-선생님-상담-PC');
-  // 교무수첩 : 한 줄로 넣기 (일정 · 할 일) → 바로 보이고 서버에도
+  // 교무수첩 [일정] : 한 줄로 넣기 (일정 · 메모 둘만, 할 일 구분 없음) → 바로 보이고 서버에도
   await page.goto('https://app.test/uriban/t/#todos'); await settle(page);
   await page.waitForSelector('text=학생 기초 조사서 걷기');
-  await page.fill('.nbquick .qinput', '내일 3시 학부모 상담 #상담');
-  check(/오후 3시/.test(await page.innerText('.nbquick')) && /일정/.test(await page.innerText('.qpill.on')), '빠른 추가 : 시각을 알아보고 일정으로 고름');
+  check(!(await page.$('.qpill:has-text("할 일")')) && /일정/.test(await page.innerText('.nbseg a.on')), '일정 · 할 일 구분 없음 (빠른 추가는 일정 · 메모만, 첫 탭은 일정)');
+  await page.fill('.nbquick .qinput', '내일 3시 학부모 상담');
+  check(/오후 3시/.test(await page.innerText('.nbquick')) && /일정/.test(await page.innerText('.qpill.on')), '빠른 추가 : 시각을 알아보고 일정으로');
   await shot(page, '20-선생님-교무수첩-빠른추가-PC');
   const before = srv.hits;
   await page.press('.nbquick .qinput', 'Enter');
-  await page.waitForSelector('main .ev:has-text("학부모 상담")', { timeout: 300 }).catch((e) => dump(page, e));
+  await page.waitForSelector('main .todo:has-text("학부모 상담")', { timeout: 300 }).catch((e) => dump(page, e));
   check(true, '빠른 추가 : 일정이 기다림 없이 바로 보임');
   await page.waitForFunction(() => !/저장 중/.test(document.querySelector('main').innerText), null, { timeout: 8000 });
   const ev = S(srv.call('t.list', { tab: 'events' }, T)).list.find((e) => e.title === '학부모 상담');
   check(ev && ev.time === '15:00' && ev.target === '선생님', '빠른 추가 : 서버에 "나만 보기" 일정 15:00 으로 저장 ' + JSON.stringify(ev));
   check(srv.hits - before === 1, '빠른 추가 : 서버는 한 번만 부름 (' + (srv.hits - before) + ')');
-  await page.fill('.nbquick .qinput', '금요일까지 생기부 마감 !');
+  await page.fill('.nbquick .qinput', '생기부 마감 확인');
   await page.press('.nbquick .qinput', 'Enter');
-  await page.waitForSelector('main .todo:has-text("생기부 마감")', { timeout: 300 }).catch((e) => dump(page, e));
+  await page.waitForSelector('main .todo:has-text("생기부 마감 확인")', { timeout: 300 }).catch((e) => dump(page, e));
   await page.waitForFunction(() => !/저장 중/.test(document.querySelector('main').innerText), null, { timeout: 8000 });
-  const td = S(srv.call('t.list', { tab: 'todos' }, T)).list.find((t) => t.title === '생기부 마감');
-  check(td && td.important && /^\d{4}-\d\d-\d\d$/.test(td.due), '빠른 추가 : 할 일 (마감 · 중요) 저장 ' + JSON.stringify(td && { due: td.due, important: td.important }));
+  const pageToday = await page.evaluate(() => UB.today());
+  const ev2 = S(srv.call('t.list', { tab: 'events' }, T)).list.find((e) => e.title === '생기부 마감 확인');
+  check(ev2 && ev2.date === pageToday, '빠른 추가 : 날짜를 안 적으면 오늘 일정으로 ' + JSON.stringify(ev2 && ev2.date));
+  // 완료 : 네모를 누르면 달력에서만 빠지고 [완료한 일]에 남음 (되돌리기 6초)
   await page.click('main .todo:has-text("학생 기초 조사서 걷기") input[type=checkbox]');
   await page.waitForSelector('main .todo:has-text("학생 기초 조사서 걷기")', { state: 'detached', timeout: 500 });
   await page.waitForSelector('#toast.act .tact');
   await page.waitForTimeout(600);
-  check(!S(srv.call('t.list', { tab: 'todos' }, T)).list.some((t) => t.title === '학생 기초 조사서 걷기') && !(await page.$('details.donebox')), '할 일 끝냄 : 줄을 긋지 않고 지움 (서버에서도)');
-  await shot(page, '21-선생님-교무수첩-할일-PC');
+  const doneNow = () => S(srv.call('t.doneList', {}, T)).list.map((x) => x.title);
+  const until = async (fn, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await new Promise((r) => setTimeout(r, 100)); } return fn(); };
+  check(await until(() => doneNow().includes('학생 기초 조사서 걷기')), '완료 : 자료는 남고 [완료한 일]에 들어감 (목록에서는 빠짐)');
+  await shot(page, '21-선생님-교무수첩-일정-PC');
   await page.click('#toast .tact');
   await page.waitForSelector('main .todo:has-text("학생 기초 조사서 걷기")');
-  await page.waitForFunction(() => !/저장 중/.test(document.querySelector('main').innerText), null, { timeout: 8000 });
-  check(S(srv.call('t.list', { tab: 'todos' }, T)).list.some((t) => t.title === '학생 기초 조사서 걷기'), '[되돌리기]를 누르면 다시 들어옴');
+  await page.waitForTimeout(800);
+  check(!doneNow().includes('학생 기초 조사서 걷기'), '[되돌리기]를 누르면 다시 일정으로');
+  await page.click('main .todo:has-text("생기부 진로 희망 입력") input[type=checkbox]');
+  await page.waitForTimeout(800);
+  await page.click('.nbseg a:has-text("완료한 일")');
+  await page.waitForSelector('main li:has-text("생기부 진로 희망 입력") button:has-text("되돌리기")');
+  check(true, '교무수첩 [완료한 일] : 완료한 것이 보임 (되돌리기 · 지우기)');
+  await shot(page, '21d-선생님-완료한일-PC');
+  // 달력 : 날을 누르면 넣는 창 (일정 · 할 일 고르는 칸 없음)
   await page.click('.nbseg a:has-text("달력")');
   await page.waitForSelector('.cal7 .cell');
   check(/교무수첩/.test(await page.innerText('.calmode button.on')), '교무수첩 달력은 처음에 "교무수첩" 보기');
   await page.click('.cal7 .cell.today', { position: { x: 10, y: 10 } });
   await page.waitForSelector('.modal h3:has-text("이날 넣기")');
+  check(!(await page.$('.modal label:has-text("할 일")')), '넣는 창에 일정 · 할 일 고르는 칸 없음');
   await page.fill('.modal input[aria-label="제목"]', '진로 상담 자료 준비');
-  await page.click('.modal label:has-text("할 일")');
   await shot(page, '22-선생님-교무수첩-달력-넣기-PC');
   await page.click('.modal button[type=submit]');
   await page.waitForSelector('.modal', { state: 'detached' });
-  await page.waitForSelector('.cal7 .cell.today button.it.td:has-text("진로 상담 자료 준비")');
+  await page.waitForSelector('.cal7 .cell.today button.it:has-text("진로 상담 자료 준비")');
   await page.waitForFunction(() => !/저장 중/.test(document.querySelector('main').innerText), null, { timeout: 8000 });
-  check(S(srv.call('t.list', { tab: 'todos' }, T)).list.some((t) => t.title === '진로 상담 자료 준비'), '달력에서 날을 누르고 바로 할 일 넣기');
+  check(S(srv.call('t.list', { tab: 'events' }, T)).list.some((t) => t.title === '진로 상담 자료 준비'), '달력에서 날을 누르고 바로 일정 넣기');
+  // 일정을 누르면 [고치기] [✓ 완료] [지우기] : 지우기는 두 번 눌러 자료까지
+  await page.click('.cal7 .cell.today button.it:has-text("진로 상담 자료 준비")');
+  await page.waitForSelector('.modal .itembtns');
+  const btnText = await page.innerText('.modal .itembtns');
+  check(/고치기/.test(btnText) && /완료/.test(btnText) && /지우기/.test(btnText), '일정 창 : [고치기] [✓ 완료] [지우기]');
+  await shot(page, '22e-선생님-일정창-PC');
+  const delBtn = await page.$('.modal .itembtns button:has-text("지우기")');
+  await delBtn.click();
+  await page.waitForTimeout(800);
+  await delBtn.click();
+  await page.waitForSelector('.modal', { state: 'detached' });
+  await page.waitForSelector('.cal7 .cell.today button.it:has-text("진로 상담 자료 준비")', { state: 'detached', timeout: 3000 });
+  await page.waitForTimeout(800);
+  check(!S(srv.call('t.list', { tab: 'events' }, T)).list.some((t) => t.title === '진로 상담 자료 준비') && !doneNow().includes('진로 상담 자료 준비'), '지우기 : 자료까지 지움 (완료한 일에도 없음)');
   await shot(page, '22-선생님-교무수첩-달력-PC');
   await page.click('.nbseg a:has-text("메모")');
   await page.click('button:has-text("새 메모")');
@@ -340,42 +366,57 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   check(/교우 관계/.test(S(srv.call('t.list', { tab: 'notes' }, T)).list.find((n) => n.id === note.id).body), '메모 : 쓰다가 바로 나가도 저장');
   await shot(page, '24-선생님-교무수첩-메모목록-PC');
   await page.goto('https://app.test/uriban/t/#home'); await settle(page);
-  check(await page.$('main .quick .qinput') !== null, '홈에도 교무수첩 빠른 추가 칸');
-  // 홈 맨 위 달력 : 이번 달 · 오늘을 골라 둠 · 고른 날에 바로 넣으면 달력 · 서버에 들어감 · 다음 달로
+  // 홈 : 달력 + 옆에 메모 (고른 날 칸 · 빠른 추가 없음), 급식 칸
   {
     await page.waitForSelector('.calcard .cal7 .cell');
+    check(!(await page.$('main .quick')) && !(await page.$('.daycard')), '홈 : 고른 날 칸 · 빠른 추가 없음');
+    check(await page.$('.bento > .memocard') !== null, '홈 : 달력 옆에 메모');
+    await page.fill('.memocard .memopad', '내일 아침 체육복 챙기라고 말하기');
+    await page.waitForFunction(() => /저장함/.test(document.querySelector('.memofoot').innerText), null, { timeout: 8000 }).catch((e) => dump(page, e));
+    const hm = S(srv.call('t.list', { tab: 'notes' }, T)).list.find((n) => n.title === '홈 메모');
+    check(hm && /체육복/.test(hm.body), '홈 메모 : 적는 대로 저장 (교무수첩 메모에도)');
+    const mealText = await page.innerText('.mealcard');
+    check(/급식/.test(mealText) && /현미밥|다음 급식/.test(mealText), '홈 : 급식 칸 (' + mealText.replace(/\s+/g, ' ').slice(0, 60) + ')');
     const today = await page.evaluate(() => UB.today());
     const ym = today.slice(0, 7);
     check(await page.$eval('.bento > .card', (e) => e.classList.contains('calcard')), '홈 맨 위가 달력');
     check((await page.innerText('.calcard h2')).trim() === +ym.slice(0, 4) + '년 ' + +ym.slice(5, 7) + '월', '달력은 이번 달');
-    check(await page.$('.calcard .cell.today.sel') !== null && /오늘/.test(await page.innerText('.daycard .head')), '처음에는 오늘을 골라 둠');
+    check(await page.$('.calcard .cell.today.sel') !== null, '처음에는 오늘을 골라 둠');
     const day = ym + (today.slice(8) === '15' ? '-16' : '-15');
     const label = await page.evaluate((d) => UB.dayLabel(d), day);
     await page.click('.calcard .cell[aria-label^="' + label + '"]', { position: { x: 10, y: 10 } });
     await page.waitForSelector('.modal');
-    check((await page.innerText('.modal .mhead')).includes(label) && (await page.innerText('.daycard .head')).includes(label), '날을 누르면 그날 넣기 창 (옆에도 그날)');
+    check((await page.innerText('.modal .mhead')).includes(label), '날을 누르면 그날 넣기 창');
     await page.fill('.modal input[aria-label="제목"]', '면담 준비 회의');
     await page.fill('.modal input[type=time]', '16:00');
     await page.fill('.modal textarea', '자료 : https://docs.example.com/meeting');
     await page.click('.modal button[type=submit]');
     await page.waitForSelector('.calcard .cell.sel >> text=면담 준비 회의');
-    await page.waitForTimeout(800);
     const last = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).toISOString().slice(0, 10);
-    const evs = S(srv.call('calendar', { from: ym + '-01', to: last }, T)).events;
+    const evNow = () => S(srv.call('calendar', { from: ym + '-01', to: last }, T)).events;
+    await until(() => evNow().some((e) => e.title === '면담 준비 회의'), 8000);
+    await page.waitForFunction(() => !/저장 중/.test(document.querySelector('main').innerText), null, { timeout: 8000 }).catch(() => {});
+    const evs = evNow();
     check(evs.some((e) => e.date === day && e.time === '16:00' && e.title === '면담 준비 회의'), '고른 날에 넣은 일정이 서버에 (날짜 · 시각)');
-    check((await page.innerText('.daycard')).includes('면담 준비 회의'), '넣은 일정이 그날 목록에도');
     await shot(page, '10c-선생님-홈-달력-PC');
+    await page.waitForSelector('.calcard .cell.sel button.it:has-text("면담 준비 회의")');
     await page.click('.calcard .cell.sel button.it:has-text("면담 준비 회의")');
     await page.waitForSelector('.modal .mbody a[href="https://docs.example.com/meeting"]');
     check(/오후 4시/.test(await page.innerText('.modal .mmeta')), '일정을 누르면 자세히 (시각 · 누를 수 있는 주소)');
     await shot(page, '10d-선생님-일정자세히-PC');
-    await page.keyboard.press('Escape');
+    await page.click('.modal .itembtns button:has-text("완료")');
     await page.waitForSelector('.modal', { state: 'detached' });
+    await page.waitForSelector('.calcard .cell.sel button.it:has-text("면담 준비 회의")', { state: 'detached', timeout: 1000 });
+    await page.waitForTimeout(800);
+    check(doneNow().includes('면담 준비 회의') && S(srv.call('t.list', { tab: 'events' }, T)).list.some((e) => e.title === '면담 준비 회의'), '[✓ 완료] : 달력에서만 빠지고 자료는 남음');
+    await page.click('#toast .tact');
+    await page.waitForSelector('.calcard .cell.sel button.it:has-text("면담 준비 회의")');
+    await page.waitForTimeout(800);
     for (const m of ['교무수첩', '학급 달력', '모두']) {
       await page.click('.calcard .calmode button:has-text("' + m + '")');
       await page.waitForSelector('.calcard .calmode button.on:has-text("' + m + '")');
       const txt = await page.innerText('.calcard .cal7');
-      if (m === '교무수첩') check(!/학급 회의/.test(txt) && /면담 준비 회의/.test(txt), '보기 "교무수첩" : 나만 보기 · 할 일 (학급 일정 빠짐)');
+      if (m === '교무수첩') check(!/학급 회의/.test(txt) && /면담 준비 회의/.test(txt), '보기 "교무수첩" : 나만 보기 (학급 일정 빠짐)');
       if (m === '학급 달력') check(/학급 회의/.test(txt) && !/면담 준비 회의/.test(txt), '보기 "학급 달력" : 학생 · 학부모가 보는 것만');
     }
     await page.click('.calcard [aria-label="다음 달"]');
@@ -383,6 +424,39 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
     await page.waitForFunction((t) => document.querySelector('.calcard h2').innerText.trim() === t, +next.slice(0, 4) + '년 ' + +next.slice(5, 7) + '월');
     await page.waitForSelector('.calcard .cal7 .cell');
     check(true, '다음 달로 넘김');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.click('.calcard [aria-label="이전 달"]').catch(() => {});
+    await page.waitForTimeout(300);
+    await shot(page, '10-선생님-홈-PC');
+  }
+  // 설정 : 기능 켜고 끄기 (선생님 · 학생 · 학부모 모두) · 홈 꾸미기
+  {
+    await page.goto('https://app.test/uriban/t/#settings'); await settle(page);
+    await page.waitForSelector('#feat .switch');
+    await shot(page, '27-선생님-설정-기능-PC');
+    await page.click('#feat .switch[aria-label="출결"]');
+    await page.waitForFunction(() => /출결 기능을 숨겼습니다/.test(document.getElementById('toast').innerText), null, { timeout: 8000 });
+    check(!(await page.$('#side a[data-k="#att"]')), '출결을 숨기면 옆 메뉴에서 빠짐');
+    const offSet = S(srv.call('t.settings', {}, T)).list.find((x) => x.key === '숨긴 기능');
+    check(offSet && offSet.value === '출결', '서버 설정에 저장 (학생 · 학부모도 숨김) ' + JSON.stringify(offSet && offSet.value));
+    await page.goto('https://app.test/uriban/t/#att'); await settle(page);
+    await page.waitForSelector('text=숨겨 둔 기능입니다');
+    check(true, '숨긴 기능 주소로 가면 "숨겨 둔 기능"');
+    await page.goto('https://app.test/uriban/t/#settings'); await settle(page);
+    await page.waitForSelector('#feat .switch[aria-label="출결"]');
+    await page.click('#feat .switch[aria-label="출결"]');
+    await page.waitForFunction(() => /출결 기능을 다시 켰습니다/.test(document.getElementById('toast').innerText), null, { timeout: 8000 });
+    check(await page.$('#side a[data-k="#att"]') !== null, '다시 켜면 메뉴에 돌아옴');
+    await page.click('#home .olist label:has-text("빠른 실행") input');
+    await page.click('#home button:has-text("홈 저장")');
+    await page.waitForFunction(() => /홈을 바꿨습니다/.test(document.getElementById('toast').innerText), null, { timeout: 8000 });
+    await shot(page, '27b-선생님-설정-홈꾸미기-PC');
+    await page.goto('https://app.test/uriban/t/#home'); await settle(page);
+    await page.waitForSelector('.calcard');
+    check(!(await page.$('.qrun')), '홈 꾸미기 : 끈 칸(빠른 실행)은 홈에서 빠짐');
+    await page.goto('https://app.test/uriban/t/#settings/home'); await settle(page);
+    await page.click('#home button:has-text("처음대로")');
+    await page.waitForFunction(() => /처음대로 되돌렸습니다/.test(document.getElementById('toast').innerText), null, { timeout: 8000 });
   }
   check(page.errors.length === 0, '선생님 PC 화면 오류 없음 ' + page.errors.join(' | '));
   await page.setViewportSize(LAPTOP);
@@ -759,10 +833,10 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   check((await tp.$$eval('#acc .acct tbody tr', (r) => r.length)) === 1, '학번 · 이름 찾기');
   // 1234 로 되돌리기 (최수업은 위에서 비밀번호를 바꿨다)
   await tp.waitForTimeout(800);   // 저장한 뒤 서버의 새 자료로 한 번 더 그려진다 : 다 그려진 뒤 누른다
-  const rb = await tp.$('#acc tr:has-text("최수업") button:has-text("1234로")');   // 한 번 누르면 글자가 바뀐다 (두 번 눌러 확인)
+  const rb = await tp.$('#acc tr:has-text("최수업") button:has-text("비밀번호 초기화")');   // 한 번 누르면 글자가 바뀐다 (두 번 눌러 확인)
   await rb.click(); await rb.click();
-  await tp.waitForFunction(() => /1234 로 되돌렸습니다/.test(document.getElementById('toast').textContent), null, { timeout: 10000 });
-  check(cellOf('10101', '비밀번호') === sha('1234'), '교과 비밀번호 1234 로 되돌리기');
+  await tp.waitForFunction(() => /비밀번호를 초기화했습니다/.test(document.getElementById('toast').textContent), null, { timeout: 10000 });
+  check(cellOf('10101', '비밀번호') === sha('1234'), '교과 비밀번호 초기화 (1234)');
   await tp.fill('#acc input[type=search]', '');
   await tp.click('#acc .seg label:has-text("전체")');
   // 여러 명 고르기 → 과목 더하기 → 지우기

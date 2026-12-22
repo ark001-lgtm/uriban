@@ -23,7 +23,7 @@ function burst_(k, n) {
 
 /* ───────── 1:1 대화 ───────── */
 
-function chatOn_() { return on_(settings_()['연락 받기']); }
+function chatOn_() { return on_(settings_()['연락 받기']) && feat_('chat'); }
 function readKey_(side, sid, w) { return 'cr:' + side + ':' + sid + '|' + w; }
 function readAt_(side, sid, w) { return props_().getProperty(readKey_(side, sid, w)) || ''; }
 function markRead_(side, sid, w, at) { if (at && at > readAt_(side, sid, w)) props_().setProperty(readKey_(side, sid, w), at); }
@@ -107,7 +107,7 @@ function tChatSend_(req) {
 
 var REQ_TYPES_ = ['결석', '지각', '조퇴', '결과'];
 var REQ_WHY_ = ['아파서', '집안 사정', '기타'];
-function attReqOn_() { return on_(settings_()['출결 신청']); }
+function attReqOn_() { return on_(settings_()['출결 신청']) && feat_('att'); }
 function attReqOut_(a) { return { id: a.id, at: a.at, date: a.date, type: a.type, why: a.why, period: a.period, text: a.text, state: a.state || '신청', reply: a.reply }; }
 
 function attReqs_(req, who) {
@@ -179,7 +179,7 @@ function tAttReqDo_(req) {
 
 /* ───────── 상담 예약 ───────── */
 
-function counselOn_() { return on_(settings_()['상담 예약']); }
+function counselOn_() { return on_(settings_()['상담 예약']) && feat_('counsel'); }
 function slotStart_(c) { return parseStamp_(c.date + ' ' + c.time); }
 function counselMine_(c, who) {
   return { id: c.id, date: c.date, time: c.time, end: c.end, place: c.place, mine: c.sid === who.sid, taken: !!c.sid && c.sid !== who.sid, topic: c.sid === who.sid ? c.topic : '' };
@@ -293,7 +293,7 @@ function calEditors_() {
   });
   return out;
 }
-function canCal_(who) { return who.r === 's' && !!calEditors_()[who.sid]; }
+function canCal_(who) { return who.r === 's' && feat_('classcal') && !!calEditors_()[who.sid]; }
 /** 지정인 : 학급 달력에 넣기 · 고치기 (자기가 넣은 것만) */
 function calSave_(req, who) {
   if (!canCal_(who)) fail_('선생님이 고른 학생만 학급 달력에 일정을 넣을 수 있습니다.');

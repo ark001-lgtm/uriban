@@ -13,7 +13,7 @@ function teacherActions_() {
     't.seatsShuffle': tSeatsShuffle_, 't.seatsApply': tSeatsApply_,
     't.students': tStudents_, 't.studentsPaste': tStudentsPaste_, 't.resetPw': tResetPw_, 't.newParent': tNewParent_,
     't.settings': tSettings_, 't.settingsSave': tSettingsSave_, 't.refresh': tRefresh_,
-    't.viewAs': tViewAs_, 't.school': tSchool_,
+    't.viewAs': tViewAs_, 't.school': tSchool_, 't.schoolAll': tSchoolAll_, 't.done': tDone_, 't.doneList': tDoneList_,
     't.accounts': tAccounts_, 't.accountsSave': tAccountsSave_, 't.accountReset': tAccountReset_, 't.accountsDel': tAccountsDel_,
     't.rooms': tRooms_, 't.chat': tChat_, 't.chatSend': tChatSend_, 't.attReqs': tAttReqs_, 't.attReqDo': tAttReqDo_,
     't.counsel': tCounsel_, 't.counselOpen': tCounselOpen_, 't.counselDel': tCounselDel_, 't.counselMemo': tCounselMemo_, 't.calEditor': tCalEditor_,
@@ -313,6 +313,27 @@ function tSave_(req) {
   });
   return { row: tab === 'todos' ? todoOut_(saved) : tab === 'notes' ? noteOut_(saved) : saved };
 }
+/**
+ * 완료 (2026-12-22 선생님 요청) : 달력에서만 빠지고 자료는 남는다 → 교무수첩 [완료한 일]에서 보고 되돌리거나 지운다.
+ * { tab : events · todos, id, done : true(완료) · false(되돌리기) }
+ */
+function tDone_(req) {
+  var tab = req.tab === 'todos' ? 'todos' : 'events';
+  var id = str_(req.id, 20);
+  var done = req.done !== false;
+  var row = withLock_(function () { return update_(tab, id, { done: done ? 'O' : '', doneAt: done ? stamp_() : '' }); });
+  if (!row) fail_('없는 줄입니다. 새로 고쳐 주세요.');
+  return { row: tab === 'todos' ? todoOut_(row) : doneEv_(row) };
+}
+function doneEv_(e) { return { id: e.id, date: e.date, end: e.end, time: e.time, title: e.title, body: e.body, kind: e.target === '선생님' ? '선생님만' : '학급', done: e.done === 'O', doneAt: e.doneAt }; }
+/** 완료한 일 (일정 · 예전 할 일) : 최근에 완료한 것부터 300개 */
+function tDoneList_() {
+  var ev = rows_('events').filter(function (e) { return e.done === 'O'; }).map(function (e) { var o = doneEv_(e); o.tab = 'events'; return o; });
+  var td = rows_('todos').filter(function (t) { return t.done === 'O'; }).map(function (t) {
+    return { tab: 'todos', id: t.id, date: t.due, title: t.title, body: t.memo, kind: '할 일', done: true, doneAt: t.doneAt };
+  });
+  return { list: ev.concat(td).sort(function (a, b) { return (a.doneAt || '') < (b.doneAt || '') ? 1 : -1; }).slice(0, 300) };
+}
 function tDel_(req) {
   var tab = crudKey_(req.tab);
   var ok = withLock_(function () { return remove_(tab, str_(req.id, 20)); });
@@ -513,7 +534,7 @@ function tSettings_() {
     sheet: book_().getUrl(), version: VERSION,
   };
 }
-function tSettingsSave_(req) {
+function tSettingsSave_(req, who) {
   var v = req.values || {};
   var have = rows_('settings', true).map(function (r) { return r.key; });
   var known = {};
@@ -521,7 +542,7 @@ function tSettingsSave_(req) {
   var changed = 0;
   withLock_(function () {
     Object.keys(v).forEach(function (k) {
-      var val = str_(v[k], k === '나이스 인증키' ? 64 : 200);
+      var val = str_(v[k], k === '나이스 인증키' ? 64 : 400);
       if (have.indexOf(k) >= 0) update_('settings', k, { value: val });
       else if (known[k]) insert_('settings', { key: k, value: val, note: known[k][2] });   // 숨겨 둔 (예전) 항목도 고칠 수 있게
       else return;
@@ -531,7 +552,7 @@ function tSettingsSave_(req) {
   });
   if (v['학교 이름'] !== undefined || v['나이스 인증키'] !== undefined || v['학년'] !== undefined) neisClear_();
   CacheService.getScriptCache().remove('seats');
-  return { changed: changed };
+  return { changed: changed, me: meOf_(who) };   // 기능 · 홈 · 메뉴를 바꾸면 화면이 바로 다시 그린다
 }
 function tRefresh_() {
   forgetAll_();

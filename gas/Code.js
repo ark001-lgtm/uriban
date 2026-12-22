@@ -11,7 +11,7 @@
  *         Notify.js(휴대폰 알림) · Push.js(알림 서명) · Seats.js(자리 바꾸기) · Neis.js(나이스 학사일정 · 급식)
  *  주의 : Apps Script 는 0n 같은 BigInt 글자, ?. · ?? · ** 를 쓰지 않는다 (시험으로 막아 둠).
  */
-var VERSION = '1.4.1';
+var VERSION = '1.5.0';
 var SHELL_URL = 'https://ark001-lgtm.github.io/uriban/';
 var TZ = 'Asia/Seoul';
 
@@ -78,9 +78,10 @@ function handle_(req) {
     if (pub) return ok_(pub(req));
     var who = auth_(req.token);
     if (act === 'many') return ok_(many_(req, who));
-    if (who.ro && VIEW_OK_.indexOf(act) < 0) fail_('미리 보기에서는 바꿀 수 없습니다. (보기만 됩니다)');
+    if (who.ro && VIEW_OK_.indexOf(act) < 0 && !(act === 'subject' && who.sid === DEMO_SID_)) fail_('미리 보기에서는 바꿀 수 없습니다. (보기만 됩니다)');
     if (who.r === 'k' && K_OK_.indexOf(act) < 0) fail_('우리 반 학생만 쓸 수 있는 기능입니다.');
     if (who.r === 'q' && Q_OK_.indexOf(act) < 0) fail_('학부모 링크로 들어오면 쓸 수 있습니다. 선생님께 학부모 링크를 받아 주세요.');
+    if (who.r !== 't' && FEAT_ACTS_[act] && !feat_(FEAT_ACTS_[act])) fail_('선생님이 지금 쓰지 않는 기능입니다.');
     var fn;
     if (act.indexOf('t.') === 0) {
       if (who.r !== 't') fail_('선생님만 할 수 있습니다.');
@@ -108,7 +109,7 @@ function ok_(o) { o = o || {}; o.ok = true; return o; }
 var MANY_ = {
   s: ['me', 'home', 'notices', 'calendar', 'board', 'post', 'seats', 'attendance', 'contacts', 'chat', 'attReqs', 'counsel'],
   t: ['me', 'home', 'calendar', 'seats', 'post', 't.home', 't.notices', 't.noticeStatus', 't.contacts', 't.list', 't.board', 't.students', 't.accounts',
-    't.settings', 't.devices', 't.sends', 't.rooms', 't.attReqs', 't.counsel'],
+    't.settings', 't.devices', 't.sends', 't.rooms', 't.attReqs', 't.counsel', 't.doneList'],
 };
 /** 선생님의 학생 · 학부모 화면 보기 표로 할 수 있는 것 : 읽기만 (공지를 열어도 '읽음'을 남기지 않는다) */
 var VIEW_OK_ = MANY_.s.concat(['notice', 'file']);
@@ -124,6 +125,7 @@ function many_(req, who) {
     var body = c && c[1] && typeof c[1] === 'object' ? c[1] : {};
     try {
       if (allowed.indexOf(a) < 0) fail_('묶어 부를 수 없는 요청입니다.');
+      if (who.r !== 't' && FEAT_ACTS_[a] && !feat_(FEAT_ACTS_[a])) fail_('선생님이 지금 쓰지 않는 기능입니다.');
       if (a.indexOf('t.') === 0 && !who.otp) fail_('구글 OTP 를 먼저 등록해 주세요.');
       var f = a.indexOf('t.') === 0 ? teacherActions_()[a] : userActions_()[a];
       return ok_(f(body, who) || {});

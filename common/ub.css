@@ -547,3 +547,46 @@ body.subj.teacher main > .subjhead { max-width: none; }
   table.t.acct th, table.t.acct td { border: 0; padding: 0; background: none; position: static; }
   table.t.acct thead tr { background: var(--soft); border-radius: 10px; border: 0; }
 }
+
+/* ───────── 2026-12-22 선생님 요청 ───────── */
+/* 글자 · 그림을 끌어서 고르지 않게 (달력을 누르다 파랗게 칠해지는 것) : 글 칸 안에서는 그대로 */
+body { -webkit-user-select: none; user-select: none; }
+input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
+a, img, svg { -webkit-user-drag: none; }
+img { -webkit-touch-callout: none; }
+.sp { flex: 1; }
+
+/* 홈 : 달력 옆 메모 (적는 대로 저장) */
+.bento > .memocard { align-self: stretch; display: flex; flex-direction: column; }
+.memocard .memopad { flex: 1; width: 100%; min-height: 240px; resize: vertical; border: 1px solid transparent; background: var(--soft); border-radius: var(--r-input);
+  padding: 12px 14px; font: inherit; font-size: 16px; line-height: 1.7; color: var(--text); }
+.memocard .memopad:focus { outline: none; border-color: var(--brand); background: var(--surface); }
+.memofoot { display: flex; justify-content: flex-end; margin-top: 6px; min-height: 22px; }
+@media (min-width: 1024px) and (max-width: 1279px) { .bento > .calcard + .memocard { grid-column: span 5; } }
+.mealcard .meal { margin-bottom: 6px; }
+.homeedit { text-align: right; margin-top: 4px; }
+.homeedit a { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; }
+
+/* 일정 창 아래 단추 : [고치기] [✓ 완료] … [지우기] */
+.itembtns { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); align-items: center; }
+
+/* 교무수첩 [완료한 일] */
+.rowbtns { flex: none; margin-top: 0; flex-wrap: nowrap; }
+.donebody { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.todo-gap { width: 22px; flex: none; }
+@media (max-width: 599px) { .nbseg a { font-size: 14px; padding: 8px 4px; } }
+
+/* 설정 : 기능 켜고 끄기 (스위치) · 홈 · 옆 메뉴 꾸미기 (차례 바꾸기) */
+.switch { position: relative; flex: none; width: 52px; height: 32px; border-radius: 999px; border: 0; padding: 0; background: var(--border); cursor: pointer; transition: background var(--t-btn); }
+.switch .knob { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform var(--t-btn); }
+.switch.on { background: var(--action); }
+.switch.on .knob { transform: translateX(20px); }
+.switch:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.frow2 { gap: 14px; }
+.frow2 .t b { white-space: normal; }
+.olist .orow { padding: 4px 2px; min-height: 48px; gap: 4px; }
+.olist .orow .check { margin: 0; flex: 1; min-width: 0; }
+.olist .orow.off .check span { color: var(--muted); }
+.olist .iconbtn { min-width: 40px; min-height: 40px; color: var(--muted); }
+.olist .iconbtn:disabled { opacity: .3; cursor: default; }
+.olh { margin: 12px 0 2px; font-size: 14px; color: var(--muted); font-weight: 600; }

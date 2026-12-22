@@ -109,9 +109,11 @@ function calendar_(req, who) {
   var to = isDay_(req.to) ? req.to : addDays_(from, 30);
   if (to < from) to = from;
   if (addDays_(from, 62) < to) to = addDays_(from, 62);
+  var classOn = feat_('classcal');
   var events = rows_('events').filter(function (e) {
-    if (!isDay_(e.date)) return false;
+    if (!isDay_(e.date) || e.done === 'O') return false;   // 완료한 일정은 달력에서 빠진다 (교무수첩 [완료]에 남음)
     if (e.target === '선생님' && who.r !== 't') return false;
+    if (who.r !== 't' && !classOn) return false;   // 학급 달력을 숨기면 학생 · 학부모에게 학급 일정이 안 보인다
     var end = isDay_(e.end) && e.end > e.date ? e.end : e.date;
     return end >= from && e.date <= to;
   }).map(function (e) {
@@ -121,7 +123,7 @@ function calendar_(req, who) {
     if (who.r === 's' && e.by === who.sid) o.mine = true;
     return o;
   });
-  if (who.r === 't') events = events.concat(counselEvents_(from, to));
+  if (who.r === 't' && feat_('counsel')) events = events.concat(counselEvents_(from, to));
   var out = { from: from, to: to };
   try {
     neisEvents_(from, to).forEach(function (e) { events.push({ date: e.date, title: e.title, body: e.body, kind: '학교', off: e.off }); });
@@ -132,7 +134,7 @@ function calendar_(req, who) {
     return (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0;
   });
   out.events = events;
-  if (req.meal && on_(settings_()['급식 보이기'])) {
+  if (req.meal && on_(settings_()['급식 보이기']) && feat_('meal')) {
     try { out.meals = neisMeals_(from, addDays_(from, 13) < to ? addDays_(from, 13) : to); } catch (e) { out.mealError = String(e.message || e); }
   }
   return out;
@@ -150,12 +152,18 @@ function home_(req, who) {
   var cal = calendar_({ from: day, to: addDays_(day, 6), meal: true }, who);
   out.week = cal.events;
   out.meal = cal.meals ? cal.meals[day] || [] : null;
-  if (who.r === 's') {
+  if (cal.mealError) out.mealError = cal.mealError;
+  // 오늘 급식이 없으면 (주말 · 방학) 다음에 급식이 있는 날
+  if (cal.meals && !out.meal.length) {
+    var next = Object.keys(cal.meals).sort().filter(function (d) { return d > day && cal.meals[d].length; })[0];
+    if (next) out.mealNext = { date: next, list: cal.meals[next] };
+  }
+  if (who.r === 's' && feat_('counsel')) {
     var now = Date.now();
     out.counsel = rows_('counsel').filter(function (c) { return c.sid === who.sid && slotStart_(c) > now; }).map(function (c) { return counselMine_(c, who); })[0] || null;
   }
-  if (who.r === 's' || who.r === 'p') {
-    out.seat = mySeat_(who);
+  if (who.r === 's' || who.r === 'p') out.seat = mySeat_(who);
+  if ((who.r === 's' || who.r === 'p') && feat_('att')) {
     out.att = rows_('attendance').filter(function (a) { return a.sid === who.sid; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; })
       .slice(0, 3).map(attOut_);
   }

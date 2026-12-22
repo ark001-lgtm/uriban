@@ -429,6 +429,11 @@
   /** 지금 서울 시각 'YYYY-MM-DD HH:mm:ss' */
   UB.nowSec = function () { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 19).replace('T', ' '); };
   UB.coarse = !!(self.matchMedia && matchMedia('(pointer: coarse)').matches);
+  /* 글자 · 링크 · 그림을 끌지 않게 (2026-12-22 선생님 요청) : 글 칸 안에서는 그대로 */
+  if (typeof document !== 'undefined') document.addEventListener('dragstart', function (e) {
+    var t = e.target && e.target.nodeType === 3 ? e.target.parentNode : e.target;
+    if (!(t && t.closest && t.closest('input, textarea, [contenteditable="true"]'))) e.preventDefault();
+  });
 
   /**
    * 카톡방처럼 주고받는 대화 화면 (선생님 · 학생 · 학부모가 같이 씀)
