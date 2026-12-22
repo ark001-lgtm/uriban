@@ -14,14 +14,17 @@ function teacherActions_() {
     't.students': tStudents_, 't.studentsPaste': tStudentsPaste_, 't.resetPw': tResetPw_, 't.newParent': tNewParent_,
     't.settings': tSettings_, 't.settingsSave': tSettingsSave_, 't.refresh': tRefresh_,
     't.viewAs': tViewAs_, 't.school': tSchool_,
+    't.accounts': tAccounts_, 't.accountsSave': tAccountsSave_, 't.accountReset': tAccountReset_, 't.accountsDel': tAccountsDel_,
+    't.rooms': tRooms_, 't.chat': tChat_, 't.chatSend': tChatSend_, 't.attReqs': tAttReqs_, 't.attReqDo': tAttReqDo_,
+    't.counsel': tCounsel_, 't.counselOpen': tCounselOpen_, 't.counselDel': tCounselDel_, 't.counselMemo': tCounselMemo_, 't.calEditor': tCalEditor_,
   };
 }
 
 /* ───────── 첫 화면 ───────── */
 
 function devCount_() {
-  var c = { s: {}, p: {}, t: 0 };
-  devices_().forEach(function (d) { if (d.r === 't') c.t++; else c[d.r][d.u] = (c[d.r][d.u] || 0) + 1; });
+  var c = { s: {}, p: {}, q: {}, t: 0 };   // q : 학번 + 이름으로 들어온 학부모
+  devices_().forEach(function (d) { if (d.r === 't') c.t++; else if (c[d.r]) c[d.r][d.u] = (c[d.r][d.u] || 0) + 1; });
   return c;
 }
 function tHome_(req, who) {
@@ -31,6 +34,10 @@ function tHome_(req, who) {
   var out = home_(req, who);
   out.contactsNew = rows_('contacts').filter(function (c) { return c.done !== 'O'; }).length;
   out.postsNew = rows_('posts').filter(function (p) { return p.board === '건의함' && p.state === SHOW_ && !p.answer; }).length;
+  out.chatNew = tRooms_().unread;
+  out.attNew = rows_('attreq').filter(function (a) { return (a.state || '신청') === '신청'; }).length;
+  out.counselNext = rows_('counsel').filter(function (c) { return c.sid && isDay_(c.date) && c.date >= day; })
+    .sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; }).slice(0, 5).map(counselT_);
   out.todos = rows_('todos').filter(function (t) { return t.done !== 'O' && t.due && t.due <= day; })
     .sort(function (a, b) { return a.due < b.due ? -1 : 1; }).slice(0, 10).map(todoOut_);
   out.notices = tNotices_().list.slice(0, 3);
@@ -251,7 +258,7 @@ var CRUD_ = {
     if (!title) fail_('제목을 적어 주세요.');
     var time = str_(r.time, 5);
     if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) fail_('시각은 15:30 처럼 적어 주세요.');
-    return { date: r.date, end: isDay_(r.end) && r.end > r.date ? r.end : '', title: title, body: text_(r.body, 500), target: r.target === '선생님' ? '선생님' : '모두', time: time };
+    return { date: r.date, end: isDay_(r.end) && r.end > r.date ? r.end : '', title: title, body: text_(r.body, 3000), target: r.target === '선생님' ? '선생님' : '모두', time: time };
   },
   notes: function (r) {
     return { title: str_(r.title, 100) || '제목 없음', body: text_(r.body, 20000), tag: str_(r.tag, 20), pinned: r.pinned ? 'O' : '' };
@@ -283,8 +290,8 @@ function tList_(req) {
       return a.updated < b.updated ? 1 : -1;
     });
   } else {
-    list = list.map(todoOut_).sort(function (a, b) {
-      if (a.done !== b.done) return a.done ? 1 : -1;
+    // 끝낸 할 일은 지운다 (예전에 끝냄으로 표시만 한 것은 보이지 않게)
+    list = list.map(todoOut_).filter(function (t) { return !t.done; }).sort(function (a, b) {
       return (a.due || '9999') < (b.due || '9999') ? -1 : (a.due || '9999') > (b.due || '9999') ? 1 : (a.created < b.created ? 1 : -1);
     });
   }
@@ -301,6 +308,7 @@ function tSave_(req) {
     if (tab === 'attendance') row.created = stamp_();
     if (tab === 'todos') row.created = stamp_();
     if (tab === 'notes') row.created = row.updated;
+    if (tab === 'events') row.by = '선생님';
     return insert_(tab, row);
   });
   return { row: tab === 'todos' ? todoOut_(saved) : tab === 'notes' ? noteOut_(saved) : saved };
@@ -426,12 +434,13 @@ function tSeatsApply_(req) {
 
 function tStudents_() {
   var dc = devCount_();
+  var eds = calEditors_();
   return {
     shell: SHELL_URL,
     list: roster_().map(function (s) {
       var rec = pwRec_(s.sid);
       return {
-        no: s.no, name: s.name, sid: s.sid, memo: s.memo, pw: rec.h ? '바꿈' : '처음 1234',
+        no: s.no, name: s.name, sid: s.sid, memo: s.memo, pw: rec.h ? '바꿈' : '처음 1234', calEdit: !!eds[s.sid],
         parentLink: s.pcode ? SHELL_URL + '#p=' + s.pcode : '', sDev: dc.s[s.sid] || 0, pDev: dc.p[s.sid] || 0,
       };
     }),
@@ -493,19 +502,29 @@ function tNewParent_(req) {
 /* ───────── 설정 ───────── */
 
 function tSettings_() {
+  if (rows_('settings').length && SETTINGS_.some(function (s) { return HIDE_SETTINGS_.indexOf(s[0]) < 0 && !rows_('settings').some(function (r) { return r.key === s[0]; }); })) {
+    withLock_(ensureSettings_);
+    delete MEMO_.settings;
+  }
+  var notes = {};
+  SETTINGS_.forEach(function (s) { notes[s[0]] = s[2]; });
   return {
-    list: rows_('settings').map(function (r) { return { key: r.key, value: r.value, note: r.note }; }),
+    list: rows_('settings').filter(function (r) { return HIDE_SETTINGS_.indexOf(r.key) < 0; }).map(function (r) { return { key: r.key, value: r.value, note: notes[r.key] || r.note }; }),
     sheet: book_().getUrl(), version: VERSION,
   };
 }
 function tSettingsSave_(req) {
   var v = req.values || {};
   var have = rows_('settings', true).map(function (r) { return r.key; });
+  var known = {};
+  SETTINGS_.forEach(function (s) { known[s[0]] = s; });
   var changed = 0;
   withLock_(function () {
     Object.keys(v).forEach(function (k) {
-      if (have.indexOf(k) < 0) return;
-      update_('settings', k, { value: str_(v[k], k === '나이스 인증키' ? 64 : 200) });
+      var val = str_(v[k], k === '나이스 인증키' ? 64 : 200);
+      if (have.indexOf(k) >= 0) update_('settings', k, { value: val });
+      else if (known[k]) insert_('settings', { key: k, value: val, note: known[k][2] });   // 숨겨 둔 (예전) 항목도 고칠 수 있게
+      else return;
       changed++;
     });
     delete MEMO_.settings;
@@ -524,6 +543,8 @@ function tRefresh_() {
 
 /** { sid, as : 's' 학생 | 'p' 학부모 } → 2시간짜리 읽기 전용 표. 선생님 화면 안에서만 쓰고 주소에 넣지 않는다 */
 function tViewAs_(req) {
+  var as0 = req.as === 'p' ? 'p' : 's';
+  if (req.sid === DEMO_SID_) return { viewToken: viewToken_(as0, DEMO_SID_), as: as0, sid: DEMO_SID_, name: DEMO_ST_.name, no: 0, minutes: VIEW_SEC_ / 60 };
   var st = student_(str_(req.sid, 20));
   if (!st) fail_('학생을 골라 주세요.');
   var as = req.as === 'p' ? 'p' : 's';

@@ -66,7 +66,7 @@ function ownerName_(d) {
   if (d.r === 't') return '선생님';
   var st = student_(d.u);
   var nm = st ? label_(st) : '(명단에 없음 ' + d.u + ')';
-  return d.r === 'p' ? nm + ' 학부모' : nm;
+  return d.r === 'p' ? nm + ' 학부모' : d.r === 'q' ? nm + ' 학부모 (이름으로)' : nm;
 }
 
 /** 알림 받을 기기 등록 (앱을 열 때마다 와도 된다 : 같은 기기는 한 줄). old : 브라우저가 바꾼 예전 푸시 주소 */
@@ -144,8 +144,9 @@ function pushTest_(req, who) {
 /** 고르는 법 : { roles: ['s','p','t'], sids: [학번…] 또는 없음(모두) } */
 function match_(spec) {
   var sids = spec.sids ? spec.sids.map(String) : null;
+  var lite = !sids && spec.roles.indexOf('p') >= 0;   // 학번 + 이름으로 들어온 학부모('q')는 모두에게 보내는 알림만 (한 명에게 보내는 알림은 받지 않는다)
   return function (d) {
-    if (spec.roles.indexOf(d.r) < 0) return false;
+    if (spec.roles.indexOf(d.r) < 0 && !(lite && d.r === 'q')) return false;
     if (d.r === 't') return true;
     return !sids || sids.indexOf(d.u) >= 0;
   };
@@ -188,8 +189,18 @@ function pushTo_(match, title, body, url) {
 function appName_() { return str_(settings_()['앱 이름'], 30) || '우리 반'; }
 
 /** 선생님께 (연락 · 건의 등) */
+/** 12-22 선생님 결정 : 수업 중 화면에 떠도 되게, '선생님 알림 내용'이 '보임'이 아니면 이름 · 내용 없이 무엇이 왔는지만 */
+var TEACHER_PLAIN_ = [['#chat', '새 대화가 왔습니다'], ['#att', '새 출결 신청이 왔습니다'], ['#counsel', '상담 예약이 바뀌었습니다'],
+  ['#contacts', '새 연락이 왔습니다'], ['#board', '건의함에 새 글이 왔습니다'], ['#todos', '오늘 할 일이 있습니다'], ['#cal', '학급 달력에 일정이 더해졌습니다']];
+function teacherPlain_(url) {
+  for (var i = 0; i < TEACHER_PLAIN_.length; i++) if (String(url || '').indexOf(TEACHER_PLAIN_[i][0]) === 0) return TEACHER_PLAIN_[i][1];
+  return '새 알림이 왔습니다';
+}
 function pushTeacher_(title, body, url) {
-  try { return pushTo_(match_({ roles: ['t'] }), title, body, url); } catch (e) { console.error('선생님 알림', e); return null; }
+  try {
+    if (str_(settings_()['선생님 알림 내용']) !== '보임') { title = appName_(); body = teacherPlain_(url) + ' (앱에서 확인)'; }
+    return pushTo_(match_({ roles: ['t'] }), title, body, url);
+  } catch (e) { console.error('선생님 알림', e); return null; }
 }
 
 /** 알림 기록 탭에 한 줄 (학생 · 학부모에게 보낸 것) */

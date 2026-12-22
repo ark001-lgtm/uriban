@@ -10,6 +10,8 @@ function userActions_() {
     attendance: myAttendance_, contact: contact_, contacts: myContacts_,
     board: board_, post: post_, write: write_, comment: comment_, delMine: delMine_,
     seats: seats_, subscribe: subscribe_, unsubscribe: unsubscribe_, pushTest: pushTest_, password: password_, subject: subject_,
+    chat: chat_, chatSend: chatSend_, attReqs: attReqs_, attReqSend: attReqSend_, attReqCancel: attReqCancel_,
+    counsel: counsel_, counselBook: counselBook_, counselCancel: counselCancel_, calSave: calSave_, calDel: calDel_,
   };
 }
 function whoWord_(r) { return r === 'p' ? '학부모' : '학생'; }
@@ -21,7 +23,7 @@ function targetOk_(n, r) {
   if (r === 't') return true;
   var t = n.target || '전체';
   if (t === '학생') return r === 's';
-  if (t === '학부모') return r === 'p';
+  if (t === '학부모') return r === 'p' || r === 'q';
   return true;
 }
 function noticeTime_(n) { return n.publishAt || n.created || ''; }
@@ -34,7 +36,7 @@ function files_(n) { try { var f = JSON.parse(n.files || '[]'); return Array.isA
 /** 내가 읽은 · 답한 것 { 공지 ID: 줄 } */
 function myReads_(who) {
   var out = {};
-  if (who.r === 't') return out;
+  if (who.r === 't' || who.r === 'q') return out;
   var w = whoWord_(who.r);
   rows_('reads').forEach(function (r) { if (r.sid === who.sid && r.who === w) out[r.nid] = r; });
   return out;
@@ -61,7 +63,7 @@ function notice_(req, who) {
   var n = find_('notices', str_(req.id, 20));
   if (!canSee_(n, who)) fail_('없거나 내려간 공지입니다.');
   var mine = myReads_(who)[n.id];
-  if (!mine && who.r !== 't' && !who.ro) {
+  if (!mine && who.r !== 't' && who.r !== 'q' && !who.ro) {   // 이름으로 들어온 학부모는 읽음을 남기지 않는다 (진짜 학부모의 읽음과 섞이지 않게)
     mine = withLock_(function () {
       var again = toObjs_('reads', readSheet_('reads')).filter(function (r) { return r.nid === n.id && r.sid === who.sid && r.who === whoWord_(who.r); })[0];
       return again || insert_('reads', { nid: n.id, sid: who.sid, name: who.name, who: whoWord_(who.r), answer: '읽음', at: stamp_() });
@@ -113,8 +115,13 @@ function calendar_(req, who) {
     var end = isDay_(e.end) && e.end > e.date ? e.end : e.date;
     return end >= from && e.date <= to;
   }).map(function (e) {
-    return { id: e.id, date: e.date, end: isDay_(e.end) && e.end > e.date ? e.end : '', time: e.time || '', title: e.title, body: e.body, kind: e.target === '선생님' ? '선생님만' : '학급' };
+    var o = { id: e.id, date: e.date, end: isDay_(e.end) && e.end > e.date ? e.end : '', time: e.time || '', title: e.title, body: e.body, kind: e.target === '선생님' ? '선생님만' : '학급' };
+    var by = e.by && e.by !== '선생님' ? student_(e.by) : null;
+    if (by) o.by = label_(by);
+    if (who.r === 's' && e.by === who.sid) o.mine = true;
+    return o;
   });
+  if (who.r === 't') events = events.concat(counselEvents_(from, to));
   var out = { from: from, to: to };
   try {
     neisEvents_(from, to).forEach(function (e) { events.push({ date: e.date, title: e.title, body: e.body, kind: '학교', off: e.off }); });
@@ -139,11 +146,15 @@ function home_(req, who) {
   var list = visible_(who);
   var out = { me: meOf_(who), today: day };
   out.notices = list.slice(0, 5).map(function (n) { return brief_(n, reads[n.id]); });
-  out.unread = who.r === 't' ? 0 : list.filter(function (n) { return !reads[n.id]; }).length;
+  out.unread = who.r === 't' || who.r === 'q' ? 0 : list.filter(function (n) { return !reads[n.id]; }).length;
   var cal = calendar_({ from: day, to: addDays_(day, 6), meal: true }, who);
   out.week = cal.events;
   out.meal = cal.meals ? cal.meals[day] || [] : null;
-  if (who.r !== 't') {
+  if (who.r === 's') {
+    var now = Date.now();
+    out.counsel = rows_('counsel').filter(function (c) { return c.sid === who.sid && slotStart_(c) > now; }).map(function (c) { return counselMine_(c, who); })[0] || null;
+  }
+  if (who.r === 's' || who.r === 'p') {
     out.seat = mySeat_(who);
     out.att = rows_('attendance').filter(function (a) { return a.sid === who.sid; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; })
       .slice(0, 3).map(attOut_);

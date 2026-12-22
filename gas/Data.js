@@ -22,7 +22,7 @@ var TABS_ = {
     title: '연락', cols: [['id', 'ID'], ['at', '시각'], ['sid', '학번'], ['name', '이름'], ['who', '누가'], ['kind', '종류'], ['date', '날짜'],
       ['text', '내용'], ['done', '확인'], ['reply', '선생님 답']],
   },
-  events: { title: '학급 일정', cols: [['id', 'ID'], ['date', '날짜'], ['end', '끝'], ['title', '제목'], ['body', '내용'], ['target', '대상'], ['time', '시각']] },
+  events: { title: '학급 일정', cols: [['id', 'ID'], ['date', '날짜'], ['end', '끝'], ['title', '제목'], ['body', '내용'], ['target', '대상'], ['time', '시각'], ['by', '넣은 사람']] },
   todos: {
     title: '교무수첩', cols: [['id', 'ID'], ['title', '할 일'], ['memo', '메모'], ['due', '마감'], ['tag', '분류'], ['important', '중요'],
       ['done', '완료'], ['doneAt', '완료 시각'], ['created', '만든 시각']],
@@ -34,6 +34,15 @@ var TABS_ = {
   },
   comments: { title: '댓글', cols: [['id', 'ID'], ['pid', '글 ID'], ['sid', '학번'], ['name', '이름'], ['body', '내용'], ['state', '상태'], ['created', '시각']] },
   seatlog: { title: '자리 기록', cols: [['id', 'ID'], ['at', '바꾼 때'], ['grid', '배치 (번호)'], ['memo', '메모']] },
+  chat: { title: '대화', cols: [['id', 'ID'], ['at', '시각'], ['sid', '학번'], ['name', '이름'], ['who', '방'], ['from', '보낸 사람'], ['text', '내용']] },
+  attreq: {
+    title: '출결 신청', cols: [['id', 'ID'], ['at', '신청 시각'], ['sid', '학번'], ['name', '이름'], ['date', '날짜'], ['type', '구분'], ['why', '까닭'], ['period', '교시'],
+      ['text', '학생 설명'], ['state', '상태'], ['reply', '선생님 답'], ['attId', '출결 ID'], ['doneAt', '처리 시각']],
+  },
+  counsel: {
+    title: '상담', cols: [['id', 'ID'], ['date', '날짜'], ['time', '시작'], ['end', '끝'], ['place', '장소'], ['sid', '학번'], ['name', '이름'], ['topic', '주제'],
+      ['bookedAt', '예약 시각'], ['memo', '상담 메모 (선생님만)']],
+  },
   sends: {
     title: '알림 기록', cols: [['id', 'ID'], ['at', '시각'], ['title', '제목'], ['body', '내용'], ['to', '받는 사람'], ['sent', '보냄'],
       ['failed', '못 보냄'], ['why', '못 보낸 까닭']],
@@ -42,6 +51,8 @@ var TABS_ = {
 var SEAT_TAB_ = '자리';
 var SHOW_ = '보임', HIDE_ = '숨김', GONE_ = '지움';
 
+/** 설정 화면에 보이지 않는 (쓰지 않는) 항목 : 자리 · 게시판 */
+var HIDE_SETTINGS_ = ['건의함', '자유게시판', '자리 크기', '자리 짝', '자리 빈칸', '자리 고정', '자리 앞쪽', '자리 떨어뜨리기', '자리 같은 짝 피하기'];
 /** 설정 탭에 처음 넣는 항목 [항목, 값, 설명] */
 var SETTINGS_ = [
   ['앱 이름', '우리 반', '앱 맨 위와 알림에 보이는 이름'],
@@ -51,11 +62,16 @@ var SETTINGS_ = [
   ['담임 이름', '', '학생 · 학부모 화면에 보입니다 (예 : 김○○ 선생님)'],
   ['나이스 인증키', '', 'open.neis.go.kr 에서 무료로 받습니다. 비워 두면 학사일정 · 급식을 조금만 가져옵니다'],
   ['급식 보이기', '켬', '켬 / 끔'],
-  ['건의함', '켬', '켬 / 끔. 실명이고, 쓴 학생 본인과 선생님만 봅니다'],
-  ['자유게시판', '켬', '켬 / 끔. 학생끼리 실명으로 보입니다 (선생님이 숨길 수 있음). 학부모는 못 봅니다'],
-  ['연락 받기', '켬', '학생 · 학부모가 결석 · 지각 · 조퇴 등을 앱으로 선생님께 알리기 : 켬 / 끔'],
+  ['건의함', '끔', '(쓰지 않음 · 선생님과 대화로 바뀜)'],
+  ['자유게시판', '끔', '(쓰지 않음)'],
+  ['연락 받기', '켬', '학생 · 학부모가 앱에서 선생님과 1:1 대화 (카톡방처럼, 선생님하고만) : 켬 / 끔'],
+  ['출결 신청', '켬', '학생이 앱으로 결석 · 지각 · 조퇴 · 결과를 신청 (오늘 · 내일 것만) : 켬 / 끔'],
+  ['상담 예약', '켬', '선생님이 연 상담 시간에 학생이 예약 : 켬 / 끔'],
+  ['학급 달력 지정인', '', '선생님 말고 학급 달력에 일정을 넣을 수 있는 학생 (번호, 쉼표로. 예 : 3, 15). [학생 명단]에서 고를 수 있습니다'],
   ['내일 일정 알림', '켬', '다음 날 학급 일정이 있으면 저녁 7시에 학생 · 학부모에게 알림 : 켬 / 끔'],
   ['할 일 아침 알림', '켬', '오늘까지인 교무수첩 할 일을 아침 7시 30분에 선생님께 알림 : 켬 / 끔'],
+  ['선생님 알림 내용', '숨김', '선생님 기기 알림에 학생 이름 · 내용을 보일지 : 숨김 (수업 화면에 떠도 안전) / 보임'],
+  ['학부모 이름 로그인', '켬', '학부모가 학번과 학생 이름으로 들어와 공지 · 일정만 봅니다 (출결 · 대화는 학부모 링크로) : 켬 / 끔'],
   ['자리 크기', '6x6', '자리 바꾸기 : 줄 수 x 한 줄의 자리 수 (칠판 쪽이 1줄, 칠판을 볼 때 왼쪽이 1칸)'],
   ['자리 짝', '2', '옆으로 붙은 책상 수 (2 = 두 명씩 짝, 1 = 모두 따로)'],
   ['자리 빈칸', '', '앉지 않는 자리 (줄-칸). 예 : 6-5, 6-6'],
@@ -116,9 +132,14 @@ function ensureTabs_() {
   if (!ss.getSheetByName(SEAT_TAB_)) ss.insertSheet(SEAT_TAB_);
   var first = ss.getSheets()[0];
   if (first && first.getName() !== TABS_.settings.title && first.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(first);
+  ensureSettings_();
+}
+/** 설정 탭에 없는 (새로 생긴) 항목을 넣는다 (잠금 안에서) */
+function ensureSettings_() {
   var have = rows_('settings', true).map(function (r) { return r.key; });
-  var add = SETTINGS_.filter(function (s) { return have.indexOf(s[0]) < 0; });
+  var add = SETTINGS_.filter(function (s) { return have.indexOf(s[0]) < 0 && HIDE_SETTINGS_.indexOf(s[0]) < 0; });
   add.forEach(function (s) { insert_('settings', { key: s[0], value: s[1], note: s[2] }); });
+  return add.length;
 }
 
 /** 칸 값 → 글자 */

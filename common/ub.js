@@ -27,7 +27,7 @@
     try { self.localStorage.removeItem(KEY); } catch (e) { /* 없어도 된다 */ }
     if ('caches' in self) caches.open('uriban-t-log').then(function (c) { return c.delete('token'); }).catch(function () {});
   }
-  var VIEW_READ = ['hello', 'me', 'home', 'notices', 'notice', 'calendar', 'board', 'post', 'seats', 'attendance', 'contacts', 'file', 'many'];
+  var VIEW_READ = ['hello', 'me', 'home', 'notices', 'notice', 'calendar', 'board', 'post', 'seats', 'attendance', 'contacts', 'file', 'many', 'chat', 'attReqs', 'counsel'];
 
   /* ───────── 로그인 표 ───────── */
   UB.token = function () { try { return TS.getItem(KEY) || ''; } catch (e) { return ''; } };
@@ -417,12 +417,91 @@
   UB.size = function (n) { return n > 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB'; };
 
   /** 잠깐 뜨는 알림 글 */
-  UB.toast = function (text, bad) {
+  UB.toast = function (text, bad, act) {
     var t = document.getElementById('toast') || document.body.appendChild(UB.h('div#toast', { role: 'status' }));
     t.textContent = text;
-    t.className = 'show' + (bad ? ' bad' : '');
+    // act = { label, fn } : '되돌리기' 같은 버튼 하나 (6초 동안)
+    if (act) t.appendChild(UB.h('button.tact', { type: 'button', onclick: function () { t.className = ''; act.fn(); } }, act.label));
+    t.className = 'show' + (bad ? ' bad' : '') + (act ? ' act' : '');
     clearTimeout(UB.toast.timer);
-    UB.toast.timer = setTimeout(function () { t.className = ''; }, bad ? 4500 : 2500);
+    UB.toast.timer = setTimeout(function () { t.className = ''; }, act ? 6000 : bad ? 4500 : 2500);
+  };
+  /** 지금 서울 시각 'YYYY-MM-DD HH:mm:ss' */
+  UB.nowSec = function () { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 19).replace('T', ' '); };
+  UB.coarse = !!(self.matchMedia && matchMedia('(pointer: coarse)').matches);
+
+  /**
+   * 카톡방처럼 주고받는 대화 화면 (선생님 · 학생 · 학부모가 같이 씀)
+   *  o = { teacher(선생님 쪽이면 true), list, read(상대가 읽은 곳), send(text) → Promise<msg>, load() → Promise<{list, read}>,
+   *        placeholder, empty, off(못 보냄), offText, every(ms) }
+   *  내 말은 오른쪽, 상대 말은 왼쪽. 상대가 아직 안 읽은 내 말 옆에는 1. 열려 있는 동안 every 마다 새 말을 묻는다 (화면을 숨기면 쉰다).
+   */
+  UB.chatView = function (o) {
+    var h = UB.h;
+    var st = { list: (o.list || []).slice(), read: o.read || '' };
+    var pending = [];
+    var msgs = h('div.msgs', { role: 'log', 'aria-label': '대화', tabindex: '0' });
+    var input = h('textarea.cin', { rows: 1, maxLength: 1000, placeholder: o.off ? (o.offText || '보낼 수 없습니다') : (o.placeholder || '보낼 말'), disabled: !!o.off, 'aria-label': '보낼 말' });
+    var btn = h('button.btn.csend', { type: 'submit', disabled: !!o.off }, '보내기');
+    var mine = function (m) { return o.teacher ? !!m.t : !m.t; };
+    var first = true;
+    var draw = function (toEnd) {
+      var near = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 120;
+      msgs.textContent = '';
+      var all = st.list.concat(pending);
+      if (!all.length) msgs.appendChild(h('p.empty.cempty', o.empty || '아직 주고받은 말이 없어요'));
+      var lastDay = '';
+      all.forEach(function (m) {
+        var day = String(m.at).slice(0, 10);
+        if (day !== lastDay) { msgs.appendChild(h('div.cday', h('span', UB.dayLabel(day)))); lastDay = day; }
+        var me = mine(m);
+        var meta;
+        if (m.failed) meta = h('button.cretry', { type: 'button', onclick: function () { pending = pending.filter(function (x) { return x !== m; }); input.value = m.text; send(); } }, '못 보냄 · 다시');
+        else if (m.sending) meta = h('span', '보내는 중');
+        else meta = h('span', me && m.at > st.read ? h('b.one', { title: '아직 안 읽음' }, '1') : null, String(m.at).slice(11, 16));
+        msgs.appendChild(h('div.msg' + (me ? '.me' : ''), h('div.bub', UB.para(m.text)), h('div.cmeta', meta)));
+      });
+      if (first || toEnd || near) msgs.scrollTop = msgs.scrollHeight;
+      first = false;
+    };
+    var grow = function () { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight + 2, 160) + 'px'; };
+    var send = function () {
+      var text = input.value.trim();
+      if (!text || o.off) return;
+      input.value = ''; grow();
+      var tmp = { id: 'tmp' + Date.now(), at: UB.nowSec(), t: !!o.teacher, text: text, sending: true };
+      pending.push(tmp);
+      draw(true);
+      o.send(text).then(function (m) {
+        pending = pending.filter(function (x) { return x !== tmp; });
+        if (!st.list.some(function (x) { return x.id === m.id; })) st.list.push(m);
+        draw(true);
+      }, function (e) { tmp.failed = true; draw(true); UB.oops(e); });
+      input.focus();
+    };
+    input.addEventListener('input', grow);
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !UB.coarse) { e.preventDefault(); send(); }   // PC : Enter 보내기 · Shift+Enter 줄바꿈
+    });
+    var box = h('div.chat', msgs, h('form.cbar', { onsubmit: function (e) { e.preventDefault(); send(); } }, input, btn),
+      o.off ? h('p.small.coff', o.offText || '') : h('p.small.chint', UB.coarse ? '' : 'Enter 보내기 · Shift+Enter 줄바꿈'));
+    var sig = function (r) { var l = r.list || []; return l.length + '|' + (l.length ? l[l.length - 1].id : '') + '|' + (r.read || ''); };
+    box.update = function (r) {
+      if (sig(r) === sig(st)) return;
+      st = { list: (r.list || []).slice(), read: r.read || '' };
+      pending = pending.filter(function (p) { return !st.list.some(function (x) { return x.text === p.text && x.t === p.t && !p.failed; }); });
+      draw();
+    };
+    var busy = false;
+    var timer = setInterval(function () {
+      if (!document.body.contains(box)) { clearInterval(timer); return; }
+      if (document.visibilityState !== 'visible' || busy || !o.load) return;
+      busy = true;
+      o.load().then(function (r) { busy = false; box.update(r); }, function () { busy = false; });
+    }, o.every || 8000);
+    setTimeout(function () { draw(); }, 0);
+    draw();
+    return box;
   };
   /** 버튼을 누르는 동안 막고 '...' 표시 → 끝나면 되돌림 */
   UB.busy = function (btn, promise) {
@@ -563,6 +642,10 @@
     meal: 'M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 2-3 4-3 7h3v11',
     book: 'M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 1h13v-3',
     task: 'M9 4h6v3H9zM7 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1M8 13l2.5 2.5L16 10',
+    talk: 'M4 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3a2 2 0 0 1-1-2V7a2 2 0 0 1 2-2zM19 9h1a2 2 0 0 1 2 2v6a2 2 0 0 1-1 1.7V21l-3-2h-5a2 2 0 0 1-1.7-1',
+    plus: 'M12 5v14M5 12h14',
+    link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+    clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
   };
   UB.icon = function (name, label) {
     var NS = 'http://www.w3.org/2000/svg';

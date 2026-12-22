@@ -29,21 +29,21 @@ const { srv, T } = readyClass({ neis, roster });
 
 // 미리 넣어 둔 자료
 const S = (r) => { if (!r.ok) throw new Error(r.error); return r; };
-S(srv.call('t.settingsSave', { values: { '앱 이름': '2학년 3반', '자리 크기': '4x6', '자리 짝': '2', '자리 앞쪽': '3', '자리 떨어뜨리기': '4/9' } }, T));
+S(srv.call('t.settingsSave', { values: { '앱 이름': '2학년 3반' } }, T));
 const n1 = S(srv.call('t.noticeSave', { notice: { kind: '가정통신문', title: '현장체험학습 참가 동의서', target: '전체', ack: '동의', body: '3월 20일(금) 에버랜드로 현장체험학습을 갑니다.\n참가 여부를 3월 10일까지 알려 주세요.\n자세한 안내 : https://www.pyeongtaek.hs.kr' } }, T)).notice;
 S(srv.call('t.noticeSave', { notice: { title: '내일 진단평가 · 체육복 챙기기', target: '학생', ack: '확인', body: '1교시 국어부터 시작합니다.' } }, T));
 S(srv.call('t.noticeSave', { notice: { title: '학부모 상담 주간 안내', target: '학부모', body: '3월 16일 ~ 20일' } }, T));
-S(srv.call('t.save', { tab: 'events', row: { date: '2027-03-05', title: '학급 회의 (반장 선거)' } }, T));
+S(srv.call('t.save', { tab: 'events', row: { date: '2027-03-05', title: '학급 회의 (반장 선거)', body: '반장 · 부반장 후보는 3일까지 알려 주세요.\n선거 안내 : https://www.pyeongtaek.hs.kr/vote' } }, T));
 S(srv.call('t.save', { tab: 'events', row: { date: '2027-03-04', title: '상담 준비', target: '선생님' } }, T));
 S(srv.call('t.save', { tab: 'attendance', row: { date: '2027-03-02', sid: '20301', type: '지각', reason: '질병', period: '1', doc: '제출', memo: '병원 진료 확인서' } }, T));
 S(srv.call('t.save', { tab: 'todos', row: { title: '학생 기초 조사서 걷기', due: '2027-03-02', important: true, tag: '담임' } }, T));
 S(srv.call('t.save', { tab: 'todos', row: { title: '생기부 진로 희망 입력', due: '2027-03-12', tag: '생기부' } }, T));
 const kim = S(srv.call('login', { sid: '20301', first: '1234' })).token;
-S(srv.call('contact', { kind: '결석', date: '2027-03-03', text: '열이 나서 병원에 갑니다. 진료 확인서 내겠습니다.' }, S(srv.call('parent', { code: parentCode(srv, '20302') })).token));
-S(srv.call('write', { board: '건의함', title: '사물함 자물쇠가 고장 났어요', body: '12번 사물함이 안 잠깁니다.' }, kim));
-S(srv.call('write', { board: '자유게시판', title: '반티 투표해요!', body: '색깔 정해요 🙂' }, kim));
-const mix = S(srv.call('t.seatsShuffle', {}, T));
-S(srv.call('t.seatsApply', { grid: mix.grid }, T));
+S(srv.call('chatSend', { text: '선생님, 두리가 열이 나서 오늘 병원에 들렀다 가겠습니다. 진료 확인서 내겠습니다.' }, S(srv.call('parent', { code: parentCode(srv, '20302') })).token));
+S(srv.call('t.counselOpen', { date: '2027-03-04', time: '16:30', len: 20, count: 4, place: '2-3 교실' }, T));
+const park = S(srv.call('login', { sid: '20303', first: '1234' })).token;
+S(srv.call('counselBook', { id: S(srv.call('counsel', {}, park)).list[0].id, topic: '진로 (간호학과) 상담' }, park));
+S(srv.call('attReqSend', { date: '2027-03-02', type: '결석', why: '아파서', text: '감기 몸살로 병원에 갑니다' }, park));
 
 const fail = [];
 const check = (cond, what) => { console.log((cond ? '✓ ' : '✗ ') + what); if (!cond) fail.push(what); };
@@ -67,6 +67,7 @@ async function open(kind, size, opt = {}) {
     srv.hits = (srv.hits || 0) + 1;
     const req = JSON.parse(route.request().postData() || '{}');
     const { action, token, ...body } = req;
+    (srv.acts = srv.acts || []).push(action === 'many' ? 'many:' + (body.calls || []).map((c) => c[0]).join('+') : action);
     const out = srv.call(action, body, token);
     if (action === 't.otpBegin' && out.ok) srv.lastOtp = out.secret;
     if (!out.ok && process.env.UI_DEBUG) console.log('[서버]', action, out.error, (srv.errors || []).slice(-1).join(''));
@@ -127,26 +128,37 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.goto('https://app.test/uriban/s/#cal/meal'); await settle(page);
   await page.waitForSelector('text=이번 주 급식');
   await shot(page, '4-학생-일정급식-폰');
-  await page.goto('https://app.test/uriban/s/#seats'); await settle(page);
-  await page.waitForSelector('.seat.mine');
-  check(await page.$('.seat.mine') !== null, '자리 : 내 자리 표시');
-  await shot(page, '5-학생-자리-폰');
-  await page.goto('https://app.test/uriban/s/#board/자유게시판'); await settle(page);
-  await page.waitForSelector('text=반티 투표해요!');
-  await shot(page, '6-학생-게시판-폰');
+  check(!/자리|게시판/.test(await page.innerText('#nav')), '학생 메뉴에 자리 · 게시판 없음');
+  await page.goto('https://app.test/uriban/s/#att'); await settle(page);
+  await page.waitForSelector('text=선생님께 신청하기');
+  await page.click('.bigseg label:has-text("지각")');
+  await page.click('.bigseg label:has-text("아파서")');
+  await page.fill('input[inputmode=numeric]', '1');
+  await shot(page, '5-학생-출결신청-폰');
+  await page.click('button:has-text("선생님께 신청하기")');
+  await page.waitForFunction(() => /확인 기다림|신청함|신청/.test(document.body.innerText) && !/보내는 중/.test(document.body.innerText), null, { timeout: 8000 });
+  await page.waitForTimeout(500);
+  check(S(srv.call('t.attReqs', {}, T)).list.some((a) => a.sid === '20305' && a.type === '지각' && a.state === '신청'), '출결 신청 : 큰 단추로 고르고 보내면 선생님께');
+  await page.goto('https://app.test/uriban/s/#chat'); await settle(page);
+  await page.waitForSelector('.chat .cin');
+  await page.fill('.chat .cin', '선생님 내일 체육복 입고 와도 되나요?');
+  await page.click('.chat .csend');
+  await page.waitForSelector('.msg.me:has-text("체육복")');
+  await page.waitForFunction(() => !/보내는 중/.test(document.querySelector('.msgs').innerText), null, { timeout: 8000 });
+  check(S(srv.call('t.rooms', {}, T)).rooms.some((r) => r.sid === '20305' && r.who === 's' && /체육복/.test(r.last.text)), '대화 : 학생이 보낸 말이 선생님께 (1:1)');
+  await shot(page, '6-학생-대화-폰');
   // 기다림 없이 : 한 번 본 화면 · 미리 받아 둔 화면은 서버가 안 되어도 바로 보인다
   await page.goto('https://app.test/uriban/s/#home'); await settle(page);
   await page.waitForTimeout(1500);   // 뒤에서 미리 받기
   const keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.indexOf('uriban:s:s:') === 0).map((k) => k.slice(11)));
-  check(['me', 'home', 'notices', 'seats', 'attendance'].every((k) => keys.includes(k)), '미리 받기 : 다른 화면 내용도 기기에 (' + keys.length + '개)');
+  check(['me', 'home', 'notices', 'attendance', 'chat'].every((k) => keys.includes(k)), '미리 받기 : 다른 화면 내용도 기기에 (' + keys.length + '개)');
   srv.down = true;
   await page.reload();
   await page.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 5000 }).catch((e) => dump(page, e));
   check(true, '서버가 안 되어도 앱을 열면 지난 내용이 바로 보임');
-  await page.click('#nav a[data-k="#more"]');
-  await page.click('text=자리');
-  await page.waitForSelector('.seat.mine', { timeout: 3000 }).catch((e) => dump(page, e));
-  check(true, '서버가 안 되어도 미리 받아 둔 자리 화면이 바로 보임');
+  await page.click('#nav a[data-k="#cal"]');
+  await page.waitForSelector('text=학급 회의', { timeout: 3000 }).catch((e) => dump(page, e));
+  check(true, '서버가 안 되어도 미리 받아 둔 일정 화면이 바로 보임');
   await page.goto('https://app.test/uriban/s/#n');
   await page.waitForSelector('text=현장체험학습 참가 동의서', { timeout: 3000 });
   await page.click('text=현장체험학습 참가 동의서');
@@ -167,13 +179,15 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   check(!/게시판/.test(await page.innerText('#nav')), '학부모에게는 게시판 메뉴 없음');
   await settle(page);
   await shot(page, '7-학부모-홈-폰');
+  check(/대화/.test(await page.innerText('#nav')) && !/자리/.test(await page.innerText('#nav')), '학부모 메뉴 : 홈 · 가정통신문 · 일정 · 대화 · 설정');
   await page.goto('https://app.test/uriban/s/#contacts'); await settle(page);
-  await page.fill('textarea', '내일 가족 행사로 조퇴하겠습니다.');
-  await page.click('text=조퇴');
-  await page.click('text=선생님께 보내기');
-  await page.waitForFunction(() => /가족 행사/.test(document.body.innerText) && /보낸 연락/.test(document.body.innerText), null, { timeout: 8000 });
-  check(S(srv.call('t.contacts', {}, T)).list.some((c) => /가족 행사/.test(c.text) && c.who === '학부모'), '학부모 연락이 선생님께');
-  await shot(page, '8-학부모-연락-폰');
+  await page.waitForSelector('.chat .cin');
+  await page.fill('.chat .cin', '내일 가족 행사로 조퇴하겠습니다.');
+  await page.click('.chat .csend');
+  await page.waitForSelector('.msg.me:has-text("가족 행사")');
+  await page.waitForFunction(() => !/보내는 중/.test(document.querySelector('.msgs').innerText), null, { timeout: 8000 });
+  check(S(srv.call('t.rooms', {}, T)).rooms.some((r) => r.sid === '20301' && r.who === 'p' && /가족 행사/.test(r.last.text)), '학부모 대화가 선생님께 (예전 [연락] 주소도 대화로)');
+  await shot(page, '8-학부모-대화-폰');
   await page.goto('https://app.test/uriban/s/');
   await page.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 15000 }).catch((e) => dump(page, e));
   check(true, '학부모 : 링크 없이 다시 열어도 들어가 있음');
@@ -189,6 +203,28 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.waitForSelector('text=학부모 링크');
   check(await page.$('#nav:not([hidden])') === null, '학부모 : 로그아웃하면 저절로 다시 들어오지 않음');
   check(page.errors.length === 0, '학부모 화면 오류 없음 ' + page.errors.join(' | '));
+  await page.context().close();
+}
+
+// ②-2 학부모 : 링크가 없으면 학번 + 학생 이름 → 공지 · 가정통신문 · 일정만
+{
+  const page = await open('s', PHONE, { mobile: true });
+  await page.goto('https://app.test/uriban/');
+  await page.waitForSelector('form input[inputmode=numeric]');
+  await page.click('.login .seg label:has-text("학부모")');
+  await page.waitForSelector('form.qform:not([hidden])');
+  await shot(page, '7b-학부모-이름로그인-폰');
+  await page.fill('form.qform input[inputmode=numeric]', '20304');
+  await page.fill('form.qform input:not([inputmode])', '최 네모');
+  await page.click('form.qform button[type=submit]');
+  await page.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 15000 }).catch((e) => dump(page, e));
+  const nav = await page.innerText('#nav');
+  check(/가정통신문/.test(nav) && !/대화/.test(nav), '이름으로 들어온 학부모 : 대화 · 출결 없이 공지 · 일정만 (' + nav.replace(/\s+/g, ' ') + ')');
+  await settle(page);
+  await shot(page, '7c-학부모-이름-홈-폰');
+  await page.goto('https://app.test/uriban/s/#chat'); await settle(page);
+  check(!(await page.$('.chat .cin')), '이름으로 들어온 학부모 : 대화 화면은 열리지 않음');
+  check(page.errors.length === 0, '이름 학부모 화면 오류 없음 ' + page.errors.join(' | '));
   await page.context().close();
 }
 
@@ -223,10 +259,26 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.waitForFunction(() => /보냄 0대/.test(document.body.innerText), null, { timeout: 8000 });
   check(/3번 박세나 학부모/.test(await page.innerText('main')), '골라서 보내기 : 기기 없는 사람 알려 줌');
   await shot(page, '13-선생님-알림보내기-PC');
-  await page.goto('https://app.test/uriban/t/#seats'); await settle(page);
-  await page.click('text=섞어 보기');
-  await page.waitForSelector('text=섞은 자리');
-  await shot(page, '14-선생님-자리-PC');
+  check(!/자리|게시판/.test(await page.innerText('#side')), '옆 메뉴에 자리 · 게시판 없음');
+  await page.goto('https://app.test/uriban/t/#chat'); await settle(page);
+  await page.waitForSelector('.rooms .room');
+  check(/이두리 학부모/.test(await page.innerText('.rooms')), '대화 목록 : 학부모 방');
+  await page.click('.rooms .room:has-text("이두리 학부모")');
+  await page.waitForSelector('.chatcard .msg:has-text("진료 확인서")');
+  await page.fill('.chatcard .cin', '네 알겠습니다. 몸조리 잘 하라고 전해 주세요. 확인서는 https://www.pyeongtaek.hs.kr 에서 양식을 받으시면 됩니다.');
+  await page.press('.chatcard .cin', 'Enter');
+  await page.waitForSelector('.msg.me .bub a[href^="https://"]');
+  await page.waitForFunction(() => !/보내는 중/.test(document.querySelector('.msgs').innerText), null, { timeout: 8000 });
+  check(S(srv.call('t.chat', { sid: '20302', who: 'p' }, T)).list.some((m) => m.t && /몸조리/.test(m.text)), '대화 : 선생님 답이 그 학부모 방에만 (주소는 누를 수 있게)');
+  await shot(page, '14-선생님-대화-PC');
+  await page.goto('https://app.test/uriban/t/#counsel'); await settle(page);
+  await page.waitForSelector('.slot.booked');
+  check(/3번 박세나/.test(await page.innerText('.slot.booked')), '상담 : 학생이 고른 시간에 이름 · 주제');
+  await page.click('button:has-text("상담 시간 열기")');
+  await page.waitForFunction(() => /칸을 열었습니다/.test(document.getElementById('toast').innerText), null, { timeout: 8000 });
+  check(S(srv.call('t.counsel', {}, T)).list.length === 7, '상담 시간 열기 : 3칸 더 (모두 7칸)');
+  await page.waitForTimeout(400);
+  await shot(page, '26-선생님-상담-PC');
   // 교무수첩 : 한 줄로 넣기 (일정 · 할 일) → 바로 보이고 서버에도
   await page.goto('https://app.test/uriban/t/#todos'); await settle(page);
   await page.waitForSelector('text=학생 기초 조사서 걷기');
@@ -247,15 +299,29 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.waitForFunction(() => !/저장 중/.test(document.querySelector('main').innerText), null, { timeout: 8000 });
   const td = S(srv.call('t.list', { tab: 'todos' }, T)).list.find((t) => t.title === '생기부 마감');
   check(td && td.important && /^\d{4}-\d\d-\d\d$/.test(td.due), '빠른 추가 : 할 일 (마감 · 중요) 저장 ' + JSON.stringify(td && { due: td.due, important: td.important }));
-  await page.check('main .todo:has-text("학생 기초 조사서 걷기") input[type=checkbox]');
-  await page.waitForSelector('details.donebox', { timeout: 300 });
+  await page.click('main .todo:has-text("학생 기초 조사서 걷기") input[type=checkbox]');
+  await page.waitForSelector('main .todo:has-text("학생 기초 조사서 걷기")', { state: 'detached', timeout: 500 });
+  await page.waitForSelector('#toast.act .tact');
   await page.waitForTimeout(600);
-  check(S(srv.call('t.list', { tab: 'todos' }, T)).list.find((t) => t.title === '학생 기초 조사서 걷기').done, '할 일 끝냄 : 바로 옮겨지고 서버에도');
+  check(!S(srv.call('t.list', { tab: 'todos' }, T)).list.some((t) => t.title === '학생 기초 조사서 걷기') && !(await page.$('details.donebox')), '할 일 끝냄 : 줄을 긋지 않고 지움 (서버에서도)');
   await shot(page, '21-선생님-교무수첩-할일-PC');
+  await page.click('#toast .tact');
+  await page.waitForSelector('main .todo:has-text("학생 기초 조사서 걷기")');
+  await page.waitForFunction(() => !/저장 중/.test(document.querySelector('main').innerText), null, { timeout: 8000 });
+  check(S(srv.call('t.list', { tab: 'todos' }, T)).list.some((t) => t.title === '학생 기초 조사서 걷기'), '[되돌리기]를 누르면 다시 들어옴');
   await page.click('.nbseg a:has-text("달력")');
   await page.waitForSelector('.cal7 .cell');
-  await page.click('.cal7 .cell.today');
-  await page.waitForSelector('.cal7 .cell.sel');
+  check(/교무수첩/.test(await page.innerText('.calmode button.on')), '교무수첩 달력은 처음에 "교무수첩" 보기');
+  await page.click('.cal7 .cell.today', { position: { x: 10, y: 10 } });
+  await page.waitForSelector('.modal h3:has-text("이날 넣기")');
+  await page.fill('.modal input[aria-label="제목"]', '진로 상담 자료 준비');
+  await page.click('.modal label:has-text("할 일")');
+  await shot(page, '22-선생님-교무수첩-달력-넣기-PC');
+  await page.click('.modal button[type=submit]');
+  await page.waitForSelector('.modal', { state: 'detached' });
+  await page.waitForSelector('.cal7 .cell.today button.it.td:has-text("진로 상담 자료 준비")');
+  await page.waitForFunction(() => !/저장 중/.test(document.querySelector('main').innerText), null, { timeout: 8000 });
+  check(S(srv.call('t.list', { tab: 'todos' }, T)).list.some((t) => t.title === '진로 상담 자료 준비'), '달력에서 날을 누르고 바로 할 일 넣기');
   await shot(page, '22-선생님-교무수첩-달력-PC');
   await page.click('.nbseg a:has-text("메모")');
   await page.click('button:has-text("새 메모")');
@@ -285,10 +351,13 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
     check(await page.$('.calcard .cell.today.sel') !== null && /오늘/.test(await page.innerText('.daycard .head')), '처음에는 오늘을 골라 둠');
     const day = ym + (today.slice(8) === '15' ? '-16' : '-15');
     const label = await page.evaluate((d) => UB.dayLabel(d), day);
-    await page.click('.calcard .cell[aria-label^="' + label + '"]');
-    check((await page.innerText('.daycard .head')).includes(label), '날을 누르면 옆에 그날');
-    await page.fill('.dayadd .qinput', '4시 면담 준비 회의');
-    await page.press('.dayadd .qinput', 'Enter');
+    await page.click('.calcard .cell[aria-label^="' + label + '"]', { position: { x: 10, y: 10 } });
+    await page.waitForSelector('.modal');
+    check((await page.innerText('.modal .mhead')).includes(label) && (await page.innerText('.daycard .head')).includes(label), '날을 누르면 그날 넣기 창 (옆에도 그날)');
+    await page.fill('.modal input[aria-label="제목"]', '면담 준비 회의');
+    await page.fill('.modal input[type=time]', '16:00');
+    await page.fill('.modal textarea', '자료 : https://docs.example.com/meeting');
+    await page.click('.modal button[type=submit]');
     await page.waitForSelector('.calcard .cell.sel >> text=면담 준비 회의');
     await page.waitForTimeout(800);
     const last = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).toISOString().slice(0, 10);
@@ -296,6 +365,19 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
     check(evs.some((e) => e.date === day && e.time === '16:00' && e.title === '면담 준비 회의'), '고른 날에 넣은 일정이 서버에 (날짜 · 시각)');
     check((await page.innerText('.daycard')).includes('면담 준비 회의'), '넣은 일정이 그날 목록에도');
     await shot(page, '10c-선생님-홈-달력-PC');
+    await page.click('.calcard .cell.sel button.it:has-text("면담 준비 회의")');
+    await page.waitForSelector('.modal .mbody a[href="https://docs.example.com/meeting"]');
+    check(/오후 4시/.test(await page.innerText('.modal .mmeta')), '일정을 누르면 자세히 (시각 · 누를 수 있는 주소)');
+    await shot(page, '10d-선생님-일정자세히-PC');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.modal', { state: 'detached' });
+    for (const m of ['교무수첩', '학급 달력', '모두']) {
+      await page.click('.calcard .calmode button:has-text("' + m + '")');
+      await page.waitForSelector('.calcard .calmode button.on:has-text("' + m + '")');
+      const txt = await page.innerText('.calcard .cal7');
+      if (m === '교무수첩') check(!/학급 회의/.test(txt) && /면담 준비 회의/.test(txt), '보기 "교무수첩" : 나만 보기 · 할 일 (학급 일정 빠짐)');
+      if (m === '학급 달력') check(/학급 회의/.test(txt) && !/면담 준비 회의/.test(txt), '보기 "학급 달력" : 학생 · 학부모가 보는 것만');
+    }
     await page.click('.calcard [aria-label="다음 달"]');
     const next = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 1)).toISOString().slice(0, 7);
     await page.waitForFunction((t) => document.querySelector('.calcard h2').innerText.trim() === t, +next.slice(0, 4) + '년 ' + +next.slice(5, 7) + '월');
@@ -307,9 +389,33 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.goto('https://app.test/uriban/t/#students'); await settle(page);
   await page.waitForSelector('text=학부모 링크 복사');
   await shot(page, '15-선생님-학생-노트북');
+  check(/지정/.test(await page.innerText('main table')), '학생 명단 : 학급 달력 지정인 단추');
+  await page.click('tr:has-text("박세나") button:has-text("지정")');
+  await page.waitForFunction(() => /지정인이 되었습니다/.test(document.getElementById('toast').innerText), null, { timeout: 8000 });
+  check(S(srv.call('t.students', {}, T)).list.find((x) => x.sid === '20303').calEdit, '지정인 켜기 → 서버에도');
   await page.goto('https://app.test/uriban/t/#att'); await settle(page);
   await page.waitForSelector('text=출결 적기');
+  await page.waitForSelector('.req:has-text("박세나")');
   await shot(page, '16-선생님-출결-노트북');
+  await page.click('.req:has-text("박세나") button:has-text("확인")');
+  await page.waitForFunction(() => /출결 기록에 적었습니다/.test(document.getElementById('toast').innerText), null, { timeout: 8000 });
+  check(S(srv.call('t.list', { tab: 'attendance', from: '2027-03-01', to: '2027-03-31' }, T)).list.some((a) => a.sid === '20303' && a.type === '결석'), '출결 신청 [확인] → 출결 기록에 바로');
+  await page.waitForSelector('main table:has-text("박세나")');
+  await page.click('details.neis summary');
+  await page.fill('details.neis textarea', '2027.03.02\t1\t김하나\t지각\t질병\n2027-03-09 15번 권하늘 결석 질병');
+  await page.click('details.neis button:has-text("맞춰 보기")');
+  await page.waitForSelector('details.neis b:has-text("앱에만 있음")');
+  const nv = await page.innerText('details.neis');
+  check(/앱에만 있음 \(나이스에 넣을 것\) 1/.test(nv) && /3번 박세나/.test(nv) && /나이스에만 있음.*1/.test(nv) && /권하늘/.test(nv), '나이스와 맞춰 보기 : 앱에만 · 나이스에만 있는 것');
+  await shot(page, '16b-선생님-나이스비교-노트북');
+  await page.goto('https://app.test/uriban/t/#cal'); await settle(page);
+  await page.waitForSelector('.ccal .cal7 .cell');
+  await page.click('.ccal button.it:has-text("학급 회의")');
+  await page.waitForSelector('.modal .mbody a[href="https://www.pyeongtaek.hs.kr/vote"]');
+  check(true, '학급 달력 : 일정 자세히의 주소를 누를 수 있음');
+  await shot(page, '25-선생님-학급달력-자세히-노트북');
+  await page.keyboard.press('Escape');
+  check(page.errors.length === 0, '선생님 노트북 화면 오류 없음 ' + page.errors.join(' | '));
   await page.context().close();
 }
 
@@ -319,9 +425,12 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.goto('https://app.test/uriban/t/'); await settle(page);
   await page.waitForSelector('text=오늘의 업무');
   await shot(page, '10b-선생님-홈-아이패드');
-  await page.goto('https://app.test/uriban/t/#seats'); await settle(page);
-  await page.waitForSelector('text=지금 자리');
-  await shot(page, '14b-선생님-자리-아이패드');
+  await page.goto('https://app.test/uriban/t/#chat/20302/p'); await settle(page);
+  await page.waitForSelector('.chatcard .msg');
+  await shot(page, '14b-선생님-대화-아이패드');
+  await page.goto('https://app.test/uriban/t/#cal'); await settle(page);
+  await page.waitForSelector('.ccal .cal7 .cell');
+  await shot(page, '25b-선생님-학급달력-아이패드');
   await page.goto('https://app.test/uriban/t/#todos'); await settle(page);
   await page.waitForSelector('main .todo');
   await shot(page, '21b-선생님-교무수첩-아이패드');
@@ -335,9 +444,13 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
 // ⑤ 선생님 : 폰
 {
   const page = await open('t', PHONE, { mobile: true, token: T });
-  await page.goto('https://app.test/uriban/t/#contacts'); await settle(page);
-  await page.waitForSelector('text=가족 행사');
-  await shot(page, '17-선생님-연락-폰');
+  await page.goto('https://app.test/uriban/t/#chat'); await settle(page);
+  await page.waitForSelector('.rooms .room');
+  await shot(page, '17-선생님-대화목록-폰');
+  await page.click('.rooms .room:has-text("김하나 학부모")');
+  await page.waitForSelector('.chatcard .msg:has-text("가족 행사")');
+  check(!(await page.isVisible('.roomcard')), '폰 : 방을 열면 목록은 숨기고 대화만');
+  await shot(page, '17b-선생님-대화-폰');
   await page.goto('https://app.test/uriban/t/'); await settle(page);
   await page.waitForSelector('text=오늘의 업무');
   await shot(page, '18-선생님-홈-폰');
@@ -346,8 +459,12 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await shot(page, '21c-선생님-교무수첩-폰');
   await page.goto('https://app.test/uriban/t/#todos/cal'); await settle(page);
   await page.waitForSelector('.cal7 .cell');
-  await page.click('.cal7 .cell.today');
-  await shot(page, '22c-선생님-달력-폰');
+  await page.click('.cal7 .cell.today', { position: { x: 10, y: 10 } });
+  await page.waitForSelector('.modal .mbox');
+  await page.waitForTimeout(200);
+  await shot(page, '22c-선생님-달력-넣기창-폰');
+  await page.click('.modal .mhead button');
+  await shot(page, '22d-선생님-달력-폰');
   const wide = await page.evaluate(() => document.documentElement.scrollWidth);
   check(wide <= 390, '폰 : 달력이 화면 밖으로 넘치지 않음 (' + wide + ')');
   check(page.errors.length === 0, '선생님 폰 화면 오류 없음 ' + page.errors.join(' | '));
@@ -408,10 +525,10 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.fill('#finder input', '현장');
   await page.waitForSelector('#finder a.row:has-text("현장체험학습")', { timeout: 2000 }).catch((e) => dump(page, e));
   check(true, '찾기 : 학생 · 공지를 기기에 받아 둔 것에서 바로 찾음');
-  const hitsBefore = srv.hits;
+  const hitsBefore = srv.hits, actsBefore = (srv.acts || []).length;
   await page.fill('#finder input', '자리');
   await page.waitForTimeout(300);
-  check(srv.hits === hitsBefore, '찾기 : 글자를 칠 때 서버를 부르지 않음');
+  check(srv.hits === hitsBefore, '찾기 : 글자를 칠 때 서버를 부르지 않음 ' + (srv.acts || []).slice(actsBefore).join(', '));
   await shot(page, '30-선생님-찾기-PC');
   await page.fill('#finder input', '김하나');
   await page.waitForSelector('#finder a.row:has-text("1번 김하나")');
@@ -434,8 +551,9 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.click('label:has-text("학부모 화면")');
   await page.waitForFunction(() => location.hash === '#view/20301/p');
   await fr.locator('#nav:has-text("가정통신문")').waitFor({ timeout: 10000 }).catch((e) => dump(page, e));
-  check(/학부모/.test(await fr.locator('#who').innerText()) && !/게시판/.test(await fr.locator('#nav').innerText()), '화면 보기 : 학부모 화면 (홈 · 가정통신문 · 일정 · 출결 · 설정)');
-  await fr.locator('#nav a[data-k="#att"]').click();
+  check(/학부모/.test(await fr.locator('#who').innerText()) && !/게시판/.test(await fr.locator('#nav').innerText()), '화면 보기 : 학부모 화면 (홈 · 가정통신문 · 일정 · 대화 · 설정)');
+  await fr.locator('#nav a[data-k="#more"]').click();
+  await fr.locator('a:has-text("우리 아이 출결")').click();
   await fr.locator('text=참고 기록').waitFor({ timeout: 5000 });
   await shot(page, '32-선생님-학부모화면보기-PC');
   check(page.errors.length === 0, '통합 화면 오류 없음 ' + page.errors.join(' | '));
@@ -572,7 +690,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   const tp = await open('t', PC, { token: T });
   await tp.goto('https://app.test/uriban/t/'); await settle(tp);
   await tp.waitForSelector('text=오늘의 업무');
-  check(await tp.$('#side a[href="#subj/essay"]') !== null, '옆 메뉴에 교과 업무 (학업 관리 · 에세이 · 실험 · 학생 계정)');
+  check(await tp.$('#side a[href="#subj/essay"]') !== null && !(await tp.$('#side a[href="#subj/accounts"]')), '옆 메뉴에 교과 업무 (학업 관리 · 에세이 · 실험), 학생 계정은 학생 명단 · 계정으로');
   await tp.click('#side a[href="#subj/essay"]');
   await tp.waitForFunction(() => { const f = document.querySelector('#sframes iframe:not([hidden])'); return f && /hub=/.test(f.src); }, null, { timeout: 10000 });
   const src = await tp.$eval('#sframes iframe:not([hidden])', (f) => f.src);
@@ -586,20 +704,102 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await tp.click('#side a[href="#subj/essay"]');
   await tp.waitForTimeout(300);
   check(await fr.locator('#keep').inputValue() === '쓰던 내용', '돌아오면 쓰던 것이 그대로 (다시 열지 않음)');
-  await tp.click('#side a[href="#subj/accounts"]');
-  await tp.waitForFunction(() => { const f = document.querySelector('#sframes iframe:not([hidden])'); return f && /view=users/.test(f.src); }, null, { timeout: 10000 });
-  check(true, '학생 계정 : 학업 관리의 계정 화면으로');
-  check(!(await tp.$('button:has-text("테스트 학생으로 보기")')), '학생 계정에는 테스트 학생 단추 없음');
-  await tp.click('#side a[href="#subj/experiment"]');
-  await tp.waitForSelector('button:has-text("테스트 학생으로 보기")');
-  const [tpop] = await Promise.all([tp.waitForEvent('popup'), tp.click('button:has-text("테스트 학생으로 보기")')]);
+  check((await tp.$$('.stabs .stab')).length === 3 && /에세이/.test(await tp.$eval('.stab.on', (a) => a.textContent)), '교과 업무 위 탭 : 학업 관리 · 에세이 · 실험 (한 앱처럼)');
+  await tp.click('.stabs .stab:has-text("실험")');
+  await tp.waitForFunction(() => { const f = document.querySelector('#sframes iframe:not([hidden])'); return f && /hub=experiment/.test(f.src); }, null, { timeout: 10000 });
+  check(/실험/.test(await tp.$eval('.stab.on', (a) => a.textContent)), '탭을 누르면 그 앱으로');
+  await tp.click('.stabs .stab:has-text("에세이")');
+  await tp.waitForTimeout(300);
+  check(await fr.locator('#keep').inputValue() === '쓰던 내용', '탭을 오가도 쓰던 것이 그대로');
+  await tp.goto('https://app.test/uriban/t/#subj/accounts');
+  await tp.waitForFunction(() => location.hash === '#students/acc', null, { timeout: 10000 });
+  check(true, '예전 주소(학생 계정)는 학생 명단 · 계정으로');
+  await tp.goto('https://app.test/uriban/t/#subj/experiment'); await settle(tp);
+  await tp.waitForSelector('button:has-text("테스트 학생")');
+  const [tpop] = await Promise.all([tp.waitForEvent('popup'), tp.click('button:has-text("테스트 학생")')]);
   await tpop.waitForFunction(() => /가짜 교과 앱/.test(document.body.innerText), null, { timeout: 10000 });
-  check(/hub=experiment\.test\./.test(await tpop.$eval('#u', (e) => e.textContent)), '[테스트 학생으로 보기] : 새 창에 테스트 학생 링크');
+  check(/hub=experiment\.test\./.test(await tpop.$eval('#u', (e) => e.textContent)), '[테스트 학생] : 새 창에 테스트 학생 링크');
+  await tpop.close(); await tp.bringToFront();
   await tp.goto('https://app.test/uriban/t/#home'); await settle(tp);
   await tp.waitForSelector('.card:has-text("교과 업무") a[href="#subj/academic"]');
   check(true, '홈의 교과 업무 카드에 바로 가기');
   check(tp.errors.length === 0, '선생님 교과 업무 오류 없음 ' + tp.errors.join(' | '));
+
+  // 학생 명단 · 계정 : 한 화면에서 우리 반 명단 + 교과 계정 (수강 과목 · 1234 · 더하기 · 지우기)
+  const acct = srv.ctx.SpreadsheetApp.openById(srv.run('SCHOOL_CONFIG.accounts')).getSheetByName('edu_users');
+  const cellOf = (sid, col) => { const hd = acct.data[0]; const row = acct.data.find((r) => String(r[hd.indexOf('학번')]) === sid); return row ? row[hd.indexOf(col)] : undefined; };
+  const sha = (x) => require('node:crypto').createHash('sha256').update(x).digest('hex');
+  await tp.goto('https://app.test/uriban/t/#students'); await settle(tp);
+  await tp.waitForSelector('#acc .acct tbody tr', { timeout: 15000 });
+  check(/교과 계정/.test(await tp.innerText('main table')), '우리 반 명단에 교과 계정(수강 과목) 칸');
+  check(/물리학/.test(await tp.innerText('main table tbody tr:has-text("김하나")')), '김하나 : 수강 과목 물리학');
+  check(/우리 반 1번/.test(await tp.innerText('#acc')), '교과 계정 목록에 우리 반 학생 표시');
+  // 우리 반 학생 계정 만들기 (이두리 20302 는 계정이 없음)
+  await tp.click('main table tbody tr:has-text("이두리") button:has-text("계정 만들기")');
+  await tp.waitForSelector('.modal .check');
+  await tp.click('.modal .check:has-text("통합과학")');
+  await tp.click('.modal button[type=submit]');
+  await tp.waitForFunction(() => !document.querySelector('.modal'), null, { timeout: 10000 });
+  await tp.waitForTimeout(400);
+  check(cellOf('20302', '비밀번호') === sha('1234') && cellOf('20302', '수강과목') === '통합과학', '계정 만들기 : 처음 비밀번호 1234 · 고른 과목');
+  // 과목 · 이름 고치기
+  await tp.click('#acc tr:has-text("김하나") button:has-text("과목")');
+  await tp.waitForSelector('.modal .check');
+  await tp.click('.modal .check:has-text("통합과학")');
+  await shot(tp, '65-선생님-교과계정-과목고르기-PC');
+  await tp.click('.modal button[type=submit]');
+  await tp.waitForFunction(() => !document.querySelector('.modal'), null, { timeout: 10000 });
+  await tp.waitForTimeout(400);
+  check(cellOf('20301', '수강과목') === '물리학,통합과학', '수강 과목 고치기 (계정 시트에)');
+  // 거르기 · 찾기
+  await tp.click('#acc .seg label:has-text("통합과학")');
+  const shownN = await tp.$$eval('#acc .acct tbody tr', (r) => r.length);
+  check(shownN === 4, '과목으로 거르기 (통합과학 ' + shownN + '명)');
+  await tp.fill('#acc input[type=search]', '최수업');
+  check((await tp.$$eval('#acc .acct tbody tr', (r) => r.length)) === 1, '학번 · 이름 찾기');
+  // 1234 로 되돌리기 (최수업은 위에서 비밀번호를 바꿨다)
+  await tp.waitForTimeout(800);   // 저장한 뒤 서버의 새 자료로 한 번 더 그려진다 : 다 그려진 뒤 누른다
+  const rb = await tp.$('#acc tr:has-text("최수업") button:has-text("1234로")');   // 한 번 누르면 글자가 바뀐다 (두 번 눌러 확인)
+  await rb.click(); await rb.click();
+  await tp.waitForFunction(() => /1234 로 되돌렸습니다/.test(document.getElementById('toast').textContent), null, { timeout: 10000 });
+  check(cellOf('10101', '비밀번호') === sha('1234'), '교과 비밀번호 1234 로 되돌리기');
+  await tp.fill('#acc input[type=search]', '');
+  await tp.click('#acc .seg label:has-text("전체")');
+  // 여러 명 고르기 → 과목 더하기 → 지우기
+  await tp.check('#acc tr:has-text("정처음") input[type=checkbox]');
+  await tp.check('#acc tr:has-text("최수업") input[type=checkbox]');
+  await tp.waitForSelector('.accbulk:not([hidden])');
+  check(/2명 고름/.test(await tp.innerText('.accbulk')), '고르면 한꺼번에 고치는 막대');
+  await tp.selectOption('.accbulk select', '물리학');
+  await tp.click('.accbulk button:has-text("과목 더하기")');
+  await tp.waitForTimeout(600);
+  check(/물리학/.test(String(cellOf('10102', '수강과목'))) && /물리학/.test(String(cellOf('10101', '수강과목'))), '고른 학생에게 과목 더하기');
+  await tp.waitForSelector('.accbulk:not([hidden])');
+  await tp.waitForTimeout(800);
+  const db = await tp.$('.accbulk button:has-text("계정 지우기")');
+  await db.click(); await db.click();
+  await tp.waitForFunction(() => /계정을 지웠습니다/.test(document.getElementById('toast').textContent), null, { timeout: 10000 });
+  check(cellOf('10102', '학번') === undefined && cellOf('10101', '학번') === undefined, '고른 학생 계정 지우기');
+  // 붙여 넣어 더하기
+  await tp.click('.seg label:has-text("교과 계정")');
+  await tp.fill('form:not([hidden]) textarea', '20304\t최네모\t물리학\n20399 새학생');
+  await tp.click('form:not([hidden]) .check:has-text("통합과학")');
+  await tp.click('form:not([hidden]) button:has-text("계정 넣기")');
+  await tp.waitForFunction(() => /새 계정 2명/.test(document.getElementById('toast').textContent), null, { timeout: 10000 });
+  check(cellOf('20304', '수강과목') === '물리학,통합과학' && cellOf('20399', '이름') === '새학생', '붙여 넣어 계정 더하기 (모든 줄에 더할 과목도)');
+  await tp.waitForSelector('#acc .acct tbody tr');
+  await shot(tp, '66-선생님-학생명단계정-PC');
+  check(tp.errors.length === 0, '학생 명단 · 계정 오류 없음 ' + tp.errors.join(' | '));
   await tp.context().close();
+  for (const [size, name] of [[IPAD, '67-선생님-학생명단계정-iPad'], [PHONE, '68-선생님-학생명단계정-폰']]) {
+    const t2 = await open('t', size, { token: T, mobile: size === PHONE });
+    await t2.goto('https://app.test/uriban/t/#students/acc'); await settle(t2);
+    await t2.waitForSelector('#acc .acct tbody tr', { timeout: 15000 });
+    await t2.waitForTimeout(300);
+    await shot(t2, name);
+    check(t2.errors.length === 0, name + ' 오류 없음 ' + t2.errors.join(' | '));
+    await t2.context().close();
+  }
   for (const [size, name] of [[IPAD, '63-선생님-교과업무-iPad'], [PHONE, '64-선생님-교과업무-폰']]) {
     const t2 = await open('t', size, { token: T, mobile: size === PHONE });
     await t2.goto('https://app.test/uriban/t/#subj/academic'); await settle(t2);

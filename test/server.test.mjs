@@ -18,14 +18,14 @@ test('setup : 시트 탭 · 설정 · 15분 자동 일 · 처음 설정 코드',
   const srv = makeServer();
   srv.run('setup()');
   const names = srv.book().getSheets().map((s) => s.getName());
-  for (const t of ['설정', '학생', '공지', '공지 확인', '출결', '연락', '학급 일정', '교무수첩', '메모', '게시판', '댓글', '자리 기록', '알림 기록', '자리']) assert.ok(names.includes(t), t);
+  for (const t of ['설정', '학생', '공지', '공지 확인', '출결', '연락', '학급 일정', '교무수첩', '메모', '게시판', '댓글', '자리 기록', '알림 기록', '자리', '대화', '출결 신청', '상담']) assert.ok(names.includes(t), t);
   assert.ok(!names.includes('시트1'), '빈 첫 탭은 지운다');
   const kinds = () => srv.triggers.map((t) => t.fn + ':' + t.kind).sort();
   assert.deepEqual(kinds(), ['onSheetEdit:change', 'onSheetEdit:edit', 'tick:time']);
   assert.match(srv.logs.join('\n'), /처음 설정 코드 : \d{4}-\d{4}/);
   srv.run('setup()');
   assert.deepEqual(kinds(), ['onSheetEdit:change', 'onSheetEdit:edit', 'tick:time'], '두 번 실행해도 자동 일은 그대로');
-  assert.equal(srv.tab('설정').getLastRow(), 20, '설정 19줄 + 머리줄 (두 번 넣지 않음)');
+  assert.equal(srv.tab('설정').getLastRow(), 16, '설정 15줄 + 머리줄 (자리 · 게시판은 넣지 않음, 두 번 넣지 않음)');
 });
 
 test('선생님 : 처음 설정 코드 → 비밀번호 → OTP 등록 전에는 다른 일 못 함 → 로그인에 OTP', () => {
@@ -162,6 +162,7 @@ test('누가 무엇을 보나 : 출결 · 연락 · 건의함은 자기 것만, 
   assert.equal(a[0].memo, undefined, '메모는 학생에게 안 감');
   assert.equal(ok(srv.call('attendance', {}, leeP)).list[0].type, '지각');
   ok(srv.call('t.list', { tab: 'attendance' }, T)).list.forEach((x) => assert.ok('memo' in x));
+  ok(srv.call('t.settingsSave', { values: { '건의함': '켬', '자유게시판': '켬' } }, T));   // 예전 기능 (화면에서는 뺐고 서버에만 남음)
   // 연락 : 학부모가 보낸 것은 그 학부모만, 선생님은 모두
   ok(srv.call('contact', { kind: '결석', date: '2027-03-03', text: '독감입니다' }, leeP));
   assert.equal(ok(srv.call('contacts', {}, leeP)).list.length, 1);
@@ -389,11 +390,9 @@ test('교무수첩 · 학급 일정 : 쓰기 · 고치기 · 지우기, 학생�
   const { srv, T } = readyClass();
   const t = ok(srv.call('t.save', { tab: 'todos', row: { title: '상담 일지', due: '2027-03-05', important: true } }, T)).row;
   ok(srv.call('t.save', { tab: 'todos', row: { id: t.id, title: '상담 일지', done: true } }, T));
-  const l = ok(srv.call('t.list', { tab: 'todos' }, T)).list;
-  assert.equal(l[0].done, true);
-  assert.ok(l[0].doneAt);
+  assert.equal(ok(srv.call('t.list', { tab: 'todos' }, T)).list.length, 0, '끝낸 할 일은 목록에 안 보임');
   ok(srv.call('t.del', { tab: 'todos', id: t.id }, T));
-  assert.equal(ok(srv.call('t.list', { tab: 'todos' }, T)).list.length, 0);
+  assert.equal(srv.tab('교무수첩').getLastRow(), 1, '지우면 시트에서도 없어짐');
   const kim = ok(studentLogin(srv, '20301')).token;
   no(srv.call('t.save', { tab: 'todos', row: { title: 'x' } }, kim), /선생님만/);
   no(srv.call('t.save', { tab: 'students', row: {} }, T), /알 수 없는/);
@@ -403,11 +402,14 @@ test('선생님 첫 화면 · 설정 · 다른 기기 로그아웃', () => {
   const { srv, T } = readyClass();
   const kim = ok(studentLogin(srv, '20301')).token;
   ok(srv.call('contact', { kind: '결석', text: '아파요' }, kim));
+  ok(srv.call('t.settingsSave', { values: { '건의함': '켬' } }, T));
   ok(srv.call('write', { board: '건의함', title: '건의', body: '내용' }, kim));
   const h = ok(srv.call('t.home', {}, T));
   assert.equal(h.contactsNew, 1); assert.equal(h.postsNew, 1); assert.equal(h.students, 4);
   const s = ok(srv.call('t.settings', {}, T));
   assert.ok(s.list.find((x) => x.key === '앱 이름'));
+  assert.ok(!s.list.find((x) => /^자리|게시판|건의함/.test(x.key)), '자리 · 게시판 설정은 화면에 안 보임');
+  assert.ok(s.list.find((x) => x.key === '학급 달력 지정인') && s.list.find((x) => x.key === '출결 신청'));
   ok(srv.call('t.settingsSave', { values: { '앱 이름': '2학년 3반', '없는 항목': 'x' } }, T));
   assert.equal(ok(srv.call('hello', {})).app, '2학년 3반');
   const r = ok(srv.call('t.logoutAll', {}, T));

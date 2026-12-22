@@ -54,7 +54,7 @@ function unsign_(tok) {
     return JSON.parse(Utilities.base64DecodeWebSafe(s).map(function (b) { return String.fromCharCode(b & 255); }).join(''));
   } catch (e) { return null; }
 }
-/** r : 's' 학생 · 'k' 수업만 듣는 학생(교과 앱 계정) · 'p' 학부모 · 't' 선생님, u : 학번 (선생님은 't'), v : 비밀번호 판 */
+/** r : 's' 학생 · 'k' 수업만 듣는 학생(교과 앱 계정) · 'p' 학부모(링크) · 'q' 학부모(학번 + 이름, 공지 · 일정만) · 't' 선생님, u : 학번 (선생님은 't'), v : 비밀번호 판 */
 function issue_(r, u, v) {
   var now = Math.floor(Date.now() / 1000);
   return sign_({ r: r, u: u, v: v, i: now, e: now + (r === 't' ? T_SEC_ : 365 * DAY_SEC_) });
@@ -65,6 +65,9 @@ function issue_(r, u, v) {
  * 학생 비밀번호 · 학부모 코드를 쓰지 않으므로 학생 · 학부모의 로그인에는 아무 영향이 없다.
  */
 var VIEW_SEC_ = 2 * 3600;
+/** 명단이 비어 있어도 화면을 볼 수 있게 : 이름만 있는 예시 학생 (보기 전용 표에서만 쓴다) */
+var DEMO_SID_ = 'demo';
+var DEMO_ST_ = { no: 0, name: '예시 학생', sid: DEMO_SID_, pcode: '', pw: '', memo: '' };
 function viewToken_(r, sid) {
   var t = teacher_();
   var now = Math.floor(Date.now() / 1000);
@@ -81,7 +84,7 @@ function auth_(token) {
   if (p.ro) {
     var tt = teacher_();
     if (!tt || tt.v !== p.tv || (p.r !== 's' && p.r !== 'p') || p.e - p.i > VIEW_SEC_) fail_('미리 보기 시간이 끝났습니다. 선생님 화면에서 다시 여세요.', true);
-    var vs = student_(p.u);
+    var vs = p.u === DEMO_SID_ ? DEMO_ST_ : student_(p.u);
     if (!vs) fail_('명단에 없는 학번입니다.', true);
     who.st = vs; who.sid = vs.sid; who.no = vs.no; who.name = vs.name; who.ro = true;
     return who;
@@ -97,6 +100,11 @@ function auth_(token) {
     if (p.r === 's' && pwRec_(st.sid).v !== p.v) fail_('비밀번호가 바뀌어서 다시 로그인해야 합니다.', true);
     if (p.r === 'p' && (!st.pcode || ptag_(st.pcode) !== p.v)) fail_('학부모 링크가 바뀌었습니다. 선생님께 새 링크를 받아 주세요.', true);
     who.st = st; who.sid = st.sid; who.no = st.no; who.name = st.name;
+  } else if (p.r === 'q') {   // 학번 + 이름 학부모 : 이름이 바뀌거나 선생님이 끄면 끝난다
+    var qs = student_(p.u);
+    if (!qs || qtag_(qs) !== p.v) fail_('다시 로그인해 주세요.', true);
+    if (!on_(settings_()['학부모 이름 로그인'])) fail_('지금은 학번과 이름으로 들어올 수 없습니다. 선생님께 학부모 링크를 받아 주세요.', true);
+    who.st = qs; who.sid = qs.sid; who.no = qs.no; who.name = qs.name;
   } else if (p.r === 'k') {
     var ku = schoolOn_() ? schoolUser_(p.u) : null;
     if (!ku) fail_('교과 앱 계정을 찾지 못했습니다. 선생님께 여쭤 보세요.', true);
@@ -113,7 +121,7 @@ function auth_(token) {
 
 function limit_(k) {
   var n = +CacheService.getScriptCache().get('fail:' + k) || 0;
-  if (n >= (k === 'p' ? 30 : 5)) fail_('여러 번 틀려서 잠시 막았습니다. 10분 뒤에 다시 해 주세요.');
+  if (n >= (k === 'p' ? 30 : k === 'q' ? 60 : 5)) fail_('여러 번 틀려서 잠시 막았습니다. 10분 뒤에 다시 해 주세요.');
 }
 function failed_(k) {
   var c = CacheService.getScriptCache();
@@ -139,6 +147,8 @@ function pwSave_(sid, h, v) {
 
 /** 학부모 코드 → 로그인 표에 넣는 짧은 표시 (코드가 바뀌면 달라진다) */
 function ptag_(code) { return mac_('p|' + code).slice(0, 12); }
+function nameKey_(name) { return String(name || '').replace(/\s+/g, ''); }
+function qtag_(st) { return mac_('q|' + st.sid + '|' + nameKey_(st.name)).slice(0, 12); }
 function normCode_(code) { return String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 
 /* ───────── 선생님 ───────── */
@@ -197,7 +207,7 @@ function otpMatch_(secret, code) {
 
 function publicActions_() {
   return {
-    hello: hello_, login: login_, parent: parentLogin_, tstatus: tstatus_, tsetup: tsetup_, tlogin: tlogin_,
+    hello: hello_, login: login_, parent: parentLogin_, pname: parentNameLogin_, tstatus: tstatus_, tsetup: tsetup_, tlogin: tlogin_,
     vapid: function () { return { key: keys_().pub }; },
     inbox: inbox_, pushAck: ack_,
   };
@@ -209,6 +219,7 @@ function hello_() {
   return {
     app: str_(c['앱 이름'], 30) || '우리 반', school: str_(c['학교 이름'], 40),
     cls: (c['학년'] ? c['학년'] + '학년 ' : '') + (c['반'] ? c['반'] + '반' : ''), teacher: str_(c['담임 이름'], 30), version: VERSION,
+    pname: on_(c['학부모 이름 로그인']),
   };
 }
 
@@ -234,6 +245,23 @@ function parentLogin_(req) {
   if (!st) { failed_('p'); fail_('학부모 링크가 맞지 않습니다. 선생님께 새 링크를 받아 주세요.'); }
   var who = { r: 'p', u: st.sid, sid: st.sid, st: st, no: st.no, name: st.name };
   return { token: issue_('p', st.sid, ptag_(st.pcode)), me: meOf_(who) };
+}
+
+/**
+ * 학부모 : 학번 + 학생 이름 (12-21 선생님 요청, 12-22 권장 방식으로 결정). 같은 반 친구도 알 수 있는 정보라서
+ * 공지 · 가정통신문 · 일정만 본다 (출결 · 대화 · 읽음 표시는 학부모 링크 'p' 로만). 한 학번에 10분 동안 5번까지
+ */
+function parentNameLogin_(req) {
+  if (!on_(settings_()['학부모 이름 로그인'])) fail_('지금은 학번과 이름으로 들어올 수 없습니다. 선생님께 학부모 링크를 받아 주세요.');
+  var sid = str_(req.sid, 20).replace(/\s+/g, '');
+  var name = nameKey_(str_(req.name, 30));
+  if (!sid || !name) fail_('학번과 학생 이름을 넣어 주세요.');
+  limit_('q'); limit_('q:' + sid);
+  var st = student_(sid);
+  if (!st || nameKey_(st.name) !== name) { failed_('q'); failed_('q:' + sid); fail_('학번이나 이름이 맞지 않습니다.'); }
+  passed_('q:' + sid);
+  var who = { r: 'q', u: st.sid, sid: st.sid, st: st, no: st.no, name: st.name };
+  return { token: issue_('q', st.sid, qtag_(st)), me: meOf_(who) };
 }
 
 function tstatus_() {
@@ -295,9 +323,15 @@ function meOf_(who) {
     return me;
   } else {
     me.sid = who.sid; me.no = who.no; me.name = who.name;
-    me.first = who.r === 's' && !pwRec_(who.sid).h;
-    me.board = who.r === 's' && (on_(c['건의함']) || on_(c['자유게시판']));
-    if (who.r === 's') me.subjects = subjectsOf_(who);
+    me.first = who.r === 's' && who.sid !== DEMO_SID_ && !pwRec_(who.sid).h;
+    me.board = false;   // 게시판은 쓰지 않음 (선생님과 1:1 대화로)
+    if (who.r === 'q') { me.lite = true; me.contact = false; me.meal = on_(c['급식 보이기']); return me; }   // 공지 · 일정만
+    if (who.r === 's') {
+      me.subjects = subjectsOf_(who);
+      me.calEdit = canCal_(who);
+      me.att = on_(c['출결 신청']);
+      me.counsel = on_(c['상담 예약']);
+    }
   }
   me.contact = on_(c['연락 받기']);
   me.meal = on_(c['급식 보이기']);

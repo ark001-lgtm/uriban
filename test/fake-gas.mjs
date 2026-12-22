@@ -237,7 +237,9 @@ export function readyClass(opt = {}) {
   const text = opt.roster || '1\t김하나\t20301\n2\t이두리\t20302\n3\t박세나\t20303\n4\t최네모\t20304';
   r = srv.call('t.studentsPaste', { text }, T);
   if (!r.ok) throw new Error(r.error);
-  srv.call('t.settingsSave', { values: { '학년': '2', '반': '3', '담임 이름': '정○○ 선생님' } }, T);
+  const vals = { '학년': '2', '반': '3', '담임 이름': '정○○ 선생님' };
+  if (!opt.hideAlerts) vals['선생님 알림 내용'] = '보임';   // 예전 시험은 알림 내용을 본다 (기본값 '숨김'은 따로 시험)
+  srv.call('t.settingsSave', { values: vals }, T);
   return { srv, T };
 }
 export const studentLogin = (srv, sid, pw = '1234') => srv.call('login', { sid, h: clientHash(sid, pw), first: pw === '1234' ? '1234' : undefined });
@@ -250,7 +252,7 @@ export function parentCode(srv, sid) {
 
 /** 교과 앱 계정 시트(가짜)와 SCHOOL_CONFIG 를 붙인다. key : 교사 비밀번호 해시('1234' 면 처음 값), users : [고유값, 학번, 이름, SHA-256, 수강과목] */
 export const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-export function withSchool(srv, { key = 'teacher-hash-x', users } = {}) {
+export function withSchool(srv, { key = 'teacher-hash-x', users, pepper, subjects } = {}) {
   const b = srv.ctx.SpreadsheetApp.create('계정');
   const u = b.insertSheet('edu_users');
   u.getRange(1, 1, 1, 5).setValues([['고유값', '학번', '이름', '비밀번호', '수강과목']]);
@@ -259,6 +261,8 @@ export function withSchool(srv, { key = 'teacher-hash-x', users } = {}) {
   const a = b.insertSheet('edu_auth_settings');
   a.getRange(1, 1, 2, 2).setValues([['key', 'value'], ['teacher_password', JSON.stringify(key === '1234' ? sha('1234') : key)]]);
   srv.run(`SCHOOL_CONFIG = { accounts: '${b.getId()}', apps: { academic: 'https://script.google.com/macros/s/AKfycbACAD/exec', essay: 'https://script.google.com/macros/s/AKfycbESSAY/exec', experiment: 'https://script.google.com/macros/s/AKfycbEXP/exec' } }`);
+  if (subjects) srv.run(`SCHOOL_CONFIG.subjects = ${JSON.stringify(subjects)}`);
+  srv.run(`EDU_PEPPER_ = ${JSON.stringify(pepper || '')}`);   // 학생 비밀번호 보관 열쇠 (없으면 예전 방식)
   srv.cache.delete('school-key'); srv.cache.delete('school-users'); srv.cache.delete('school-ids');
   return { book: b, users: u, auth: a };
 }
