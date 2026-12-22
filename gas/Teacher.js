@@ -518,6 +518,10 @@ function peopleOut_() { delete MEMO_.roster; delete MEMO_.left; return { student
 function dropDevices_(sid) {
   devices_().forEach(function (d) { if (d.r !== 't' && d.u === sid) props_().deleteProperty(DEV_ + d.id); });
 }
+/** 교과 계정을 지운 학생들 : 수업 학생으로 받던 알림 기기만 (우리 반 학생 · 학부모 기기는 그대로). sids = { 학번: 1 } */
+function dropClassDevices_(sids) {
+  devices_().forEach(function (d) { if (d.r === 'k' && sids[d.u]) props_().deleteProperty(DEV_ + d.id); });
+}
 /** { sid, no, name, subjects : [과목] (있을 때만 교과 계정도) } */
 function tStudentSave_(req) {
   var sid = str_(req.sid, 30), st = student_(sid);

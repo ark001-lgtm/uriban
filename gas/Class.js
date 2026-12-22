@@ -39,17 +39,18 @@ function lastAt_(list, fromTeacher) {
   return at;
 }
 
-/** 내 대화방 (학생 · 학부모). 열면 선생님 말을 읽은 것으로 (미리 보기는 빼고) */
+/** 대화를 쓸 수 있는 사람인지 */
 function chatWho_(who) {
   if (who.r !== 's' && who.r !== 'p' && who.r !== 'k') fail_('학생 · 학부모만 씁니다.');
   // 수업만 듣는 학생 : 누구나 아는 처음 비밀번호(1234)로 남의 대화를 볼 수 없게, 비밀번호를 바꾼 뒤에만
   if (who.r === 'k' && who.ku.hash === SCHOOL_DEFAULT_HASH_) fail_('대화는 비밀번호를 바꾼 뒤에 쓸 수 있습니다. [비밀번호 바꾸기]를 먼저 해 주세요.');
 }
+/** 내 대화방 (학생 · 학부모 · 수업 학생). 열면 선생님 말을 읽은 것으로 (선생님의 화면 보기 · 미리 받아 두기는 빼고) */
 function chat_(req, who) {
   chatWho_(who);
   var w = roomWord_(who.r);
   var list = roomRows_(who.sid, w);
-  if (!who.ro) markRead_('u', who.sid, w, lastAt_(list, true));
+  if (!who.ro && !req.ahead) markRead_('u', who.sid, w, lastAt_(list, true));
   return { on: chatOn_(), list: list.slice(-200).map(chatOut_), read: readAt_('t', who.sid, w), teacher: str_(settings_()['담임 이름'], 30) };
 }
 function chatSend_(req, who) {

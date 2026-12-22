@@ -414,6 +414,7 @@ function tAccountsDel_(req) {
     if (ci < 0) fail_('계정 시트 edu_users 에 "학번" 열이 필요합니다.');
     var n = 0;
     for (var i = v.length - 1; i >= 1; i--) if (want[str_(v[i][ci], 30)]) { sh.deleteRow(i + 1); n++; }
+    dropClassDevices_(want);
     schoolForget_();
     console.log('교과 계정 지움 : ' + n);
     return { deleted: n, accounts: tAccounts_() };

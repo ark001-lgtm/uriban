@@ -187,6 +187,20 @@ test('다가오는 일정 : 한 달 안의 행사와 할 일이 홈에', () => {
   assert.equal(h.todos.length, 0, '오늘까지의 할 일은 예전 그대로 따로');
 });
 
+test('교과 계정을 지우면 : 수업 학생의 알림 기기는 지워지고, 우리 반 학생의 기기는 그대로', () => {
+  const { srv, T } = all();
+  const devs = () => ok(srv.call('t.devices', {}, T)).devices.length;
+  const before = devs();
+  ok(srv.call('subscribe', { sub: fakeSub(), label: '폰' }, ok(kLogin(srv, '10101', 'k-pass-123')).token));
+  ok(srv.call('subscribe', { sub: fakeSub(), label: '폰' }, ok(studentLogin(srv, '20301')).token));
+  assert.equal(devs(), before + 2);
+  ok(srv.call('t.studentDel', { sid: '10101', acc: true }, T));
+  assert.equal(devs(), before + 1, '한 명 지우기');
+  ok(srv.call('t.accountsDel', { sids: ['20301'] }, T));
+  assert.equal(devs(), before + 1, '우리 반 학생은 교과 계정만 지워도 기기가 남는다');
+  assert.deepEqual(srv.errors, []);
+});
+
 test('공지 : 알림을 안 보내기로 하면 보내지 않고, 보낸 적이 있는지 알려 준다', () => {
   const { srv, T } = all();
   const kim = ok(studentLogin(srv, '20301')).token, sub = fakeSub();

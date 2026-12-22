@@ -123,6 +123,7 @@ function many_(req, who) {
   var results = calls.map(function (c) {
     var a = str_(c && c[0], 40);
     var body = c && c[1] && typeof c[1] === 'object' ? c[1] : {};
+    body.ahead = true;   // 화면을 열기 전에 미리 받아 두는 것 : 대화를 '읽음'으로 하지 않는다
     try {
       if (allowed.indexOf(a) < 0) fail_('묶어 부를 수 없는 요청입니다.');
       if (who.r !== 't' && FEAT_ACTS_[a] && !feat_(FEAT_ACTS_[a])) fail_('선생님이 지금 쓰지 않는 기능입니다.');

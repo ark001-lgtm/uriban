@@ -56,6 +56,18 @@ if (!ONLY || ONLY === '홈') {
   check(soon.join() === '지남 늦은 일,내일 시험 문제 내기,D-3 학급 회의,D-18 수련회', '다가오는 일정 : 가까운 것부터 (' + soon.join() + ')');
   check(!/오늘 일정/.test(await text(p)), '"오늘 일정" 대신 "다가오는 일정"');
   await shot(p, 'a1-선생님-홈-안내-PC');
+  // 홈에서 바로 넣고 끝내면 : 새로 고치지 않아도 줄이 바뀐다
+  const rows = () => p.$$eval('.soon li b', (l) => l.map((x) => x.textContent).join());
+  await p.click('.soon li:has-text("시험 문제 내기") button'); await p.click('.modal button:has-text("완료")');
+  check(await until(async () => (await rows()) === '늦은 일,학급 회의,수련회', 2500), '홈에서 할 일을 완료하면 바로 빠짐 (' + (await rows()) + ')');
+  await p.click('.soon li:has-text("학급 회의") button'); await p.click('.modal button:has-text("완료")');
+  check(await until(async () => (await rows()) === '늦은 일,수련회', 2500), '홈에서 일정을 완료하면 바로 빠짐 (' + (await rows()) + ')');
+  await p.click('#toast .tact');
+  check(await until(async () => (await rows()) === '늦은 일,학급 회의,수련회', 2500), '되돌리기를 누르면 바로 돌아옴 (' + (await rows()) + ')');
+  await p.click('.soon li:has-text("수련회") button'); await p.click('.modal button:has-text("고치기")');
+  await p.fill('.modal input[type=date]', '2027-03-15'); await p.click('.modal button[type=submit]');
+  check(await until(async () => /D-13/.test(await p.innerText('.soon li:has-text("수련회")')), 2500), '일주일 뒤의 일정도 날짜를 고치면 바로 바뀜');
+  await p.waitForTimeout(600);
   await p.click('#tipRoster button:has-text("다시 안 보기")'); await p.click('#tipPush button:has-text("받지 않기")');
   check(await until(() => val(o, '닫은 홈 안내') === '명단,알림'), '닫은 안내는 서버에 적힘 (' + val(o, '닫은 홈 안내') + ')');
   await p.reload(); await p.waitForSelector('.soon li'); await p.waitForTimeout(700);

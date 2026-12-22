@@ -812,8 +812,10 @@
   }
   /** 다가오는 일정 (2026-12-22 선생님 요청) : 날이 지난 할 일 → 오늘 → 한 달 안의 일정 · 할 일을 가까운 것부터 */
   function soonList(r, today) {
+    var sv = UB.saved(TODO_KEY), till = UB.addDays(today, 30);   // 할 일은 저장해 둔 목록에서 (넣거나 끝내면 바로 바뀌게)
+    var todos = sv && sv.data.list ? sv.data.list.filter(function (t) { return !t.done && t.due && t.due <= till; }) : (r.todos || []).concat(r.soonTodos || []);
     return (r.week || []).filter(function (e) { return (e.end || e.date) >= today; }).map(function (e) { return { d: e.date < today ? today : e.date, h: e.time || '', x: { e: e } }; })
-      .concat((r.todos || []).concat(r.soonTodos || []).map(function (t) { return { d: t.due, h: '', x: { t: t } }; }))
+      .concat(todos.map(function (t) { return { d: t.due, h: '', x: { t: t } }; }))
       .sort(function (a, b) { return a.d !== b.d ? (a.d < b.d ? -1 : 1) : a.h < b.h ? -1 : a.h > b.h ? 1 : 0; });
   }
   function soonRow(o) {
@@ -831,7 +833,15 @@
       memo: function () { if (!P.memo) P.memo = memoCard(); else P.memo.sync(); P.memo.classList.add('s4'); return P.memo; },
       meal: function () { var c = mealCard(r); c.classList.add('s4'); return c; },
       today: function () {
-        var soon = soonList(r, today);
+        var slot = h('div');
+        /** 서버에 묻지 않고 저장해 둔 것으로 다시 그린다 */
+        P.soon = function (now) {
+          var soon = soonList(now || r, today);
+          slot.textContent = '';
+          slot.appendChild(soon.length ? h('ul.list.soon', soon.slice(0, 7).map(soonRow)) : h('p.empty', '한 달 안에 잡힌 일정이 없습니다'));
+          if (soon.length > 7) slot.appendChild(h('p.small', h('a', { href: '#todos' }, '이 뒤로 ' + (soon.length - 7) + '개 더 · 교무수첩에서 보기')));
+        };
+        P.soon();
         var rows = [
           featOn('chat') ? h('li', h('a.row', { href: '#chat' }, h('span.mic', UB.icon('talk')), h('div.t', h('b', '학생 · 학부모 대화')), h('span.tag' + (r.chatNew ? '.red' : '.gray'), '안 읽음 ' + (r.chatNew || 0)))) : null,
           featOn('att') ? h('li', h('a.row', { href: '#att' }, h('span.mic', UB.icon('att')), h('div.t', h('b', '출결 신청 (확인 기다림)')), h('span.tag' + (r.attNew ? '.red' : '.gray'), (r.attNew || 0) + '건'))) : null,
@@ -840,9 +850,7 @@
         ].filter(Boolean);
         var c = card('오늘의 업무', h('a.small', { href: '#todos' }, '교무수첩'), h('p.sub', asOf),
           rows.length ? h('ul.list', rows) : null,
-          h('h3', { style: { marginTop: rows.length ? '12px' : '0' } }, '다가오는 일정'),
-          soon.length ? h('ul.list.soon', soon.slice(0, 7).map(soonRow)) : h('p.empty', '한 달 안에 잡힌 일정이 없습니다'),
-          soon.length > 7 ? h('p.small', h('a', { href: '#todos' }, '이 뒤로 ' + (soon.length - 7) + '개 더 · 교무수첩에서 보기')) : null);
+          h('h3', { style: { marginTop: rows.length ? '12px' : '0' } }, '다가오는 일정'), slot);
         c.classList.add('s4'); return c;
       },
       quick: function () {
@@ -1809,10 +1817,10 @@
       UB.oops(e);
     });
   }
-  /** 일정 : 이번 주 (홈) · 그 달 달력에 바로 넣어 보인다 */
+  /** 일정 : 다가오는 일정 (홈, 한 달) · 그 달 달력에 바로 넣어 보인다 */
   function placeEvent(ev, fn) {
     var today = UB.today();
-    UB.patchSaved('t.home', function (d) { if (d.week && ev.date >= today && ev.date <= UB.addDays(today, 6)) sortEvents(fn(d.week)); });
+    UB.patchSaved('t.home', function (d) { if (d.week && (ev.end || ev.date) >= today && ev.date <= UB.addDays(today, 30)) sortEvents(fn(d.week)); });
     [ev.date.slice(0, 7), (ev.end || ev.date).slice(0, 7)].filter(function (m, i, a) { return a.indexOf(m) === i; })
       .forEach(function (m) { UB.patchSaved(UB.keyOf('calendar', monthBody(m)), function (d) { sortEvents(fn(d.events)); }); });
     var ab = agendaBody();
@@ -1873,7 +1881,9 @@
   /** 바꾼 것을 저장해 둔 내용으로 바로 다시 그린다 (서버를 기다리지 않음) */
   function redrawNotebook() {
     if (hmParts && hmParts.cal && main.contains(hmParts.cal)) {
-      homeCal();   // 오늘의 업무 칸은 다음에 홈을 그릴 때 고쳐진다
+      homeCal();
+      var hs = UB.saved('t.home');
+      if (hmParts.soon && hs) hmParts.soon(hs.data);
       return;
     }
     if (ccParts && main.contains(ccParts.box)) return drawClassCal();

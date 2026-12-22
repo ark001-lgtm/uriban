@@ -65,6 +65,9 @@ test('대화 : 미리 보기(선생님의 학생 화면 보기)는 읽기만, �
   assert.equal(ok(srv.call('chat', {}, v)).list.length, 1);
   no(srv.call('chatSend', { text: 'x' }, v), /미리 보기/);
   assert.equal(ok(srv.call('t.chat', { sid: '20301', who: 's' }, T)).read, '', '학생은 아직 안 읽음');
+  // 앱을 열 때 미리 받아 두는 것(many)은 읽은 것이 아니다. 대화 화면을 열어야 읽음
+  assert.equal(ok(srv.call('many', { calls: [['me'], ['chat']] }, tok.kim)).results[1].list.length, 1);
+  assert.equal(ok(srv.call('t.chat', { sid: '20301', who: 's' }, T)).read, '', '미리 받아 두기만 했으면 아직 안 읽음');
   ok(srv.call('chat', {}, tok.kim));
   assert.notEqual(ok(srv.call('t.chat', { sid: '20301', who: 's' }, T)).read, '');
 });
