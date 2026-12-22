@@ -412,6 +412,7 @@ button.it { width: 100%; border: 0; font: inherit; text-align: left; cursor: poi
 .it .itx { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
 button.it:hover { filter: brightness(.96); outline: 1px solid var(--line); }
 .it.cns { background: var(--ok-bg); }
+.it.rec { background: var(--surface); border: 1px solid var(--ok); color: var(--ok); }
 .cal7 .more { font-size: 12.5px; font-weight: 600; }
 @media (min-width: 1024px) { .calcard .cal7 .cell { min-height: 104px; } .it { font-size: 13.5px; } }
 @media (max-width: 520px) {
@@ -814,3 +815,55 @@ body.sizing, body.sizing * { -webkit-user-select: none !important; user-select: 
 .lookcols { display: grid; gap: 8px 32px; margin-top: 16px; }
 @media (min-width: 1024px) { .lookcols { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
 @media (max-width: 767px) { .pvwrap { max-height: 56vh; overflow: auto; } }
+
+/* ── 받는 사람 고르기 · 상담 기록 · 모아 보기 · 걷을 것 (2026-12-22) ── */
+.whobox { margin: 4px 0 10px; padding: 4px 14px 12px; border-radius: var(--r-input); background: var(--soft); }
+.whobox .small { margin: 8px 0 0; }
+.pickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 0 4px; }
+.pickbar .seg { margin: 0; }
+.qpill .small { font-weight: 400; }
+a.qpill { text-decoration: none; display: inline-flex; align-items: center; }
+.subjp .qpill, .peoplep .qpill { min-height: 44px; border-radius: 22px; }
+a.nm { color: inherit; text-decoration: none; }
+a.nm:hover b { text-decoration: underline; }
+.qpill.hand { display: inline-flex; align-items: center; gap: 4px; min-width: 104px; font-size: 16px; }
+.qpill.hand .ic { width: 18px; height: 18px; }
+.qpill.hand.skip { background: var(--soft); color: var(--muted); text-decoration: line-through; border-style: dashed; }
+.qpill.hand:disabled { cursor: default; opacity: .8; }
+.pbar { display: block; height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; margin-top: 6px; }
+.pbar i { display: block; height: 100%; border-radius: 3px; background: var(--action); }
+.collist .row.sel { background: var(--selected); border-radius: var(--r-input); padding-left: 10px; padding-right: 10px; }
+.collist .pbar { background: var(--line); }
+.collist .row.sel .pbar { background: var(--surface); }
+.totals.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.totals .stat small { font-size: 16px; font-weight: 400; color: var(--sub); }
+div.rec { padding: 12px 0; }
+.rhead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.rhead .btn { margin-left: auto; }
+.rhead b { font-size: 16.5px; }
+.rtopic { font-weight: 600; margin-top: 4px; }
+.rtext { margin-top: 4px; line-height: 1.65; overflow-wrap: anywhere; }
+.rectext { min-height: 170px; }
+.recform .draft { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; background: var(--highlight); border-radius: var(--r-input); padding: 6px 12px; }
+.oneh { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; }
+.oneh .t { flex: 1 1 260px; min-width: 0; }
+.oneh h2 { margin: 0 0 2px; font-size: 24px; }
+.oneh p { margin: 0; }
+.onepick { flex: 0 1 200px; }
+.onepick select { margin: 0; }
+.onechat li { display: flex; gap: 10px; padding: 8px 0; align-items: baseline; }
+.onechat li b { flex: none; width: 48px; font-size: 14px; color: var(--sub); }
+.onechat li span:not(.small) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.onechat li .small { flex: none; }
+@media (min-width: 1024px) {
+  .teacher .cols.onecols { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  .teacher .cols.colcols { grid-template-columns: minmax(280px, 1fr) minmax(0, 1.8fr); }
+}
+.row .t.wrap b { white-space: normal; }
+.yrlist .t .small { display: block; }
+.yrcheck { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; }
+.yrcheck .small { display: block; }
+.yrgot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 12px; padding: 10px 14px; }
+.yrgot p { margin: 0; }
+.yrrow { flex-wrap: wrap; }
+.yrrow .t { flex: 1 1 200px; }

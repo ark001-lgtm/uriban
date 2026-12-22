@@ -608,6 +608,8 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.fill('#finder input', '김하나');
   await page.waitForSelector('#finder a.row:has-text("1번 김하나")');
   await page.keyboard.press('Enter');
+  await page.waitForFunction(() => location.hash === '#one/20301');   // 학생을 고르면 모아 보기 → 거기서 화면 보기 (1.9.0)
+  await page.click('.onehead a:has-text("화면 보기")');
   await page.waitForFunction(() => location.hash === '#view/20301/s');
   const fr = page.frameLocator('iframe.vframe');
   await fr.locator('#viewbar:has-text("미리 보기")').waitFor({ timeout: 10000 }).catch((e) => dump(page, e));
@@ -742,8 +744,8 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await k.click('form button[type=submit]');
   await k.waitForSelector('text=내 수업', { timeout: 15000 });
   const nav = await k.$$eval('#nav a', (as) => as.map((a) => a.textContent.trim()));
-  check(nav.join(',') === '홈,대화,전체', '수업 학생 아래 메뉴 : 홈 · 대화 · 전체 (' + nav.join(',') + ')');
-  check(await k.$eval('#bell', (b) => b.hidden), '수업 학생 : 알림 종(우리 반 공지) 없음');
+  check(nav.join(',') === '홈,공지,대화,전체', '수업 학생 아래 메뉴 : 홈 · 공지 · 대화 · 전체 (' + nav.join(',') + ')');
+  check(await k.$eval('#bell', (b) => !b.hidden) && !/현장체험학습/.test(await k.innerText('main')), '수업 학생 : 알림 종은 있고(수업 공지) 우리 반 공지는 안 보임');
   check(/최수업/.test(await k.$eval('#who', (e) => e.textContent)), '이름이 위에 보임');
   check((await k.$$('button.row.subj')).length === 3, '수업 학생 홈 : 교과 앱 셋');
   await shot(k, '61-수업학생-홈-폰');

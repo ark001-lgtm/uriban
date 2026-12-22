@@ -7,11 +7,11 @@
  *  · 비밀 값(서명 열쇠 · 알림 열쇠 · 비밀번호 잠근 값 · OTP 키)은 스크립트 속성에만 둔다. 시트에는 두지 않는다.
  *
  *  파일 : Code.js(입구 · 공통) · Data.js(시트) · Auth.js(로그인) · Room.js(학급 기능) · Teacher.js(선생님 기능) · School.js(교과 앱 잇기)
- *         Class.js(1:1 대화 · 출결 신청 · 상담 예약 · 학급 달력 지정인)
+ *         Class.js(1:1 대화 · 출결 신청 · 상담 예약 · 학급 달력 지정인) · Care.js(상담 기록 · 한 명 모아 보기 · 걷을 것) · Year.js(새 학년 준비)
  *         Notify.js(휴대폰 알림) · Push.js(알림 서명) · Seats.js(자리 바꾸기) · Neis.js(나이스 학사일정 · 급식)
  *  주의 : Apps Script 는 0n 같은 BigInt 글자, ?. · ?? · ** 를 쓰지 않는다 (시험으로 막아 둠).
  */
-var VERSION = '1.8.0';
+var VERSION = '1.9.0';
 var SHELL_URL = 'https://ark001-lgtm.github.io/uriban/';
 var TZ = 'Asia/Seoul';
 
@@ -29,7 +29,7 @@ function newId_(n) { return Utilities.getUuid().replace(/-/g, '').slice(0, n || 
 function withLock_(fn) {
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
-  try { return fn(); } finally { lock.releaseLock(); }
+  try { yearSame_(); return fn(); } finally { lock.releaseLock(); }
 }
 /** 사용자에게 그대로 보여 줄 오류 */
 function fail_(msg, login) { var e = new Error(msg); e.user = true; e.login = !!login; throw e; }
@@ -109,17 +109,17 @@ function ok_(o) { o = o || {}; o.ok = true; return o; }
 var MANY_ = {
   s: ['me', 'home', 'notices', 'calendar', 'board', 'post', 'seats', 'attendance', 'contacts', 'chat', 'attReqs', 'counsel'],
   t: ['me', 'home', 'calendar', 'seats', 'post', 't.home', 't.notices', 't.noticeStatus', 't.contacts', 't.list', 't.board', 't.students', 't.accounts',
-    't.settings', 't.acadFeats', 't.devices', 't.sends', 't.rooms', 't.attReqs', 't.counsel', 't.doneList'],
+    't.settings', 't.acadFeats', 't.devices', 't.sends', 't.rooms', 't.attReqs', 't.counsel', 't.doneList', 't.crecs', 't.collects', 't.one', 't.year'],
 };
 /** 선생님의 학생 · 학부모 화면 보기 표로 할 수 있는 것 : 읽기만 (공지를 열어도 '읽음'을 남기지 않는다) */
 var VIEW_OK_ = MANY_.s.concat(['notice', 'file']);
-/** 수업만 듣는 학생('k')이 할 수 있는 것 : 내 정보 · 교과 앱 열기 · 비밀번호 바꾸기 · 선생님과 대화 · 그 알림 받기 (12-22) */
-var K_OK_ = ['me', 'subject', 'password', 'chat', 'chatSend', 'subscribe', 'unsubscribe', 'pushTest'];
+/** 수업만 듣는 학생('k')이 할 수 있는 것 : 내 정보 · 교과 앱 열기 · 비밀번호 바꾸기 · 선생님과 대화 · 듣는 과목의 공지 · 그 알림 받기 (12-22) */
+var K_OK_ = ['me', 'subject', 'password', 'chat', 'chatSend', 'notices', 'notice', 'answer', 'file', 'subscribe', 'unsubscribe', 'pushTest'];
 /** 학번 + 이름으로 들어온 학부모('q')가 할 수 있는 것 : 공지 · 일정 보기와 알림 받기 (읽음은 남기지 않는다) */
 var Q_OK_ = ['me', 'home', 'notices', 'notice', 'file', 'calendar', 'subscribe', 'unsubscribe', 'pushTest'];
 function many_(req, who) {
   var calls = Object.prototype.toString.call(req.calls) === '[object Array]' ? req.calls.slice(0, 16) : [];
-  var allowed = who.r === 'k' ? ['me', 'chat'] : who.r === 'q' ? ['me', 'home', 'notices', 'calendar'] : MANY_[who.r === 't' ? 't' : 's'];
+  var allowed = who.r === 'k' ? ['me', 'chat', 'notices'] : who.r === 'q' ? ['me', 'home', 'notices', 'calendar'] : MANY_[who.r === 't' ? 't' : 's'];
   var results = calls.map(function (c) {
     var a = str_(c && c[0], 40);
     var body = c && c[1] && typeof c[1] === 'object' ? c[1] : {};
@@ -188,6 +188,7 @@ function installTick_() {
  * 하루 한 번 하는 일은 날짜를 적어 두어 두 번 하지 않는다.
  */
 function tick() {
+  yr_();   // 도는 동안 새 학년으로 바뀌면 멈추게
   try { publishDue_(); } catch (e) { console.error('예약 공지', e); }
   try { inboxPull_(); } catch (e) { console.error('일정함', e); }
   var now = new Date();

@@ -24,7 +24,7 @@ function burst_(k, n) {
 /* ───────── 1:1 대화 ───────── */
 
 function chatOn_() { return on_(settings_()['연락 받기']) && feat_('chat'); }
-function readKey_(side, sid, w) { return 'cr:' + side + ':' + sid + '|' + w; }
+function readKey_(side, sid, w) { return 'cr' + yr_() + ':' + side + ':' + sid + '|' + w; }
 function readAt_(side, sid, w) { return props_().getProperty(readKey_(side, sid, w)) || ''; }
 function markRead_(side, sid, w, at) { if (at && at > readAt_(side, sid, w)) props_().setProperty(readKey_(side, sid, w), at); }
 /** t : 선생님이 보낸 말 */
@@ -37,6 +37,18 @@ function lastAt_(list, fromTeacher) {
   var at = '';
   list.forEach(function (m) { if ((m.from === '선생님') === fromTeacher && m.at > at) at = m.at; });
   return at;
+}
+
+/** 아직 안 본 선생님 말의 수 (메뉴의 빨간 점) */
+function chatNew_(who) {
+  if (!chatOn_() || (who.r !== 's' && who.r !== 'p' && who.r !== 'k')) return 0;
+  var w = roomWord_(who.r), seen = null, n = 0;
+  rows_('chat').forEach(function (m) {
+    if (m.sid !== who.sid || m.who !== w || m.from !== '선생님') return;
+    if (seen === null) seen = readAt_('u', who.sid, w);
+    if (m.at > seen) n++;
+  });
+  return n;
 }
 
 /** 대화를 쓸 수 있는 사람인지 */
@@ -71,7 +83,7 @@ function tRooms_() {
   var by = {};
   rows_('chat').forEach(function (m) {
     var k = m.sid + '|' + m.who;
-    var o = by[k] || (by[k] = { sid: m.sid, who: m.who, last: null, unread: 0, seen: all['cr:t:' + k] || '' });
+    var o = by[k] || (by[k] = { sid: m.sid, who: m.who, last: null, unread: 0, seen: all[readKey_('t', m.sid, m.who)] || '' });
     if (!o.last || m.at >= o.last.at) o.last = m;
     if (m.from !== '선생님' && m.at > o.seen) o.unread++;
   });
@@ -234,7 +246,8 @@ function counselBook_(req, who) {
     if (slot.sid && !mineRow_(slot, who)) fail_('방금 다른 사람이 예약했습니다. 다른 시간을 골라 주세요.');
     var other = all.filter(function (x) { return mineRow_(x, who) && x.id !== slot.id && slotStart_(x) > Date.now(); })[0];
     if (other) fail_('이미 예약한 상담(' + mdS_(other.date) + ' ' + other.time + ')이 있습니다. 먼저 취소해 주세요.');
-    return update_('counsel', slot.id, { sid: who.sid, name: who.name, topic: topic, bookedAt: stamp_(), who: w });
+    if (!slot.sid && slot.memo) keepMemo_(slot);   // 예전에 풀린 예약에 남은 메모가 이 학생 것으로 보이지 않게
+    return update_('counsel', slot.id, { sid: who.sid, name: who.name, topic: topic, bookedAt: stamp_(), who: w, memo: slot.sid ? slot.memo : '' });
   });
   pushTeacher_('상담 예약 · ' + label_(who.st) + (w === '학부모' ? ' 학부모' : ''), mdS_(c.date) + ' ' + c.time + (topic ? ' · ' + topic.slice(0, 60) : ''), '#counsel');
   return { slot: counselMine_(c, who) };
@@ -244,7 +257,7 @@ function counselCancel_(req, who) {
   var c = find_('counsel', str_(req.id, 20));
   if (!c || !mineRow_(c, who)) fail_('내 예약만 취소할 수 있습니다.');
   if (slotStart_(c) <= Date.now()) fail_('지난 상담은 취소할 수 없습니다.');
-  withLock_(function () { update_('counsel', c.id, { sid: '', name: '', topic: '', bookedAt: '', who: '' }); });
+  withLock_(function () { keepMemo_(slotNow_(c)); update_('counsel', c.id, { sid: '', name: '', topic: '', bookedAt: '', who: '', memo: '' }); });
   pushTeacher_('상담 취소 · ' + label_(who.st) + (who.r === 'p' ? ' 학부모' : ''), mdS_(c.date) + ' ' + c.time + ' 예약을 취소했습니다', '#counsel');
   return {};
 }
@@ -285,12 +298,15 @@ function tCounselOpen_(req) {
   });
   return { made: made, skipped: skipped };
 }
+/** 시트에 지금 있는 그 상담 시간 (잠금 안에서) */
+function slotNow_(c) { return toObjs_('counsel', readSheet_('counsel')).filter(function (x) { return x.id === c.id; })[0] || c; }
 /** 선생님 : 상담 시간 지우기 (예약한 학생이 있으면 알림) · keep 이면 시간은 두고 예약만 풀기 */
 function tCounselDel_(req) {
   var c = find_('counsel', str_(req.id, 20));
   if (!c) fail_('없는 상담 시간입니다.');
   withLock_(function () {
-    if (req.keep) update_('counsel', c.id, { sid: '', name: '', topic: '', bookedAt: '', who: '' });
+    keepMemo_(slotNow_(c));   // 적어 둔 상담 기록은 [상담 기록]으로 옮겨 남긴다
+    if (req.keep) update_('counsel', c.id, { sid: '', name: '', topic: '', bookedAt: '', who: '', memo: '' });
     else remove_('counsel', c.id);
   });
   if (c.sid && slotStart_(c) > Date.now()) {
@@ -301,7 +317,7 @@ function tCounselDel_(req) {
 function tCounselMemo_(req) {
   var c = find_('counsel', str_(req.id, 20));
   if (!c) fail_('없는 상담 시간입니다.');
-  var row = withLock_(function () { return update_('counsel', c.id, { memo: text_(req.memo, 2000) }); });
+  var row = withLock_(function () { return update_('counsel', c.id, { memo: text_(req.memo, 5000) }); });
   return { slot: counselT_(row) };
 }
 /** 선생님 달력에 넣을 예약된 상담 (from ~ to) */

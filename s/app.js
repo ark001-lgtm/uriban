@@ -26,6 +26,12 @@
     if (!drawn) loading();
     return p.catch(failed);
   }
+  function showMany(calls, draw) {
+    var drawn = false;
+    var p = UB.getMany(calls, function (r, cached) { drawn = true; draw(r, cached); });
+    if (!drawn) loading();
+    return p.catch(failed);
+  }
   function monthBody(ym) {
     var y = +ym.slice(0, 4), m = +ym.slice(5, 7);
     return { from: ym + '-01', to: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) };
@@ -34,7 +40,7 @@
   /** 다른 화면 내용을 한 번에 미리 받아 둔다 → 메뉴를 눌러도 기다리지 않는다 */
   function prefetchAll() {
     if (!me) return Promise.resolve();
-    if (me.role === 'k') return UB.prefetch(me.contact && !me.first ? [['me'], ['chat']] : [['me']]).then(function () { var s = UB.saved('me'); if (s && s.data.me) setMe(s.data.me); });
+    if (me.role === 'k') return UB.prefetch([['me'], ['notices']].concat(me.contact && !me.first ? [['chat']] : [])).then(function () { var s = UB.saved('me'); if (s && s.data.me) setMe(s.data.me); });
     var calls = [['me'], ['home'], ['notices'], ['calendar', monthBody(UB.today().slice(0, 7))]];
     if (me.meal) calls.push(['calendar', weekMealBody()]);
     if (me.role !== 'q' && !off('att')) calls.push(['attendance']);
@@ -46,6 +52,7 @@
   /** 내 정보가 바뀌었으면 위 줄 · 아래 메뉴를 다시 */
   function setMe(m) {
     var was = JSON.stringify(me);
+    if (location.hash.indexOf('#chat') === 0) m.chatNew = 0;   // 지금 대화를 보고 있으면 새 말이 아니다
     me = m;
     UB.save('me', { me: m });
     if (was !== JSON.stringify(m)) { header(); drawNav(); markNav(); }
@@ -115,7 +122,6 @@
     app.appendChild(document.createTextNode(UB.dayLabel()));
     $('who').textContent = me.role === 'p' || me.role === 'q' ? me.name + ' 학부모' : (me.no ? me.no + '번 ' : '') + me.name;
     var bell = $('bell');
-    if (me.role === 'k') { bell.hidden = true; document.title = me.app; return; }   // 수업만 듣는 학생은 우리 반 공지가 없다
     bell.textContent = '';
     bell.appendChild(UB.icon('bell', '새 소식'));
     bell.appendChild(h('span.dot#unreadTop', { hidden: true }));
@@ -143,11 +149,11 @@
   /**
    * 아래 메뉴 (역할마다, 되도록 간단하게)
    *  학생 : 홈 · 공지 · 일정 · 대화 · 전체 / 학부모(링크) : 홈 · 가정통신문 · 일정 · 대화 · 설정
-   *  학부모(학번 + 이름) : 홈 · 가정통신문 · 일정 · 설정 / 수업만 듣는 학생(k) : 홈(교과 앱) · 대화 · 전체
+   *  학부모(학번 + 이름) : 홈 · 가정통신문 · 일정 · 설정 / 수업만 듣는 학생(k) : 홈(교과 앱) · 공지(그 과목 것만) · 대화 · 전체
    */
   function navFor() {
     var talk = me.contact && me.role !== 'q' ? ['#chat', 'talk', '대화'] : null;
-    if (me.role === 'k') return [['#home', 'home', '홈'], talk, ['#more', 'all', '전체']].filter(Boolean);
+    if (me.role === 'k') return [['#home', 'home', '홈'], ['#n', 'notice', '공지'], talk, ['#more', 'all', '전체']].filter(Boolean);
     if (me.role === 'p' || me.role === 'q') return [['#home', 'home', '홈'], ['#n', 'letter', '가정통신문'], ['#cal', 'cal', '일정'], talk, ['#more', 'set', '설정']].filter(Boolean);
     return [['#home', 'home', '홈'], ['#n', 'notice', '공지'], ['#cal', 'cal', '일정'], talk, ['#more', 'all', '전체']].filter(Boolean);
   }
@@ -157,19 +163,35 @@
     nav.textContent = '';
     nav.setAttribute('aria-label', '아래 메뉴');
     navFor().forEach(function (n) {
-      nav.appendChild(h('a', { href: n[0], 'data-k': n[0] }, h('span.pill', UB.icon(n[1])), n[2], n[0] === '#n' ? h('span.dot#unread', { hidden: true }) : null));
+      nav.appendChild(h('a', { href: n[0], 'data-k': n[0] }, h('span.pill', UB.icon(n[1])), n[2], n[0] === '#n' ? h('span.dot#unread', { hidden: true }) : n[0] === '#chat' ? h('span.dot#chatNew', { hidden: true }) : null));
     });
     nav.hidden = false;
+    setUnread(unreadN);
+    setChatNew(me.chatNew);
   }
+  /** 선생님이 보낸 말 가운데 아직 안 본 것 : 아래 [대화]의 빨간 점 */
+  function setChatNew(n) {
+    if (me) me.chatNew = n || 0;
+    var d = $('chatNew');
+    if (d) { d.textContent = n || ''; d.hidden = !n; d.setAttribute('aria-label', '새 대화 ' + n + '개'); }
+  }
+  function chatSeen() {
+    if (!me || !me.chatNew || UB.view) return;
+    setChatNew(0);
+    UB.patchSaved('me', function (d) { if (d.me) d.me.chatNew = 0; });
+    UB.patchSaved('home', function (d) { if (d.me) d.me.chatNew = 0; });
+  }
+  var unreadN = 0;
   function setUnread(n) {
-    ['unread', 'unreadTop'].forEach(function (id) { var d = $(id); if (d) { d.textContent = n; d.hidden = !n; } });
+    unreadN = n || 0;
+    ['unread', 'unreadTop'].forEach(function (id) { var d = $(id); if (d) { d.textContent = n || ''; d.hidden = !n; } });
   }
   /** [전체](학부모는 [설정])로 돌아가는 줄 */
   function back() { return h('p', h('a', { href: '#more' }, parentish() ? '← 설정' : '← 전체')); }
 
   function markNav() {
     var parts = (location.hash || '#home').slice(1).split('/');
-    var map = me && me.role === 'k' ? { home: '#home', chat: '#chat' } : { home: '#home', n: '#n', cal: '#cal', chat: '#chat' };
+    var map = me && me.role === 'k' ? { home: '#home', n: '#n', chat: '#chat' } : { home: '#home', n: '#n', cal: '#cal', chat: '#chat' };
     var tab = map[parts[0]] || '#more';
     Array.prototype.forEach.call(document.querySelectorAll('#nav a'), function (a) { a.classList.toggle('on', a.getAttribute('data-k') === tab); });
   }
@@ -187,7 +209,7 @@
     var top = '#' + parts[0];
     markNav();
     var id = decodeURIComponent(parts.slice(1).join('/'));
-    if (me.role === 'k') return ({ '#more': more, '#pw': password, '#chat': me.contact ? chat : kHome, '#alerts': alerts }[top] || kHome)();
+    if (me.role === 'k') return ({ '#more': more, '#pw': password, '#chat': me.contact ? chat : kHome, '#alerts': alerts, '#n': function () { return id ? notice(id) : notices(); } }[top] || kHome)();
     var view = {
       '#home': home, '#n': function () { return id ? notice(id) : notices(); }, '#cal': calendar,
       '#more': more, '#att': attendance, '#chat': chat, '#contacts': chat, '#counsel': counsel, '#alerts': alerts, '#pw': password,
@@ -400,6 +422,15 @@
     c.count = function (n) { tiles.forEach(function (t) { if (t.id === 'att') { t.s.textContent = attWord(n); t.b.classList.toggle('has', !!n); } }); };
     return c;
   }
+  /** 낼 것 : 선생님이 걷고 있는데 아직 안 낸 것 (없으면 칸도 없다) */
+  function handCard(list) {
+    if (!list || !list.length) return null;
+    var c = card('낼 것', h('span.tag.yel', list.length + '개'), h('ul.list', list.map(function (x) {
+      return h('li', h('div.row', h('span.mic', UB.icon('task')), h('div.t.wrap', h('b', x.title), h('span.small', x.doc ? '담임 선생님께 서류를 내 주세요' : [x.due ? UB.dayLabel(x.due) + '까지' : '', x.note].filter(Boolean).join(' · '))), x.due ? UB.ddTag(x.due) : null));
+    })));
+    c.id = 'hand';
+    return c;
+  }
   /** 홈 칸 안에서 쓰는 작은 묶음 (화면에서는 card) */
   function sec(title) {
     var c = h('div.qsec', title ? h('h3', title) : null);
@@ -438,7 +469,7 @@
           : r.mealError ? null : card('오늘 급식', null, h('p.empty', '이번 주 급식 정보가 없어요'));
         if (meal) meal.classList.add('mealcard');
       }
-      page(focus, parentTip, doCard(r), notes, soonCard(r), today, meal, subjectsCard(), qTip);
+      page(focus, parentTip, handCard(r.hand), doCard(r), notes, soonCard(r), today, meal, subjectsCard(), qTip);
     });
   }
 
@@ -469,11 +500,13 @@
   }
   /** 수업만 듣는 학생(k)의 홈 : 처음 비밀번호면 바꾸기 → 교과 앱 */
   function kHome() {
-    show('me', null, function (r, cached) {
+    showMany([['me'], ['notices']], function (rr, cached) {
+      var r = rr[0], list = rr[1].list;
       if (!cached) setMe(r.me);
+      setUnread(list.filter(function (n) { return !n.read; }).length);
       var top = me.first ? big('lock', '비밀번호를 바꿔 주세요', '처음 비밀번호(1234)를 쓰고 있어요.' + (me.contact ? ' 바꾸면 선생님과 대화할 수 있어요.' : ''), h('a.btn', { href: '#pw' }, '비밀번호 바꾸기'))
         : me.contact ? setupTip('선생님이 답하시면 바로 알려 드려요.') : null;
-      page(top, subjectsCard('내 수업') || card('내 수업', null, h('p.empty', '열 수 있는 앱이 없어요. 선생님께 말씀드려 주세요.')));
+      page(top, handCard(r.me.hand), list.length ? card('새 소식', h('a.small', { href: '#n' }, '모두'), h('ul.list', list.slice(0, 3).map(noticeRow))) : null, subjectsCard('내 수업') || card('내 수업', null, h('p.empty', '열 수 있는 앱이 없어요. 선생님께 말씀드려 주세요.')));
     });
   }
 
@@ -483,7 +516,7 @@
     show('notices', null, function (r) {
       qFix(r.list);
       setUnread(r.list.filter(function (n) { return !n.read; }).length);
-      page(card(parentish() ? '가정통신문 · 공지' : '공지 · 가정통신문', null, r.list.length ? h('ul.list', r.list.map(noticeRow)) : h('p.empty', '등록된 공지가 없어요')));
+      page(card(parentish() ? '가정통신문 · 공지' : me.role === 'k' ? '수업 공지' : '공지 · 가정통신문', null, r.list.length ? h('ul.list', r.list.map(noticeRow)) : h('p.empty', '등록된 공지가 없어요')));
     });
   }
   /** 공지를 읽었거나 답했으면 저장해 둔 목록 · 홈도 같이 고친다 (돌아가면 바로 맞게 보이게) */
@@ -502,7 +535,11 @@
       if (item) UB.save(key, { notice: item });
     }
     show('notice', { id: id }, function (r, cached) {
-      if (!cached) markNotice(id, { read: true, answer: r.notice.answer });
+      if (!cached) {
+        markNotice(id, { read: true, answer: r.notice.answer });
+        var nl = UB.saved('notices');
+        if (nl && me.role !== 'q') setUnread(nl.data.list.filter(function (n) { return !n.read; }).length);   // 읽었으면 빨간 숫자도 바로
+      }
       if (me.role === 'q') qMark(id);
       drawNotice(r);
     }, { always: true });
@@ -550,7 +587,7 @@
           })));
       }
       page(h('p', h('a', { href: '#n' }, '← 공지 목록')),
-        h('div.card', h('h2', n.title), h('p.small', n.kind, ' · ', UB.when(n.at), n.target !== '전체' ? ' · ' + n.target + '에게' : ''),
+        h('div.card', h('h2', n.title), h('p.small', n.kind, ' · ', UB.when(n.at), n.target === '고름' ? (parentish() ? ' · 우리 집에만 온 글' : ' · 나에게 온 글') : n.target !== '전체' ? ' · ' + (n.to || n.target) + (/^수업:/.test(n.target) ? '' : '에게') : ''),
           h('div.notice-body', UB.para(n.body)), files), ackBox);
     }
   }
@@ -616,6 +653,7 @@
     if (k && me.first) return page(big('lock', '비밀번호를 먼저 바꿔 주세요', '처음 비밀번호(1234)는 누구나 알아서, 바꾼 뒤에 대화할 수 있어요.', h('a.btn', { href: '#pw' }, '비밀번호 바꾸기')));
     var box = null;
     show('chat', null, function (r) {
+      chatSeen();
       if (box && document.body.contains(box)) return box.update(r);
       box = UB.chatView({
         list: r.list, read: r.read, off: UB.view || !r.on,

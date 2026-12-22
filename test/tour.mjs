@@ -40,6 +40,18 @@ S(srv.call('counselBook', { id: S(srv.call('counsel', {}, kim)).list[0].id, topi
 S(srv.call('attReqSend', { date: '2027-03-03', type: '결석', why: '아파서', text: '감기 몸살로 병원에 갑니다' }, park));
 S(srv.call('chatSend', { text: '선생님, 두리가 열이 나서 오늘 병원에 들렀다 가겠습니다.' }, mom)); S(srv.call('chatSend', { text: '내일 체육복 입고 와도 되나요?' }, kim));
 
+/* 1.9.0 : 상담 기록 · 걷을 것 · 수업 공지 */
+const T9 = (a, b) => S(srv.call(a, b, T));
+T9('t.crecSave', { row: { sid: '20301', date: '2027-02-25', time: '16:10', topic: '진로', text: '간호학과에 관심이 많다. 화학 성적을 걱정한다.\n다음 달에 모의고사 결과를 보고 다시 이야기하기로 함.' } });
+T9('t.crecSave', { row: { sid: '20301', date: '2027-02-10', topic: '건강', text: '무릎을 다쳐 체육 실기를 쉬어야 한다고 하심. 진단서는 다음 주에 보내 주시기로.', with: '학부모', way: '전화' } });
+T9('t.crecSave', { row: { sid: '20305', date: '2027-02-26', topic: '교우 관계', text: '새 반에 잘 적응하고 있다. 짝과 사이가 좋다.' } });
+T9('t.crecSave', { row: { sid: '10101', date: '2027-02-24', topic: '탐구 주제', text: '역학 실험 주제를 정하지 못해 자료를 알려 줌.' } });
+save('attendance', { date: '2027-02-22', sid: '20301', type: '결석', reason: '질병', doc: '미제출' }); save('attendance', { date: '2027-02-23', sid: '20312', type: '조퇴', reason: '질병', doc: '미제출' });
+const c9 = T9('t.collectSave', { row: { title: '현장체험학습 참가 동의서', due: '2027-03-05', target: '우리 반', share: true, note: '학부모 서명 꼭' } }).row;
+T9('t.collectSave', { row: { title: '물리학 실험 보고서', due: '2027-03-09', target: '수업:물리학' } });
+const m9 = {}; NAMES.forEach((n, i) => { if (i % 5 !== 1 && i % 7 !== 3) m9['203' + String(i + 1).padStart(2, '0')] = 'O'; }); m9['20304'] = '-'; T9('t.collectMark', { id: c9.id, marks: m9 });
+T9('t.chatSend', { sid: '20301', who: 's', text: '내일 체육복 입고 와도 돼요.' });
+
 const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
 async function open(kind, size, token, touch) {
   const ctx = await browser.newContext({ viewport: size, hasTouch: !!touch, isMobile: !!touch, locale: 'ko-KR', timezoneId: 'Asia/Seoul', colorScheme: process.env.DARK ? 'dark' : 'light' });
@@ -77,7 +89,7 @@ const audit = () => {
   return out;
 };
 const PC = { width: 1920, height: 1080 }, IPAD = { width: 1180, height: 820 }, PHONE = { width: 390, height: 844 };
-const TP = ['home', 'n', 'chat', 'att', 'counsel', 'cal', 'todos', 'students', 'view', 'push', 'settings', 'settings/feat', 'settings/claude', 'settings/alert', 'settings/home', 'settings/menu', 'settings/look', 'settings/class', 'settings/neis', 'settings/link', 'settings/device', 'settings/me', 'subj/essay', 'todos/cal', 'todos/notes'], SP = ['home', 'n', 'cal', 'cal/meal', 'att', 'chat', 'counsel', 'alerts', 'more', 'pw'];
+const TP = ['home', 'n', 'chat', 'att', 'counsel', 'cal', 'todos', 'students', 'view', 'push', 'settings', 'settings/feat', 'settings/claude', 'settings/alert', 'settings/home', 'settings/menu', 'settings/look', 'settings/class', 'settings/neis', 'settings/link', 'settings/device', 'settings/me', 'settings/year', 'counsel/rec', 'one', 'one/20301', 'collect', 'collect/docs', 'subj/essay', 'todos/cal', 'todos/notes'], SP = ['home', 'n', 'cal', 'cal/meal', 'att', 'chat', 'counsel', 'alerts', 'more', 'pw'];
 async function tour(label, kind, size, token, touch, pages) {
   const page = await open(kind, size, token, touch); const lines = [];
   for (const p of pages) {

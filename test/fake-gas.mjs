@@ -28,6 +28,7 @@ class Range {
   }
   setValues(v) {
     if (v.length !== this.nr || v.some((row) => row.length !== this.nc)) throw new Error('setValues 크기가 다름');
+    if (this.r - 1 + this.nr > this.sheet.max) throw new Error('시트의 줄 수를 넘음');
     v.forEach((row, i) => row.forEach((x, j) => {
       const d = this.sheet.data;
       while (d.length < this.r + i) d.push([]);
@@ -40,11 +41,12 @@ class Range {
 }
 let sheetReads = 0;
 class Sheet {
-  constructor(name) { this.name = name; this.data = []; }
+  constructor(name) { this.name = name; this.data = []; this.max = 1000; }
   getName() { return this.name; }
   getLastRow() { let n = 0; this.data.forEach((row, i) => { if (row && row.some((v) => v !== '' && v !== undefined && v !== null)) n = i + 1; }); return n; }
   getLastColumn() { let n = 0; this.data.forEach((row) => row && row.forEach((v, j) => { if (v !== '' && v !== undefined && v !== null) n = Math.max(n, j + 1); })); return n; }
-  getMaxRows() { return Math.max(1000, this.data.length); }
+  getMaxRows() { return this.max; }
+  insertRowsAfter(at, n) { if (at !== this.max) throw new Error('맨 뒤에만'); this.max += n; return this; }
   getMaxColumns() { return Math.max(26, this.getLastColumn()); }
   getDataRange() { sheetReads++; return new Range(this, 1, 1, Math.max(this.getLastRow(), 1), Math.max(this.getLastColumn(), 1)); }
   getRange(r, c, nr = 1, nc = 1) { return new Range(this, r, c, nr, nc); }
@@ -59,6 +61,8 @@ class Book {
   getSheetByName(n) { return this.sheets.find((s) => s.name === n) || null; }
   insertSheet(n) { if (this.getSheetByName(n)) throw new Error('같은 이름 탭'); const s = new Sheet(n); this.sheets.push(s); return s; }
   getSheets() { return this.sheets.slice(); }
+  getName() { return this.name; }
+  rename(n) { this.name = n; }
   deleteSheet(s) { this.sheets = this.sheets.filter((x) => x !== s); }
 }
 
@@ -71,6 +75,7 @@ export function makeServer(opt = {}) {
   const cache = new Map();
   const books = new Map();
   const files = new Map();
+  const trash = new Set();
   const triggers = [];
   const logs = [];
   const errors = [];
@@ -145,8 +150,9 @@ export function makeServer(opt = {}) {
     }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ text: s, setMimeType() { return this; } }) },
     SpreadsheetApp: {
-      create: (name) => { const id = 'sheet' + crypto.randomBytes(8).toString('hex'); const b = new Book(id, name); books.set(id, b); return b; },
-      openById: (id) => { if (!books.has(id)) throw new Error('시트 없음'); return books.get(id); },
+      flush() {},
+      create: (name) => { if (opt.create) opt.create(name); const id = 'sheet' + crypto.randomBytes(8).toString('hex'); const b = new Book(id, name); books.set(id, b); return b; },
+      openById: (id) => { if (!books.has(id) || trash.has(id)) throw new Error('시트 없음'); return books.get(id); },
     },
     DriveApp: {
       createFolder: (name) => ({ getId: () => 'folder1', name }),
@@ -154,7 +160,7 @@ export function makeServer(opt = {}) {
         createFile: (b) => { const id = 'file' + crypto.randomBytes(10).toString('hex'); files.set(id, b); return { getId: () => id }; },
       }),
       getFileById: (id) => {
-        if (books.has(id)) return { getLastUpdated: () => new FakeDate(sheetUpdated) };
+        if (books.has(id)) return { getLastUpdated: () => new FakeDate(sheetUpdated), setTrashed: (v) => { if (v) trash.add(id); else trash.delete(id); } };
         if (!files.has(id)) throw new Error('파일 없음');
         return { getBlob: () => files.get(id) };
       },
@@ -166,7 +172,7 @@ export function makeServer(opt = {}) {
         const make = (kind, n) => ({ create: () => { const t = { fn, n, kind, getHandlerFunction: () => fn }; triggers.push(t); return t; } });
         return {
           timeBased: () => ({ everyMinutes: (n) => make('time', n) }),
-          forSpreadsheet: (ss) => { if (!ss || !books.has(ss.getId())) throw new Error('시트가 아님'); return { onEdit: () => make('edit'), onChange: () => make('change') }; },
+          forSpreadsheet: (ss) => { if (!ss || !books.has(ss.getId())) throw new Error('시트가 아님'); return { onEdit: () => make('edit', ss.getId()), onChange: () => make('change', ss.getId()) }; },
         };
       },
     },
@@ -187,10 +193,10 @@ export function makeServer(opt = {}) {
     return JSON.parse(out.text);
   };
   const run = (code) => { vm.runInContext('MEMO_ = {}', ctx); return vm.runInContext(code, ctx); };
-  const book = () => [...books.values()][0];
+  const book = () => books.get(props.get('sheet')) || [...books.values()][0];   // 앱이 지금 보는 시트 (새 학년으로 바꾸면 새 시트)
   const tab = (name) => book().getSheetByName(name);
   return {
-    ctx, call, run, props, cache, logs, errors, fetched, triggers, files, book, tab,
+    ctx, call, run, props, cache, logs, errors, fetched, triggers, files, book, tab, books, trash,
     get reads() { return sheetReads; },
     touch: () => { sheetUpdated = now; },
     get now() { return now; }, set now(v) { now = v; }, advance: (ms) => { now += ms; },

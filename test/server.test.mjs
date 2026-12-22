@@ -610,7 +610,8 @@ test('교과 앱 잇기 : 수업만 듣는 학생은 교과 앱 계정으로 로
   assert.equal(k.me.first, false);
   assert.equal(k.me.subjects.length, 3);
   ok(srv.call('subject', { app: 'experiment' }, k.token));
-  for (const a of ['home', 'notices', 'calendar', 'board', 'seats', 'attendance', 'contact', 'attReqs', 'attReqSend', 'counsel', 'counselBook', 'read']) no(srv.call(a, {}, k.token), /우리 반 학생만/);
+  assert.deepEqual(ok(srv.call('notices', {}, k.token)).list, [], '과목별 공지만 (여기서는 없음)');
+  for (const a of ['home', 'calendar', 'board', 'seats', 'attendance', 'contact', 'attReqs', 'attReqSend', 'counsel', 'counselBook', 'read']) no(srv.call(a, {}, k.token), /우리 반 학생만/);
   const m = ok(srv.call('many', { calls: [['me'], ['home']] }, k.token));
   assert.equal(m.results[0].ok, true);
   assert.equal(m.results[1].ok, false);

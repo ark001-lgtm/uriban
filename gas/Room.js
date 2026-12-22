@@ -19,9 +19,101 @@ function whoWord_(r) { return r === 'p' ? '학부모' : '학생'; }
 /* ───────── 공지 ───────── */
 
 function noticeLive_(n) { return n.state === SHOW_ && (!n.publishAt || parseStamp_(n.publishAt) <= Date.now()); }
-function targetOk_(n, r) {
+/* 과목별 공지 (12-22 선생님 요청) : 대상 칸에 '수업:물리학,통합과학'. 우리 반이든 아니든 그 과목을 듣는 학생에게만 (학부모는 아님) */
+var SUBJ_TGT_ = '수업:';
+/** 과목 목록 (과목별 공지가 아니면 null. 과목이 비었으면 [] : 아무도 못 본다) */
+function subjTarget_(t) { t = String(t || ''); return t.indexOf(SUBJ_TGT_) === 0 ? splitSubj_(t.slice(SUBJ_TGT_.length)) : null; }
+/* 고른 사람에게만 (12-22 선생님 요청) : 대상 칸에 '고름 학생:20301,20302' · '고름 학부모:…' · '고름 학생·학부모:…'. 다른 사람에게는 누구에게 보냈는지도 보이지 않는다 */
+var PICK_WORD_ = { s: '학생', p: '학부모', sp: '학생·학부모' };
+/** { who : s · p · sp, sids : [학번] } (고른 사람 공지가 아니면 null) */
+function pickTarget_(t) {
+  t = String(t || '');
+  if (t.indexOf('고름') !== 0) return null;
+  var m = /^고름 (학생·학부모|학생|학부모):(.*)$/.exec(t);
+  if (!m) return { who: 's', sids: [] };   // 알아볼 수 없으면 아무에게도 보이지 않게
+  return { who: m[1] === '학생' ? 's' : m[1] === '학부모' ? 'p' : 'sp', sids: m[2].split(/\s*,\s*/).filter(String) };
+}
+function targetWord_(t) {
+  var s = subjTarget_(t), k = pickTarget_(t);
+  return k ? '고른 ' + PICK_WORD_[k.who].replace('·', ' · ') + ' ' + k.sids.length + '명' : s ? s.join(' · ') + ' 수업' : t || '전체';
+}
+/** 선생님이 보낸 공지 대상 { target, pick : { who, sids } } → 시트에 적을 말 */
+function noticeTarget_(n) {
+  if (n.pick) {
+    var seen = {};
+    var sids = (Array.isArray(n.pick.sids) ? n.pick.sids : []).map(function (x) { return str_(x, 20); }).filter(function (x) { if (seen[x] || !student_(x)) return false; seen[x] = 1; return true; });
+    if (!sids.length) fail_('공지를 받을 학생을 골라 주세요.');
+    return '고름 ' + (PICK_WORD_[n.pick.who] || PICK_WORD_.s) + ':' + sids.join(',');
+  }
+  if (subjTarget_(n.target)) return cleanTarget_(n.target);
+  return ['전체', '학생', '학부모'].indexOf(n.target) >= 0 ? n.target : '전체';
+}
+/** 있는 과목만 남긴 대상 (하나도 없으면 멈춘다) */
+function cleanTarget_(t) {
+  var known = subjNames_(), subs = (subjTarget_(t) || []).filter(function (s) { return known.indexOf(s) >= 0; });
+  if (!subs.length) fail_('과목을 하나 이상 골라 주세요.');
+  return SUBJ_TGT_ + subs.join(',');
+}
+function subjNames_() {
+  if (!schoolOn_()) return [];
+  try { return schoolSubjects_(schoolUsers_()); } catch (e) { console.error('과목 이름', e); return []; }
+}
+/** 고를 수 있는 과목과 듣는 학생 수 [{ name, n }] (공지 · 알림 · 걷을 것의 받는 사람) */
+function subjCounts_() {
+  if (!schoolOn_() || !feat_('subj')) return [];
+  var m = subjMap_(), n = {}, names = schoolSubjects_([]);
+  Object.keys(m).forEach(function (sid) { m[sid].forEach(function (s) { if (names.indexOf(s) < 0) names.push(s); n[s] = (n[s] || 0) + 1; }); });
+  return names.map(function (s) { return { name: s, n: n[s] || 0 }; });
+}
+/** 학번마다 듣는 과목 { 학번 : [과목] } (10분 기억. 계정을 고치면 바로 지운다) */
+function subjMap_() {
+  if (MEMO_.subjMap) return MEMO_.subjMap;
+  var c = CacheService.getScriptCache(), ck = 'school-subj' + yr_(), hit = c.get(ck), m = {};
+  if (hit) return (MEMO_.subjMap = JSON.parse(hit));
+  if (!schoolOn_()) return {};
+  try { schoolUsers_().forEach(function (u) { if (!u.left && mineAcct_(u)) m[u.sid] = splitSubj_(u.subjects); }); } catch (e) { console.error('수강 과목', e); return {}; }
+  try { c.put(ck, JSON.stringify(m), 600); } catch (e) { /* 크면 기억하지 않는다 */ }
+  return (MEMO_.subjMap = m);
+}
+/** 그 과목을 듣는 사람인지 */
+function hears_(who, subs) {
+  if (who.r !== 's' && who.r !== 'k') return false;
+  if (who.sid === DEMO_SID_) return true;
+  var mine = who.r === 'k' && who.ku ? splitSubj_(who.ku.subjects) : subjMap_()[who.sid] || [];
+  return subs.some(function (s) { return mine.indexOf(s) >= 0; });
+}
+/** 그 과목을 듣는 학생 [{ sid, no, name, k }] : 우리 반 먼저 (번호 차례), 그다음 학번 차례 */
+function subjPeople_(subs) {
+  if (!schoolOn_()) return [];
+  var out = [];
+  schoolUsers_().forEach(function (u) {
+    if (u.left || !splitSubj_(u.subjects).some(function (s) { return subs.indexOf(s) >= 0; })) return;
+    var st = person_(u.sid);
+    if (st && (st.state || !mineAcct_(u))) return;
+    out.push(st ? { sid: st.sid, no: st.no, name: st.name, k: false } : { sid: u.sid, no: 0, name: u.name, k: true });
+  });
+  return out.sort(function (a, b) { return a.k !== b.k ? (a.k ? 1 : -1) : a.k ? (a.sid < b.sid ? -1 : 1) : a.no - b.no; });
+}
+/** 그 공지를 받는 학생들 */
+function noticePeople_(n) {
+  var subs = subjTarget_(n.target), pick = pickTarget_(n.target);
+  if (pick) return roster_().filter(function (s) { return pick.sids.indexOf(s.sid) >= 0; }).map(function (s) { return { sid: s.sid, no: s.no, name: s.name, k: false }; });
+  return subs ? subjPeople_(subs) : roster_().map(function (s) { return { sid: s.sid, no: s.no, name: s.name, k: false }; });
+}
+/** 그 공지를 받는 쪽 : 학생(s) · 학부모(p) */
+function noticeRoles_(n) {
+  var pick = pickTarget_(n.target);
+  if (pick) return pick.who.split('');
+  return subjTarget_(n.target) || n.target === '학생' ? ['s'] : n.target === '학부모' ? ['p'] : ['s', 'p'];
+}
+
+function targetOk_(n, who) {
+  var r = who.r;
   if (r === 't') return true;
-  var t = n.target || '전체';
+  var t = n.target || '전체', subs = subjTarget_(t), pick = pickTarget_(t);
+  if (pick) return pick.who.indexOf(r) >= 0 && pick.sids.indexOf(who.sid) >= 0;   // 학번 + 이름으로 들어온 학부모('q')에게는 보이지 않는다
+  if (subs) return hears_(who, subs);
+  if (r === 'k') return false;   // 수업만 듣는 학생은 과목별 공지만
   if (t === '학생') return r === 's';
   if (t === '학부모') return r === 'p' || r === 'q';
   return true;
@@ -29,7 +121,7 @@ function targetOk_(n, r) {
 function noticeTime_(n) { return n.publishAt || n.created || ''; }
 function byTimeDesc_(a, b) { return noticeTime_(a) < noticeTime_(b) ? 1 : noticeTime_(a) > noticeTime_(b) ? -1 : 0; }
 function visible_(who) {
-  return rows_('notices').filter(function (n) { return noticeLive_(n) && targetOk_(n, who.r); }).sort(byTimeDesc_);
+  return rows_('notices').filter(function (n) { return noticeLive_(n) && targetOk_(n, who); }).sort(byTimeDesc_);
 }
 function fileList_(n) { return files_(n).map(function (f) { return { id: f.id, name: f.name, size: f.size, type: f.type }; }); }
 function files_(n) { try { var f = JSON.parse(n.files || '[]'); return Array.isArray(f) ? f : []; } catch (e) { return []; } }
@@ -43,7 +135,8 @@ function myReads_(who) {
 }
 function brief_(n, read) {
   return {
-    id: n.id, kind: n.kind || '공지', title: n.title, at: noticeTime_(n), target: n.target || '전체', ack: n.ack || '',
+    id: n.id, kind: n.kind || '공지', title: n.title, at: noticeTime_(n), target: pickTarget_(n.target) ? '고름' : n.target || '전체', to: pickTarget_(n.target) ? '' : targetWord_(n.target),   // 고른 사람의 학번 · 몇 명인지는 선생님 기능에서만
+    ack: n.ack || '',
     important: n.important === 'O', files: files_(n).length, read: !!read, answer: read && read.answer !== '읽음' ? read.answer : '',
   };
 }
@@ -56,7 +149,7 @@ function notices_(req, who) {
     return b;
   }) };
 }
-function canSee_(n, who) { return n && n.state !== GONE_ && (who.r === 't' || (noticeLive_(n) && targetOk_(n, who.r))); }
+function canSee_(n, who) { return n && n.state !== GONE_ && (who.r === 't' || (noticeLive_(n) && targetOk_(n, who))); }
 
 /** 공지 하나 (학생 · 학부모가 열면 읽음으로 적는다) */
 function notice_(req, who) {
@@ -172,6 +265,7 @@ function home_(req, who) {
   if ((who.r === 's' || who.r === 'p') && attReqOn_()) {
     out.attWait = rows_('attreq').filter(function (a) { return a.sid === who.sid && (a.state || '신청') === '신청'; }).length;
   }
+  if (who.r === 's' || who.r === 'p') out.hand = handOf_(who, false);   // 낼 것
   if (who.r === 's' || who.r === 'p') out.seat = mySeat_(who);
   if ((who.r === 's' || who.r === 'p') && feat_('att')) {
     out.att = rows_('attendance').filter(function (a) { return a.sid === who.sid; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; })
@@ -303,7 +397,7 @@ function seatGrid_() {
     grid.forEach(function (row) { row.forEach(function (c, i) { if (c !== null) cols = Math.max(cols, i + 1); }); });
     if (grid.length && cols) out = { grid: grid.map(function (row) { return row.slice(0, cols); }), rows: grid.length, cols: cols };
   }
-  cache.put('seats', JSON.stringify(out), CACHE_SEC_);
+  if (bookSame_()) cache.put('seats', JSON.stringify(out), CACHE_SEC_);
   return (MEMO_.seats = out);
 }
 function mySeat_(who) {

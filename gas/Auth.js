@@ -80,6 +80,7 @@ function auth_(token) {
   var now = Math.floor(Date.now() / 1000);
   if (p && p.ro && !(p.e > now)) fail_('미리 보기 시간이 끝났습니다. 선생님 화면에서 다시 여세요.', true);
   if (!p || !(p.e > now)) fail_('다시 로그인해 주세요.', true);
+  yr_();   // 이 요청이 보고 있는 학년 (도중에 바뀌면 쓰기를 멈춘다)
   var who = { r: p.r, u: p.u };
   if (p.ro) {
     var tt = teacher_();
@@ -132,16 +133,18 @@ function passed_(k) { CacheService.getScriptCache().remove('fail:' + k); }
 /* ───────── 학생 비밀번호 ───────── */
 
 function looksHashed_(v) { return /^[A-Za-z0-9_-]{43}$/.test(String(v || '')); }
-/** { v : 판, s : 소금, h : 잠근 값 ('' 이면 처음 비밀번호 1234) } */
+/** 학년마다 따로 : 학번이 해마다 다시 쓰이므로 (Year.js) */
+function pwKey_(sid) { return 'pw' + yr_() + ':' + sid; }
+/** { v : 판, s : 소금, h : 잠근 값 ('' 이면 처음 비밀번호 1234) }. 판은 학년마다 1000씩 띄워 지난 학생의 로그인 표가 맞지 않게 */
 function pwRec_(sid) {
-  var raw = props_().getProperty('pw:' + sid);
-  return raw ? JSON.parse(raw) : { v: 0, s: '', h: '' };
+  var raw = props_().getProperty(pwKey_(sid));
+  return raw ? JSON.parse(raw) : { v: 1000 * (+yr_() || 0), s: '', h: '' };
 }
 function pwMatch_(rec, h) { return !!rec.h && looksHashed_(h) && mac_(rec.s + '|' + h) === rec.h; }
 function pwSave_(sid, h, v) {
   var s = b64u_(randBytes_(16).map(function (b) { return b > 127 ? b - 256 : b; }));
   var rec = { v: v, s: s, h: h ? mac_(s + '|' + h) : '' };
-  props_().setProperty('pw:' + sid, JSON.stringify(rec));
+  props_().setProperty(pwKey_(sid), JSON.stringify(rec));
   return rec;
 }
 
@@ -321,6 +324,8 @@ function meOf_(who) {
     me.board = false;
     me.subjects = subjectsOf_(who);
     me.contact = chatOn_();   // 수업 학생도 선생님과 1:1 대화 (12-22 선생님 요청)
+    me.chatNew = me.first ? 0 : chatNew_(who);
+    me.hand = handOf_(who, false);
     me.off = featOff_();
     return me;
   } else {
@@ -337,6 +342,7 @@ function meOf_(who) {
     }
   }
   me.contact = chatOn_();
+  if (who.r !== 't') me.chatNew = chatNew_(who);
   me.meal = on_(c['급식 보이기']) && feat_('meal');
   me.off = featOff_();
   if (who.r === 't') { me.homeCards = str_(c['홈 칸'], 300); me.homeSize = str_(c['홈 크기'], 400); me.quick = str_(c['빠른 실행'], 400); me.menuItems = str_(c['메뉴 칸'], 400); me.inbox = inboxOn_(); me.tipsOff = str_(c['닫은 홈 안내'], 100); me.acadOff = acadOff_(); }

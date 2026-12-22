@@ -50,6 +50,14 @@ var TABS_ = {
     title: '상담', cols: [['id', 'ID'], ['date', '날짜'], ['time', '시작'], ['end', '끝'], ['place', '장소'], ['sid', '학번'], ['name', '이름'], ['topic', '주제'],
       ['bookedAt', '예약 시각'], ['memo', '상담 메모 (선생님만)'], ['who', '예약한 사람']],
   },
+  crecs: {
+    title: '상담 기록', cols: [['id', 'ID'], ['date', '날짜'], ['time', '시각'], ['sid', '학번'], ['name', '이름'], ['with', '누구와'], ['way', '방법'], ['topic', '주제'],
+      ['text', '내용 (선생님만)'], ['created', '적은 시각'], ['updated', '고친 시각']],
+  },
+  collects: {
+    title: '걷을 것', cols: [['id', 'ID'], ['title', '무엇'], ['due', '언제까지'], ['note', '설명'], ['target', '대상'], ['share', '학생 화면에 보임'], ['done', '낸 사람 (학번 날짜)'],
+      ['skip', '해당 없음 (학번)'], ['state', '상태'], ['doneAt', '끝낸 시각'], ['created', '만든 시각']],
+  },
   sends: {
     title: '알림 기록', cols: [['id', 'ID'], ['at', '시각'], ['title', '제목'], ['body', '내용'], ['to', '받는 사람'], ['sent', '보냄'],
       ['failed', '못 보냄'], ['why', '못 보낸 까닭']],
@@ -77,7 +85,7 @@ var SETTINGS_ = [
   ['학급 달력 지정인', '', '선생님 말고 학급 달력에 일정을 넣을 수 있는 학생 (번호, 쉼표로. 예 : 3, 15). [학생 명단]에서 고를 수 있습니다'],
   ['내일 일정 알림', '켬', '다음 날 학급 일정이 있으면 저녁 7시에 학생 · 학부모에게 알림 : 켬 / 끔'],
   ['할 일 아침 알림', '켬', '오늘까지인 교무수첩 할 일을 아침 7시 30분에 선생님께 알림 : 켬 / 끔'],
-  ['숨긴 기능', '', '선생님 · 학생 · 학부모 화면에서 모두 숨길 기능 (쉼표로) : 대화, 출결, 상담, 학급 달력, 급식, 교과 업무, 알림 보내기, 화면 보기. 앱 [설정 → 기능 켜고 끄기]에서 고릅니다'],
+  ['숨긴 기능', '', '선생님 · 학생 · 학부모 화면에서 모두 숨길 기능 (쉼표로) : 대화, 출결, 상담, 걷을 것, 학급 달력, 급식, 교과 업무, 알림 보내기, 화면 보기. 앱 [설정 → 기능 켜고 끄기]에서 고릅니다'],
   ['홈 칸', '', '선생님 홈에 보일 칸과 차례 (쉼표로). 비우면 기본. 앱 [설정 → 홈 꾸미기]에서 고릅니다'],
   ['홈 크기', '', '선생님 홈 칸의 크기 (이름:너비x높이, 앞은 PC · | 뒤는 아이패드). 비우면 기본. 앱 [설정 → 홈 꾸미기]에서 고릅니다'],
   ['빠른 실행', '', '선생님 홈 [빠른 실행] 칸에 넣을 것과 차례 (쉼표로). 비우면 기본. 앱 [설정 → 홈 꾸미기]에서 고릅니다'],
@@ -98,7 +106,7 @@ var SETTINGS_ = [
  * 기능 숨기기 (2026-12-22 선생님 요청) : 설정 '숨긴 기능'에 적은 기능은 선생님 메뉴 · 홈과 학생 · 학부모 화면에서 모두 사라지고,
  * 학생 · 학부모가 그 기능을 부르면 서버가 막는다. 공지 · 가정통신문은 앱의 바탕이라 숨기지 않는다.
  */
-var FEATS_ = { chat: '대화', att: '출결', counsel: '상담', classcal: '학급 달력', meal: '급식', subj: '교과 업무', push: '알림 보내기', view: '화면 보기' };
+var FEATS_ = { chat: '대화', att: '출결', counsel: '상담', collect: '걷을 것', classcal: '학급 달력', meal: '급식', subj: '교과 업무', push: '알림 보내기', view: '화면 보기' };
 /** 숨긴 기능 id 목록 */
 function featOff_() {
   var names = String(settings_()['숨긴 기능'] || '').split(/\s*[,，\/]\s*/).map(function (x) { return x.trim(); }).filter(String);
@@ -224,7 +232,7 @@ function rows_(key, fresh) {
   var t0 = Date.now();
   var list = toObjs_(key, readSheet_(key));
   // 읽는 동안 누가 썼으면(또는 선생님이 시트를 고쳤으면) 이 읽은 것은 기억하지 않는다 : 옛것이 6시간 남지 않게
-  if ((+cache.get('wrote') || 0) < t0) cachePut_(cache, 't:' + key, list);
+  if ((+cache.get('wrote') || 0) < t0 && bookSame_()) cachePut_(cache, 't:' + key, list);
   return (MEMO_['t:' + key] = list);
 }
 
@@ -235,7 +243,7 @@ function remember_(key, r) {
   wrote_();
   cachePut_(cache, 't:' + key, list);
   MEMO_['t:' + key] = list;
-  if (key === 'students') { cache.remove('seats'); delete MEMO_.seats; }   // 자리 그림에 이름이 들어 있다
+  if (key === 'students') { cache.remove('seats'); delete MEMO_.seats; schoolForget_(); }   // 자리 그림에 이름이 들어 있다
 }
 /** 언제 마지막으로 썼는지 (읽는 중이던 것이 옛것을 기억하지 않게) */
 function wrote_() {
@@ -251,9 +259,10 @@ function onSheetEdit(e) {
   forgetAll_();
   try { if (e && e.range && e.range.getSheet().getName() === TABS_.settings.title) neisClear_(); } catch (x) { /* 없어도 된다 */ }
 }
-function installSheetTriggers_() {
+/** force : 앱이 다른 시트를 보게 바꾼 뒤 (새 학년) 예전 시트의 것을 떼고 새로 단다 */
+function installSheetTriggers_(force) {
   var mine = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'onSheetEdit'; });
-  if (mine.length >= 2) return;
+  if (mine.length >= 2 && !force) return;
   mine.forEach(function (t) { ScriptApp.deleteTrigger(t); });
   var ss = book_();
   ScriptApp.newTrigger('onSheetEdit').forSpreadsheet(ss).onEdit().create();
@@ -310,6 +319,12 @@ function forgetAll_() {
   CacheService.getScriptCache().remove('seats');
 }
 
+/** 시트의 줄 수가 모자라면 늘린다 (새 탭은 1000줄) */
+function roomFor_(sh, last) {
+  if (last < 1000) return;
+  var max = sh.getMaxRows();
+  if (last > max) sh.insertRowsAfter(max, last - max + 200);
+}
 /** 줄 더하기 (잠금 안에서 부른다). id 가 없으면 만든다 */
 function insert_(key, obj) {
   var T = TABS_[key];
@@ -321,6 +336,7 @@ function insert_(key, obj) {
   for (var i = 0; i < width; i++) row.push('');
   T.cols.forEach(function (c) { var j = r.col[c[0]]; if (j >= 0 && obj[c[0]] !== undefined) row[j] = String(obj[c[0]]); });
   var at = r.sh.getLastRow() + 1;
+  roomFor_(r.sh, at);
   var rng = r.sh.getRange(at, 1, 1, width);
   rng.setNumberFormat('@');
   rng.setValues([row]);
