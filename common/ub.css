@@ -414,6 +414,7 @@ button.it:hover { filter: brightness(.96); outline: 1px solid var(--line); }
 .it.cns { background: var(--ok-bg); }
 .it.rec { background: var(--surface); border: 1px solid var(--ok); color: var(--ok); }
 .cal7 .more { font-size: 12.5px; font-weight: 600; }
+.cal7 .more.ph { display: none; }
 @media (min-width: 1024px) { .calcard .cal7 .cell { min-height: 104px; } .it { font-size: 13.5px; } }
 @media (max-width: 520px) {
   .cal7 .cell { min-height: 64px; padding: 2px; }
@@ -421,6 +422,8 @@ button.it:hover { filter: brightness(.96); outline: 1px solid var(--line); }
   .it { font-size: 11px; padding: 1px 2px; line-height: 1.25; }
   .cal7 .cell .it:nth-of-type(3) { display: block; }
   .cal7 .cell .it:nth-of-type(n+4) { display: none; }
+  .cal7 .more.pc { display: none; }
+  .cal7 .more.ph { display: block; font-size: 12px; }
 }
 .calmode { display: inline-flex; gap: 4px; background: var(--soft); border-radius: 999px; padding: 3px; margin: 6px 0 2px; flex-wrap: wrap; }
 .calmode button { border: 0; background: transparent; font: inherit; font-size: 14.5px; padding: 6px 14px; min-height: 36px; border-radius: 999px; cursor: pointer; color: var(--sub); }
@@ -501,6 +504,8 @@ label.f > input, label.f > select { margin-top: 4px; font-weight: 400; }
 .cmemo { margin: 0 0 8px 76px; }
 @media (max-width: 520px) { .cmemo { margin-left: 0; } }
 .cpre { color: var(--main); font-weight: 600; }
+.cstarts .row { flex-wrap: wrap; }
+.cstarts .sact { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* 학생 · 학부모 : 큰 고르기 단추 · 학부모 이름 로그인 · 내가 넣은 일정 · 상담 빈 시간 */
 .seg.bigseg { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
@@ -512,6 +517,12 @@ label.f > input, label.f > select { margin-top: 4px; font-weight: 400; }
 .evmine .ic { flex: none; width: 18px; height: 18px; color: var(--sub); }
 .slots { display: flex; flex-wrap: wrap; gap: 6px; }
 .slots .btn { min-width: 84px; }
+.slots .btn.sel { background: var(--action); color: var(--on-action); border-color: var(--action); }
+.cvnote { margin: 12px 0; padding: 12px 14px; border-radius: var(--r-input); background: var(--highlight); font-weight: 600; }
+.cvnote.bad { background: var(--warn-bg); color: var(--text); }
+.cvopen { display: flex; align-items: center; gap: 8px; margin: 6px 0; padding: 12px 14px; border-radius: var(--r-input); background: var(--highlight); }
+.cvopen .ic { flex: none; width: 20px; height: 20px; color: var(--main); }
+.cvopen .left { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chatcard .msgs { height: min(62vh, 620px); }
 .cmeta > span { display: flex; flex-direction: column; align-items: inherit; gap: 1px; }
 @media (max-width: 640px) { .chatcard .msgs { height: calc(100dvh - 370px); min-height: 220px; } }
@@ -745,6 +756,7 @@ ul.meal { list-style: none; margin: 2px 0 0; padding: 0; color: var(--text); lin
 .dopanel { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--border); }
 .qsec + .qsec { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
 .qsec h3 { margin: 10px 0 4px; }
+.qhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 /* 설정 : 설정 안의 옆 메뉴 */
 .setwrap { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 20px; align-items: start; }
 .setcard { padding: 10px; }
@@ -867,3 +879,12 @@ div.rec { padding: 12px 0; }
 .yrgot p { margin: 0; }
 .yrrow { flex-wrap: wrap; }
 .yrrow .t { flex: 1 1 200px; }
+
+/* 학생 · 학부모 캘린더 : 폰은 달력 아래, 넓은 화면은 옆에 고른 날의 일정 (2026-12-22) */
+.scal .dayside { scroll-margin: 70px 0 calc(var(--nav-h) + 24px + env(safe-area-inset-bottom)); }
+.dayev li { padding: 8px 0; }
+@media (min-width: 1024px) {
+  main:has(> .scal) { max-width: 1180px; }
+  .scal { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
+  .scal > .card, .scal .dayside > .card:first-child { margin-top: 0; }
+}

@@ -158,7 +158,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   check(true, '서버가 안 되어도 앱을 열면 지난 내용이 바로 보임');
   await page.click('#nav a[data-k="#cal"]');
   await page.waitForSelector('text=학급 회의', { timeout: 3000 }).catch((e) => dump(page, e));
-  check(true, '서버가 안 되어도 미리 받아 둔 일정 화면이 바로 보임');
+  check(true, '서버가 안 되어도 미리 받아 둔 캘린더 화면이 바로 보임');
   await page.goto('https://app.test/uriban/s/#n');
   await page.waitForSelector('text=현장체험학습 참가 동의서', { timeout: 3000 });
   await page.click('text=현장체험학습 참가 동의서');
@@ -179,7 +179,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   check(!/게시판/.test(await page.innerText('#nav')), '학부모에게는 게시판 메뉴 없음');
   await settle(page);
   await shot(page, '7-학부모-홈-폰');
-  check(/대화/.test(await page.innerText('#nav')) && !/자리/.test(await page.innerText('#nav')), '학부모 메뉴 : 홈 · 가정통신문 · 일정 · 대화 · 설정');
+  check(/대화/.test(await page.innerText('#nav')) && !/자리/.test(await page.innerText('#nav')), '학부모 메뉴 : 홈 · 가정통신문 · 캘린더 · 대화 · 설정');
   await page.goto('https://app.test/uriban/s/#contacts'); await settle(page);
   await page.waitForSelector('.chat .cin');
   await page.fill('.chat .cin', '내일 가족 행사로 조퇴하겠습니다.');
@@ -219,7 +219,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.click('form.qform button[type=submit]');
   await page.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 15000 }).catch((e) => dump(page, e));
   const nav = await page.innerText('#nav');
-  check(/가정통신문/.test(nav) && !/대화/.test(nav), '이름으로 들어온 학부모 : 대화 · 출결 없이 공지 · 일정만 (' + nav.replace(/\s+/g, ' ') + ')');
+  check(/가정통신문/.test(nav) && !/대화/.test(nav), '이름으로 들어온 학부모 : 대화 · 출결 없이 공지 · 캘린더만 (' + nav.replace(/\s+/g, ' ') + ')');
   await settle(page);
   await shot(page, '7c-학부모-이름-홈-폰');
   await page.goto('https://app.test/uriban/s/#chat'); await settle(page);

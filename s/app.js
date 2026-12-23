@@ -148,14 +148,14 @@
 
   /**
    * 아래 메뉴 (역할마다, 되도록 간단하게)
-   *  학생 : 홈 · 공지 · 일정 · 대화 · 전체 / 학부모(링크) : 홈 · 가정통신문 · 일정 · 대화 · 설정
-   *  학부모(학번 + 이름) : 홈 · 가정통신문 · 일정 · 설정 / 수업만 듣는 학생(k) : 홈(교과 앱) · 공지(그 과목 것만) · 대화 · 전체
+   *  학생 : 홈 · 공지 · 캘린더 · 대화 · 전체 / 학부모(링크) : 홈 · 가정통신문 · 캘린더 · 대화 · 설정
+   *  학부모(학번 + 이름) : 홈 · 가정통신문 · 캘린더 · 설정 / 수업만 듣는 학생(k) : 홈(교과 앱) · 공지(그 과목 것만) · 대화 · 전체
    */
   function navFor() {
     var talk = me.contact && me.role !== 'q' ? ['#chat', 'talk', '대화'] : null;
     if (me.role === 'k') return [['#home', 'home', '홈'], ['#n', 'notice', '공지'], talk, ['#more', 'all', '전체']].filter(Boolean);
-    if (me.role === 'p' || me.role === 'q') return [['#home', 'home', '홈'], ['#n', 'letter', '가정통신문'], ['#cal', 'cal', '일정'], talk, ['#more', 'set', '설정']].filter(Boolean);
-    return [['#home', 'home', '홈'], ['#n', 'notice', '공지'], ['#cal', 'cal', '일정'], talk, ['#more', 'all', '전체']].filter(Boolean);
+    if (me.role === 'p' || me.role === 'q') return [['#home', 'home', '홈'], ['#n', 'letter', '가정통신문'], ['#cal', 'cal', '캘린더'], talk, ['#more', 'set', '설정']].filter(Boolean);
+    return [['#home', 'home', '홈'], ['#n', 'notice', '공지'], ['#cal', 'cal', '캘린더'], talk, ['#more', 'all', '전체']].filter(Boolean);
   }
   function parentish() { return me && (me.role === 'p' || me.role === 'q'); }
   function drawNav() {
@@ -232,7 +232,7 @@
     var code = h('input', { type: 'text', autocapitalize: 'characters', autocomplete: 'off', placeholder: '예 : ABCD2345', maxLength: 12, value: UB.ls.getItem(PCODE) || '' });
     var qsid = h('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', placeholder: '예 : 20301', maxLength: 10 });
     var qname = h('input', { type: 'text', autocomplete: 'off', placeholder: '예 : 김하나', maxLength: 20 });
-    var qBtn = h('button.btn.wide.ghost', { type: 'submit' }, '공지 · 일정 보기');
+    var qBtn = h('button.btn.wide.ghost', { type: 'submit' }, '공지 · 캘린더 보기');
     var sBtn = h('button.btn.wide', { type: 'submit' }, '로그인');
     var pBtn = h('button.btn.wide', { type: 'submit' }, '들어가기');
     var sForm = h('form', { onsubmit: function (e) {
@@ -269,7 +269,7 @@
         UB.setToken(r.token); me = r.me; enter();
       }).catch(function (e2) { err.textContent = e2.message; });
     } }, h('div.or', h('span', '학부모 링크가 없으면')), h('label.f', '학생 학번'), qsid, h('label.f', '학생 이름'), qname, h('div.btns', qBtn),
-      h('p.small', '공지 · 가정통신문 · 일정만 볼 수 있어요. 우리 아이 출결 · 선생님과 대화는 학부모 링크로 들어와 주세요.'));
+      h('p.small', '공지 · 가정통신문 · 캘린더만 볼 수 있어요. 우리 아이 출결 · 선생님과 대화는 학부모 링크로 들어와 주세요.'));
     var pBox = h('div', { hidden: true }, pForm, qForm);
     pForm.hidden = false;
     var isP = tab === 'p' || tab === 'q';
@@ -327,19 +327,22 @@
     var tags = [n.kind === '가정통신문' ? h('span.tag.yel', '가정통신문') : null, n.ack ? h('span.tag' + (n.answer ? '.green' : '.red'), n.answer || (n.ack === '동의' ? '동의 필요' : '확인 필요')) : null, n.files ? h('span.tag.gray', '첨부 ' + n.files) : null];
     return h('li', h('a.row' + (n.read ? '' : '.unread'), { href: '#n/' + n.id }, h('div.t', h('b', n.title), h('span.small', UB.when(n.at), ' ', tags))));
   }
-  function dayList(events, meals, onMine) {
+  /** 일정 한 줄. onMine : 내가 넣은 일정을 눌렀을 때 */
+  function eventLine(e, onMine) {
+    var line = h('div', e.off ? h('span.tag.red', '쉬는 날') : e.kind === '학급' ? h('span.tag', '우리 반') : e.kind === '상담' ? h('span.tag.green', '내 상담') : null, ' ', e.time ? h('b', e.time + ' ') : null,
+      e.kind === '상담' ? h('a', { href: '#counsel' }, e.title) : e.title, e.end ? h('span.small', ' ' + UB.md(e.date, true) + ' ~ ' + UB.md(e.end)) : null,
+      e.by ? h('span.small', ' · ' + e.by) : null, e.body ? h('div.small', UB.para(e.body)) : null);
+    if (e.mine && onMine) return h('button.row.evmine', { type: 'button', onclick: function () { onMine(e); }, title: '내가 넣은 일정 : 눌러서 고치기' }, line, UB.icon('note'));
+    return line;
+  }
+  function dayList(events, onMine, none) {
     var by = {};
     events.forEach(function (e) { (by[e.date] = by[e.date] || []).push(e); });
     var days = Object.keys(by).sort();
-    if (!days.length) return h('p.empty', '일정이 없습니다');
+    if (!days.length) return h('p.empty', none || '일정이 없습니다');
     var today = UB.today();
     return h('div', days.map(function (d) {
-      return h('div.day', h('div.d' + (d === today ? '.today' : '') + (by[d].some(function (e) { return e.off; }) ? '.offday' : ''), UB.md(d)), h('div.e', by[d].map(function (e) {
-        var line = h('div', e.off ? h('span.tag.red', '쉬는 날') : e.kind === '학급' ? h('span.tag', '우리 반') : null, ' ', e.time ? h('b', e.time + ' ') : null, e.title, e.end ? h('span.small', ' ~ ' + UB.md(e.end)) : null,
-          e.by ? h('span.small', ' · ' + e.by) : null, e.body ? h('div.small', UB.para(e.body)) : null);
-        if (e.mine && onMine) return h('button.row.evmine', { type: 'button', onclick: function () { onMine(e); }, title: '내가 넣은 일정 : 눌러서 고치기' }, line, UB.icon('note'));
-        return line;
-      })));
+      return h('div.day', h('div.d' + (d === today ? '.today' : '') + (by[d].some(function (e) { return e.off; }) ? '.offday' : ''), UB.md(d)), h('div.e', by[d].map(function (e) { return eventLine(e, onMine); })));
     }));
   }
   /** 선생님이 [설정 → 기능 켜고 끄기]에서 숨긴 기능 */
@@ -380,7 +383,7 @@
   /** 다가오는 일정 : 한 달 안에서 가까운 것부터 여섯 (2026-12-22 선생님 요청) */
   function soonCard(r) {
     var list = (r.week || []).filter(function (e) { return (e.end || e.date) >= r.today; });
-    return card('다가오는 일정', h('a.small', { href: '#cal' }, '달력'), list.length ? h('ul.list.soon', list.slice(0, 6).map(function (e) {
+    return card('다가오는 일정', h('a.small', { href: '#cal' }, '캘린더'), list.length ? h('ul.list.soon', list.slice(0, 6).map(function (e) {
       return h('li', h('a.row', { href: '#cal' }, UB.ddTag(e.date), h('div.t', h('b', e.title),
         h('span.small', UB.md(e.date), e.end ? ' ~ ' + UB.md(e.end) : '', e.time ? ' · ' + e.time : '', e.off ? ' · 쉬는 날' : e.kind === '학급' ? ' · 우리 반' : ''))));
     })) : h('p.empty', '한 달 안에 잡힌 일정이 없어요'));
@@ -391,6 +394,10 @@
   function doCard(r) {
     if (me.role !== 's' && me.role !== 'p') return null;
     var panel = h('div.dopanel', { hidden: true }), tiles = [];
+    /** 상담 단추에 적을 말. free : 지금 예약할 수 있는 칸 · soon : 받기 시작하는 때 · all : 열린 칸 모두 */
+    var cnsWord = function (mine, free, soon, all) {
+      return mine ? '내 상담 ' + UB.md(mine.date) + ' ' + mine.time : free ? '비어 있는 시간 ' + free + '개' : soon ? openWord(soon) + '부터 예약' : all ? '지금은 모두 찼어요' : '열린 시간이 아직 없어요';
+    };
     var attWord = function (n) { return n ? '확인 기다리는 신청 ' + n + '건' : '오늘 · 내일 결석 · 지각 · 조퇴'; };
     var tile = function (id, icon, name, sub, has) {
       var s = h('span.small', sub);
@@ -400,7 +407,7 @@
     };
     var list = [
       me.att && !off('att') ? tile('att', 'att', '출결 신청', attWord(r.attWait), !!r.attWait) : null,
-      me.counsel && !off('counsel') ? tile('counsel', 'clock', '상담 예약', r.counsel ? '내 상담 ' + UB.md(r.counsel.date) + ' ' + r.counsel.time : r.counselFree ? '비어 있는 시간 ' + r.counselFree + '개' : '열린 시간이 아직 없어요', !!r.counsel) : null,
+      me.counsel && !off('counsel') ? tile('counsel', 'clock', '상담 예약', cnsWord(r.counsel, r.counselFree, r.counselSoon, r.counselAll), !!r.counsel) : null,
     ].filter(Boolean);
     if (!list.length) return null;
     var draw = function () {
@@ -413,7 +420,20 @@
       panel.appendChild(slot);
       var bad = function (e) { if (panel.contains(slot) && !(e && e.login)) { slot.textContent = ''; slot.appendChild(h('p.err', (e && e.message) || String(e))); } };
       if (id === 'att') UB.get('attReqs', null, function (x) { drawReq(slot, x, true); }).catch(bad);
-      else UB.get('counsel', null, function (x) { slot.textContent = ''; counselParts(x, sec).forEach(function (el) { if (el) slot.appendChild(el); }); }).catch(bad);
+      else {
+        var v = null;
+        UB.get('counsel', null, function (x) {
+          if (v && document.body.contains(v.el)) return v.take(x);
+          v = counselView(x, sec, count);
+          slot.textContent = ''; slot.appendChild(v.el);
+        }, { always: true }).catch(bad);
+      }
+    };
+    /** 예약하거나 취소하면 단추에 적힌 말도 바로 바꾼다 */
+    var count = function (x) {
+      var mine = x.list.filter(function (c) { return c.mine; })[0], free = x.list.filter(function (c) { return !c.taken && !c.mine; });
+      var open = free.filter(function (c) { return openMs(c.openAt) <= UB.now(); });
+      tiles.forEach(function (t) { if (t.id === 'counsel') { t.s.textContent = cnsWord(mine, open.length, open.length ? '' : free.map(function (c) { return c.openAt; }).sort()[0], x.list.length); t.b.classList.toggle('has', !!mine); } });
     };
     draw();
     var c = card('바로 하기', null, h('div.dotiles', list), panel);
@@ -432,8 +452,8 @@
     return c;
   }
   /** 홈 칸 안에서 쓰는 작은 묶음 (화면에서는 card) */
-  function sec(title) {
-    var c = h('div.qsec', title ? h('h3', title) : null);
+  function sec(title, more) {
+    var c = h('div.qsec', title ? more ? h('div.qhead', h('h3', title), more) : h('h3', title) : null);
     for (var i = 2; i < arguments.length; i++) if (arguments[i]) c.appendChild(arguments[i]);
     return c;
   }
@@ -461,7 +481,7 @@
       var lines = [me.role !== 's' && r.meal && r.meal.length ? line('급식', mealBox(r.meal)) : null,
         me.role === 'p' && r.att && !off('att') ? line('출결', h('a', { href: '#att' }, r.att.length ? UB.md(r.att[0].date) + ' ' + r.att[0].type + ' (최근 기록)' : '기록 없음 (모두 출석)')) : null].filter(Boolean);
       var today = lines.length ? card('오늘', null, h('div', lines)) : null;
-      var qTip = me.role === 'q' ? h('p.small', UB.icon('info'), ' 학번과 이름으로 들어와 공지 · 일정만 보입니다. 우리 아이 출결 · 선생님과 대화는 담임 선생님이 보내 주신 학부모 링크로 들어와 주세요.') : null;
+      var qTip = me.role === 'q' ? h('p.small', UB.icon('info'), ' 학번과 이름으로 들어와 공지 · 캘린더만 보입니다. 우리 아이 출결 · 선생님과 대화는 담임 선생님이 보내 주신 학부모 링크로 들어와 주세요.') : null;
       var meal = null;
       if (me.role === 's' && me.meal) {
         meal = r.meal && r.meal.length ? card('오늘 급식', null, mealBox(r.meal))
@@ -594,37 +614,69 @@
 
   /* ───────── 일정 · 급식 ───────── */
 
-  var calMonth = null;
+  var calMonth = null, calDay = '';   // 보고 있는 달 · 고른 날
+  /** 캘린더 : 한 달 칸 + (아래 · 넓은 화면은 옆) 고른 날의 일정. 고르지 않으면 이달 일정 (2026-12-22 선생님 요청) */
   function calendar() {
-    var showMeal = /meal/.test(location.hash);
-    var today = UB.today();
+    var showMeal = /meal/.test(location.hash), today = UB.today();
     calMonth = calMonth || today.slice(0, 7);
-    var y = +calMonth.slice(0, 4), m = +calMonth.slice(5, 7);
-    var move = function (d) { var t = new Date(Date.UTC(y, m - 1 + d, 1)).toISOString().slice(0, 7); calMonth = t; UB.gen++; calendar(); };
+    if (calDay.slice(0, 7) !== calMonth) calDay = '';
+    var ym = calMonth, first = ym + '-01', last = monthBody(ym).to;
+    var move = function (to) { calMonth = to; calDay = ''; UB.gen++; calendar(); };
     // 급식은 따로 받아 자리에 채운다 (달력이 급식을 기다리지 않게)
-    var mealSlot = h('div');
+    var mealSlot = h('div', card('이번 주 급식', null, h('p.empty', '불러오는 중…')));
     var drawMeal = function (r2) {
       mealSlot.textContent = '';
       mealSlot.appendChild(card('이번 주 급식', null, r2.meals ? h('div', Object.keys(r2.meals).sort().map(function (d) {
         return h('div.day', h('div.d' + (d === today ? '.today' : ''), UB.md(d)), h('div.e', mealBox(r2.meals[d])));
       })) : h('p.empty', r2.mealError || '급식 정보가 없습니다')));
     };
-    var formSlot = h('div');
-    var edit = me.calEdit && !UB.view ? function (e) { formSlot.textContent = ''; formSlot.appendChild(calForm(e || null)); formSlot.scrollIntoView({ block: 'nearest' }); } : null;
-    show('calendar', monthBody(calMonth), function (r) {
-      var head = h('div.head', h('button.btn.small.gray', { 'aria-label': '이전 달', onclick: function () { move(-1); } }, UB.icon('left')), h('h2', { style: { textAlign: 'center' } }, y + '년 ' + m + '월'),
-        h('button.btn.small.gray', { 'aria-label': '다음 달', onclick: function () { move(1); } }, UB.icon('right')));
-      var meals = null;
-      if (me.meal) meals = showMeal ? mealSlot : h('div.btns', h('a.btn.ghost', { href: '#cal/meal' }, UB.icl('meal', '이번 주 급식 보기')));
-      var add = edit ? h('div.btns', h('button.btn', { type: 'button', onclick: function () { edit(null); } }, UB.icon('plus'), ' 학급 일정 넣기')) : null;
-      page(add, formSlot, h('div.card', head, dayList(r.events, null, edit), r.neisError ? h('p.small', '학교 일정을 불러오지 못했습니다 : ' + r.neisError) : null,
-        edit ? h('p.small', '선생님이 맡긴 학급 달력 지정인입니다. 내가 넣은 일정은 눌러서 고치거나 지울 수 있어요.') : null), meals);
+    show('calendar', monthBody(ym), function (r) {
+      var left = h('div.card.calcard'), side = h('div.dayside'), formSlot = h('div'), byDay = {};
+      r.events.forEach(function (e) {
+        var end = e.end || e.date;
+        for (var d = e.date < first ? first : e.date; d <= end && d <= last; d = UB.addDays(d, 1)) (byDay[d] = byDay[d] || []).push(e);
+      });
+      var edit = me.calEdit && !UB.view ? function (e) { formSlot.textContent = ''; formSlot.appendChild(calForm(e || null, calDay)); formSlot.scrollIntoView({ block: 'nearest' }); } : null;
+      var pick = function (d) {
+        calDay = calDay === d ? '' : d;
+        draw();
+        var cell = left.querySelector('[data-day="' + d + '"]');
+        if (cell) cell.focus({ preventScroll: true });
+        side.scrollIntoView({ block: 'nearest' });   // 폰 : 고른 날의 일정이 아래 메뉴에 가리지 않게
+      };
+      var draw = function () {
+        left.textContent = '';
+        left.appendChild(UB.calTitle(ym, function (n) { move(UB.addMonth(ym, n)); }, function () { move(today.slice(0, 7)); }));
+        left.appendChild(UB.monthCells(ym, { day: calDay, word: '눌러서 보기', pick: pick,
+          off: function (d) { return (byDay[d] || []).some(function (e) { return e.off; }); },
+          items: function (d) { return (byDay[d] || []).map(function (e) {
+            return { label: (e.time ? e.time.replace(/^0/, '') + ' ' : '') + e.title, cls: e.kind === '학교' ? 'sch' : e.kind === '상담' ? 'cns' : 'cls', open: function () { if (calDay !== d) pick(d); } };
+          }); } }));
+        left.appendChild(h('p.small.legend', off('classcal') ? null : h('span.it.cls', '우리 반'), h('span.it.sch', '학교'),
+          r.events.some(function (e) { return e.kind === '상담'; }) ? h('span.it.cns', '내 상담') : null, ' 날을 누르면 그날 일정이 보여요'));
+        side.textContent = '';
+        if (calDay) {
+          var list = byDay[calDay] || [];
+          side.appendChild(card(UB.dayLabel(calDay), h('button.btn.small.gray', { type: 'button', onclick: function () { calDay = ''; draw(); } }, '이달 전체'),
+            list.length ? h('ul.list.dayev', list.map(function (e) { return h('li', eventLine(e, edit)); })) : h('p.empty', '이날은 일정이 없어요')));
+        } else {
+          var now = ym === today.slice(0, 7);
+          var rest = now ? r.events.filter(function (e) { return (e.end || e.date) >= today; }) : r.events;   // 이달은 지난 일정을 빼고 (지난 날은 달력에서 누르면 보인다)
+          side.appendChild(card(+ym.slice(5, 7) + '월 ' + (now ? '남은 일정' : '일정'), null, dayList(rest, edit, now ? '이달에 남은 일정이 없어요' : '이달은 일정이 없어요')));
+        }
+        if (edit) side.appendChild(h('div.btns', h('button.btn', { type: 'button', onclick: function () { edit(null); } }, UB.icon('plus'), calDay ? ' 이날에 학급 일정 넣기' : ' 학급 일정 넣기')));
+        if (edit) side.appendChild(h('p.small', '선생님이 맡긴 학급 달력 지정인입니다. 내가 넣은 일정은 눌러서 고치거나 지울 수 있어요.'));
+        if (r.neisError) side.appendChild(h('p.small', '학교 일정을 불러오지 못했습니다 : ' + r.neisError));
+        if (me.meal && !showMeal) side.appendChild(h('div.btns', h('a.btn.ghost', { href: '#cal/meal' }, UB.icl('meal', '이번 주 급식 보기'))));
+      };
+      draw();
+      page(showMeal && me.meal ? mealSlot : null, h('div.scal', left, h('div', formSlot, side)));
     });
-    if (me.meal && showMeal) UB.get('calendar', weekMealBody(), drawMeal).catch(function () {});
+    if (me.meal && showMeal) UB.get('calendar', weekMealBody(), drawMeal).catch(function () { drawMeal({ mealError: '급식을 불러오지 못했습니다. 잠시 뒤에 다시 열어 주세요.' }); });
   }
   /** 지정인의 학급 일정 넣기 · 고치기 (선생님께 알림이 갑니다) */
-  function calForm(e) {
-    var date = h('input', { type: 'date', value: e ? e.date : UB.today() });
+  function calForm(e, day) {
+    var date = h('input', { type: 'date', value: e ? e.date : day || UB.today() });
     var time = h('input', { type: 'time', value: e ? e.time : '' });
     var title = h('input', { type: 'text', maxLength: 80, value: e ? e.title : '', placeholder: '예 : 체육복 챙기기' });
     var body = h('textarea', { maxLength: 1000, placeholder: '자세한 내용 (없어도 됩니다)' });
@@ -659,7 +711,7 @@
         list: r.list, read: r.read, off: UB.view || !r.on,
         offText: UB.view ? '미리 보기에서는 보낼 수 없습니다' : '지금은 앱으로 대화를 받지 않습니다. 선생님께 직접 연락해 주세요.',
         placeholder: '선생님께 보낼 말', empty: k ? '수업에서 궁금한 것을 물어보세요. 선생님만 봅니다.' : '궁금한 것 · 건의할 것 · 결석 연락을 보내 보세요. 담임 선생님만 봅니다.',
-        send: function (t) { return UB.api('chatSend', { text: t }).then(function (x) { UB.stale('chat'); return x.msg; }); },
+        send: function (t, rid) { return UB.api('chatSend', { text: t, rid: rid }).then(function (x) { UB.stale('chat'); return x.msg; }); },
         load: function () { return UB.api('chat').then(function (x) { UB.save('chat', x); return x; }); },
       });
       page(h('div.card.chatcard', h('div.head', h('h2', (r.teacher || (k ? '선생님' : '담임 선생님')) + '과 대화')),
@@ -667,49 +719,180 @@
     }, { always: true });   // 미리 받아 둔 것이 있어도 서버에 다시 묻는다 : 그래야 선생님께 '읽음'으로 보인다
   }
 
-  /* ───────── 상담 예약 : 선생님이 연 시간 가운데 하나 ───────── */
+  /* ───────── 상담 예약 : 선생님이 연 시간 가운데 하나 (먼저 누른 사람이 쓴다) ───────── */
 
   function counsel() {
     if (me.role !== 's' && me.role !== 'p') return go('#home');
-    show('counsel', null, function (r) { page.apply(null, [back()].concat(counselParts(r, card))); });
+    var v = null;
+    show('counsel', null, function (r) {
+      if (v && document.body.contains(v.el)) return v.take(r);
+      v = counselView(r, card);
+      page(back(), v.el);
+    }, { always: true });
   }
-  /** 상담 칸들. box = card (따로 여는 화면) 또는 sec (홈의 바로 하기) */
-  function counselParts(r, box) {
-      if (!r.on) return [UB.state('empty', '지금은 앱으로 상담 예약을 받지 않아요', '선생님께 직접 말씀드려 주세요.')];
-      var mine = r.list.filter(function (c) { return c.mine; })[0];
-      // 새 목록을 받은 뒤에 다시 그린다 (예전 목록이 잠깐 보이지 않게)
-      var refresh = function (msg) { UB.toast(msg); UB.stale('counsel', 'home'); return UB.prefetch([['counsel'], ['home']]).then(function () { UB.cleared(); soft(); }); };
-      var myCard = null;
-      if (mine) {
-        var cancel = h('button.btn.danger.ghost', { type: 'button', disabled: UB.view, onclick: function () {
-          if (!cancel.dataset.sure) { cancel.dataset.sure = 1; cancel.textContent = '한 번 더 누르면 취소'; return; }
-          UB.busy(cancel, UB.api('counselCancel', { id: mine.id })).then(function () { refresh('예약을 취소했습니다'); }).catch(UB.oops);
-        } }, '예약 취소');
-        myCard = h('div.card.primary', h('div.state', UB.icon('clock'), h('div', h('b', '내 상담 : ' + UB.md(mine.date) + ' ' + mine.time + (mine.end ? ' ~ ' + mine.end : '')),
-          h('p', mine.place ? '장소 : ' + mine.place : '장소는 선생님이 알려 주십니다'), mine.topic ? h('p.small', '이야기할 것 : ' + mine.topic) : null, h('div.btns', cancel))));
+  /** 받기 시작하는 때 '3/4 (목) 19:00' */
+  function openWord(at) { return UB.md(at.slice(0, 10)) + ' ' + at.slice(11, 16); }
+  function openMs(at) { return at ? Date.parse(at.replace(' ', 'T') + ':00+09:00') : 0; }
+  /** 남은 시간 '2일 3시간' · '3분 07초' */
+  function leftWord(ms) {
+    var s = Math.max(0, Math.ceil(ms / 1000)), d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+    return d ? d + '일 ' + hh + '시간' : hh ? hh + '시간 ' + m + '분' : m ? m + '분 ' + ('0' + s % 60).slice(-2) + '초' : s + '초';
+  }
+  /**
+   * 상담 칸 (따로 여는 화면 · 홈의 바로 하기가 같이 쓴다). box = card 또는 sec. onchange(목록) : 바뀌었을 때
+   * 한꺼번에 몰릴 때를 위해 (2026-12-22 선생님 요청)
+   *  · 열어 둔 동안 20~30초마다 조용히 새 목록을 받는다 (고르고 적던 것은 그대로 둔다)
+   *  · 고른 시간이 그사이 찼으면 바로 알려 주고, 적은 글은 남긴 채 다른 시간을 고르게 한다
+   *  · 차례가 오지 않으면 저절로 다시 누른다. 됐는지 모르면 서버에 물어보고 사실대로 보여 준다
+   */
+  function counselView(r, box, onchange) {
+    var el = h('div.cv'), top = h('div'), note = h('p.cvnote', { role: 'status', hidden: true }), list = h('div'), form = h('div');
+    var st = { pick: null, topic: '', moving: false, busy: false }, sig = '', polls = 0, next = 0, btn = null;
+    [top, note, list, form].forEach(function (x) { el.appendChild(x); });
+    var say = function (text, bad) { note.textContent = text || ''; note.hidden = !text; note.className = 'cvnote' + (bad ? ' bad' : '');
+      if (!text) return;
+      var y = note.getBoundingClientRect();
+      if (y.top < 80 || y.bottom > innerHeight - 80) note.scrollIntoView({ block: 'center' });   // 아래쪽 단추를 누르고 있어도 까닭이 보이게
+    };
+    var mine = function () { return r.list.filter(function (c) { return c.mine; })[0] || null; };
+    var soon = function (c) { return openMs(c.openAt) > UB.now(); };
+    var later = function () { next = Date.now() + 20000 + Math.random() * 10000; };
+
+    /** 새 목록으로 바꾼다 */
+    var take = function (x) {
+      var clean = UB.save('counsel', { on: x.on, list: x.list, wait: x.wait });
+      var changed = JSON.stringify(clean) !== JSON.stringify({ on: r.on, list: r.list, wait: r.wait });
+      r = clean;
+      later();
+      if (st.pick) {
+        var now = r.list.filter(function (c) { return c.id === st.pick.id; })[0];
+        if (!now || now.taken) { closeForm(); if (!st.busy) say('고른 시간이 방금 찼어요. 남은 시간에서 다시 골라 주세요. 적은 글은 그대로 있어요.', true); }
+        else st.pick = now;
       }
-      var free = r.list.filter(function (c) { return !c.mine; });
-      var by = {};
-      free.forEach(function (c) { (by[c.date] = by[c.date] || []).push(c); });
-      var slot = h('div');
-      var pick = function (c) {
-        var topic = h('input', { type: 'text', maxLength: 200, placeholder: '이야기하고 싶은 것 (없어도 됩니다)' });
-        var ok = h('button.btn', { type: 'submit' }, '이 시간으로 예약');
-        slot.textContent = '';
-        slot.appendChild(box(UB.md(c.date) + ' ' + c.time + (c.end ? ' ~ ' + c.end : '') + ' 예약', null, h('form', { onsubmit: function (e) {
-          e.preventDefault();
-          UB.busy(ok, UB.api('counselBook', { id: c.id, topic: topic.value })).then(function () { refresh('예약했습니다. 선생님께 알림이 갔습니다.'); }).catch(UB.oops);
-        } }, c.place ? h('p', '장소 : ' + c.place) : null, h('label.f', '이야기할 것'), topic, h('div.btns', ok, h('button.btn.gray', { type: 'button', onclick: function () { slot.textContent = ''; } }, '그만두기')))));
-        slot.scrollIntoView({ block: 'nearest' });
-      };
-      var days = Object.keys(by).sort();
-      var list = days.length ? h('div', days.map(function (d) {
-        return h('div.day', h('div.d', UB.md(d)), h('div.e.slots', by[d].map(function (c) {
-          return h('button.btn.small' + (c.taken ? '.gray' : '.ghost'), { type: 'button', disabled: c.taken || !!mine || UB.view, onclick: function () { pick(c); } },
-            c.time + (c.taken ? ' 예약됨' : ''));
-        })));
-      })) : h('p.empty', '선생님이 연 상담 시간이 아직 없어요');
-      return [myCard, mine ? h('p.small', '한 번에 하나만 예약할 수 있어요. 다른 시간으로 바꾸려면 먼저 [예약 취소]를 누르세요.') : box('상담 시간 고르기', null, h('p.small', '비어 있는 시간을 누르세요. 누가 예약했는지는 서로 보이지 않아요.'), list), slot];
+      if (!mine()) st.moving = false;
+      draw();
+      if (changed) { UB.stale('home', 'calendar'); if (onchange) onchange(r); }
+    };
+    var ask = function () { return UB.api('counsel').then(function (x) { take(x); return x; }); };
+    var closeForm = function () { st.pick = null; btn = null; form.textContent = ''; };
+
+    /** 보내기 (예약 · 취소 · 기다리기). done(답) : 됐을 때 · truth() : 됐는지 모를 때 지금 목록을 보고 됐으면 할 말 */
+    var send = function (b, action, body, done, truth) {
+      if (st.busy) return;
+      st.busy = true;
+      say('');
+      var text = b.textContent, end = function () { st.busy = false; b.disabled = false; b.textContent = text; tick(); };
+      b.disabled = true; b.textContent = '로딩중...';
+      UB.patient(action, body, function () { say('신청이 몰려 차례를 기다리는 중이에요. 이 화면을 그대로 두세요.'); }).then(function (x) {
+        end(); say(''); done(x); take(x.counsel);
+      }, function (e) {
+        if (e.login) return end();
+        if (e.data && e.data.counsel) { end(); take(e.data.counsel); return say(e.message, true); }
+        if (!e.busy && !e.net) { end(); say(e.message, true); return ask().catch(function () {}); }
+        // 답을 못 받았다 : 됐는지 서버에 물어본다
+        return UB.api('counsel').then(function (x) {
+          end(); take(x);
+          var ok = truth();
+          if (ok) { say(''); UB.toast(ok); } else say('사람이 몰려서 이번에는 되지 않았어요. 지금 남은 시간이에요. 다시 눌러 주세요.', true);
+        }, function () { end(); say('됐는지 확인하지 못했어요. 인터넷을 확인하고 [새로 보기]를 눌러 주세요.', true); });
+      });
+    };
+
+    var draw = function () {
+      var m = mine(), now = JSON.stringify([r, st.moving, r.list.map(soon)]);
+      if (now === sig) return tick();   // 같으면 다시 그리지 않는다 (누르려던 단추가 바뀌지 않게)
+      sig = now;
+      top.textContent = ''; list.textContent = '';
+      if (!r.on) { top.appendChild(UB.state('empty', '지금은 앱으로 상담 예약을 받지 않아요', '선생님께 직접 말씀드려 주세요.')); closeForm(); return; }
+      if (m) {
+        var cancel = h('button.btn.danger.ghost', { type: 'button', disabled: UB.view, onclick: function () {
+          if (!cancel.dataset.sure) {
+            cancel.dataset.sure = 1; cancel.textContent = '한 번 더 누르면 취소';
+            setTimeout(function () { if (cancel.dataset.sure) { delete cancel.dataset.sure; cancel.textContent = '예약 취소'; } }, 4000);
+            return;
+          }
+          delete cancel.dataset.sure; cancel.textContent = '예약 취소';
+          send(cancel, 'counselCancel', { id: m.id }, function () { UB.toast('예약을 취소했습니다'); }, function () { return mine() ? '' : '예약을 취소했습니다'; });
+        } }, '예약 취소');
+        var move = h('button.btn.gray', { type: 'button', disabled: UB.view, 'aria-expanded': String(st.moving), onclick: function () { st.moving = !st.moving; if (st.moving) st.topic = m.topic || ''; closeForm(); say(''); draw(); } }, st.moving ? '그대로 두기' : '다른 시간으로 바꾸기');
+        top.appendChild(h('div.card.primary', h('div.state', UB.icon('clock'), h('div', h('b', '내 상담 : ' + UB.md(m.date) + ' ' + m.time + (m.end ? ' ~ ' + m.end : '')),
+          h('p', m.place ? '장소 : ' + m.place : '장소는 선생님이 알려 주십니다'), m.topic ? h('p.small', '이야기할 것 : ' + m.topic) : null, h('div.btns', move, cancel)))));
+        if (!st.moving) { closeForm(); return; }
+      }
+      var others = r.list.filter(function (c) { return !c.mine; }), free = others.filter(function (c) { return !c.taken; }), by = {};
+      others.forEach(function (c) { (by[c.date] = by[c.date] || []).push(c); });
+      var again = h('button.btn.small.gray', { type: 'button', onclick: function () { polls = 0; UB.busy(again, ask()).then(function () { say(''); }).catch(UB.oops); } }, '새로 보기');
+      var ats = free.filter(soon).map(function (c) { return c.openAt; }).sort();
+      list.appendChild(box(m ? '바꿀 시간 고르기' : '상담 시간 고르기', again,
+        ats.length ? h('p.cvopen', UB.icon('clock'), h('span', h('b', openWord(ats[0])), '부터 예약할 수 있어요 · ', h('b.left', { 'data-at': ats[0] }))) : null,
+        others.length ? h('p.small', m ? '새 시간을 잡으면 지금 예약은 저절로 풀려요. 못 잡으면 지금 예약은 그대로예요.'
+          : ats.length ? '미리 시간을 고르고 이야기할 것을 적어 두면, 시작할 때 단추만 누르면 돼요.' : '먼저 예약한 사람이 쓰게 돼요. 누가 예약했는지는 서로 보이지 않아요.') : null,
+        others.length ? h('div', Object.keys(by).sort().map(function (d) {
+          return h('div.day', h('div.d', UB.md(d)), h('div.e.slots', by[d].map(function (c) {
+            return h('button.btn.small' + (c.taken ? '.gray' : '.ghost'), { type: 'button', 'data-id': c.id, disabled: c.taken || UB.view, 'aria-pressed': 'false', onclick: function () { choose(c); } }, c.time + (c.taken ? ' 예약됨' : ''));
+          })));
+        })) : h('p.empty', '선생님이 연 상담 시간이 아직 없어요')));
+      if (!m && (!free.length || r.wait)) list.appendChild(waitBox(others.length, free.length));
+      tick();
+    };
+    /** 다 찼을 때 : 빈 시간이 생기면 알림 */
+    var waitBox = function (any, free) {
+      var b = h('button.btn' + (r.wait ? '.gray' : ''), { type: 'button', disabled: UB.view, onclick: function () {
+        var on = !r.wait;
+        send(b, 'counselWait', { on: on }, function () { UB.toast(on ? '빈 시간이 생기면 알려 드릴게요' : '그만 기다립니다'); }, function () { return r.wait === on ? (on ? '빈 시간이 생기면 알려 드릴게요' : '그만 기다립니다') : ''; });
+      } }, r.wait ? '그만 기다리기' : any ? '빈 시간이 생기면 알림 받기' : '시간이 열리면 알림 받기');
+      var ring = UB.push.state() === 'granted';
+      return box(r.wait ? '기다리는 중' : any ? '지금은 모두 찼어요' : '미리 알림 받기', null,
+        h('p.small', r.wait ? (free ? '지금 빈 시간이 있어요. 위에서 고르세요.' : '빈 시간이 생기면 알림을 보내 드려요. 기다리는 사람이 여럿이면 먼저 예약한 사람이 쓰게 돼요.')
+          : any ? '누가 취소하거나 선생님이 시간을 더 열면 알림을 보내 드려요.' : '선생님이 상담 시간을 열면 알림을 보내 드려요.'),
+        ring || UB.view ? null : h('p.small', UB.icon('info'), ' 이 기기는 알림이 꺼져 있어요. ', h('a', { href: '#alerts' }, '알림 켜기')),
+        h('div.btns', b));
+    };
+    var choose = function (c) {
+      if (st.busy) return;
+      st.pick = c;
+      say('');
+      form.textContent = '';
+      var topic = h('input', { type: 'text', maxLength: 200, value: st.topic, placeholder: '이야기하고 싶은 것 (없어도 됩니다)', oninput: function () { st.topic = topic.value; } });
+      btn = h('button.btn', { type: 'submit' });
+      form.appendChild(box(UB.md(c.date) + ' ' + c.time + (c.end ? ' ~ ' + c.end : '') + (st.moving ? '로 바꾸기' : ' 예약'), null, h('form', { onsubmit: function (e) {
+        e.preventDefault();
+        if (!st.pick || soon(st.pick)) return;
+        var m = mine(), id = st.pick.id, word = m ? '상담 시간을 바꿨습니다' : '예약했습니다';
+        send(btn, 'counselBook', { id: id, topic: topic.value, move: m ? m.id : '' }, function () { closeForm(); st.moving = false; st.topic = ''; UB.cleared(); UB.toast(word); }, function () {
+          var x = mine();
+          if (!x || x.id !== id) return '';
+          closeForm(); st.moving = false; st.topic = ''; UB.cleared(); sig = ''; draw();
+          return word;
+        });
+      } }, c.place ? h('p', '장소 : ' + c.place) : null, h('label.f', '이야기할 것'), topic,
+        h('div.btns', btn, h('button.btn.gray', { type: 'button', onclick: function () { if (st.busy) return; closeForm(); say(''); tick(); } }, '그만두기')))));
+      tick();
+      form.scrollIntoView({ block: 'nearest' });
+    };
+
+    /** 1초마다 : 남은 시간 · 누를 수 있는지 · 새 목록 받기 */
+    var tick = function () {
+      Array.prototype.forEach.call(el.querySelectorAll('.left'), function (x) { x.textContent = leftWord(openMs(x.dataset.at) - UB.now()) + ' 남음'; });
+      Array.prototype.forEach.call(list.querySelectorAll('.slots button'), function (x) { var on = !!st.pick && x.dataset.id === st.pick.id; x.classList.toggle('sel', on); x.setAttribute('aria-pressed', String(on)); });
+      if (btn && st.pick && !st.busy) {
+        var wait = soon(st.pick);
+        btn.disabled = wait;
+        btn.textContent = wait ? leftWord(openMs(st.pick.openAt) - UB.now()) + ' 뒤에 누를 수 있어요' : st.moving ? '이 시간으로 바꾸기' : '이 시간으로 예약';
+      }
+    };
+    later();
+    draw();
+    var timer = setInterval(function () {
+      if (!document.body.contains(el)) { clearInterval(timer); return; }
+      if (document.visibilityState !== 'visible') return;
+      if (JSON.stringify([r, st.moving, r.list.map(soon)]) !== sig) draw(); else tick();   // 받기 시작하는 때가 되면 저절로 열린다
+      if (st.busy || Date.now() < next || polls >= 40) return;   // 40번(15분쯤)이면 쉰다. 화면을 누르면 다시
+      polls++; later();
+      UB.api('counsel').then(function (x) { if (!st.busy && document.body.contains(el)) take(x); }, function () {});
+    }, 1000);
+    el.addEventListener('pointerdown', function () { polls = 0; });
+    return { el: el, take: take };
   }
 
   /* ───────── 더보기 ───────── */

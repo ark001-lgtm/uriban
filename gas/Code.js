@@ -11,7 +11,7 @@
  *         Notify.js(휴대폰 알림) · Push.js(알림 서명) · Seats.js(자리 바꾸기) · Neis.js(나이스 학사일정 · 급식)
  *  주의 : Apps Script 는 0n 같은 BigInt 글자, ?. · ?? · ** 를 쓰지 않는다 (시험으로 막아 둠).
  */
-var VERSION = '1.9.0';
+var VERSION = '1.9.1';
 var SHELL_URL = 'https://ark001-lgtm.github.io/uriban/';
 var TZ = 'Asia/Seoul';
 
@@ -26,13 +26,33 @@ function text_(v, max) {
 }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function newId_(n) { return Utilities.getUuid().replace(/-/g, '').slice(0, n || 10); }
+/**
+ * 한 번에 한 사람만 쓴다. 차례가 오지 않으면 busy 로 알린다 (아무것도 쓰지 않은 것 → 화면이 저절로 다시 해도 된다)
+ */
 function withLock_(fn) {
   var lock = LockService.getScriptLock();
-  lock.waitLock(25000);
-  try { yearSame_(); return fn(); } finally { lock.releaseLock(); }
+  if (!lock.tryLock(25000)) busy_();
+  return held_(lock, fn);
 }
+/**
+ * 잡은 잠금 안에서 하고 푼다. 구글 시트는 쓴 것을 모아 두었다가 나중에 쓰므로, 풀기 전에 꼭 다 쓰게(flush) 한다.
+ * 그러지 않으면 다음 사람이 옛 시트를 읽어 같은 상담 시간을 두 명이 잡거나, 같은 줄에 덮어써서 한 명의 글이 없어진다.
+ */
+function held_(lock, fn) {
+  MEMO_.held = true;
+  try { yearSame_(); return fn(); }
+  finally {
+    MEMO_.held = false;
+    try { SpreadsheetApp.flush(); late_(); }
+    catch (e) { try { wrote_(); forgetAll_(); } catch (x) { /* 기억을 못 지워도 아래 오류는 알린다 */ } throw e; }
+    finally { lock.releaseLock(); }
+  }
+}
+function busy_() { failWith_('지금 한꺼번에 몰려서 차례가 오지 않았습니다. 잠시 뒤 다시 눌러 주세요.', { busy: true }); }
 /** 사용자에게 그대로 보여 줄 오류 */
 function fail_(msg, login) { var e = new Error(msg); e.user = true; e.login = !!login; throw e; }
+/** 오류와 함께 화면이 쓸 내용도 보낸다 (예 : 찬 시간을 골랐을 때 지금 남은 시간) */
+function failWith_(msg, more) { var e = new Error(msg); e.user = true; e.login = false; e.more = more; throw e; }
 function fmt_(d, pattern) { return Utilities.formatDate(Object.prototype.toString.call(d) === '[object Date]' ? d : new Date(d), TZ, pattern); }
 function today_() { return fmt_(new Date(), 'yyyy-MM-dd'); }
 function stamp_() { return fmt_(new Date(), 'yyyy-MM-dd HH:mm'); }
@@ -67,7 +87,9 @@ function doGet(e) {
 function doPost(e) {
   var req;
   try { req = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return json_({ ok: false, error: '요청을 읽지 못했습니다.' }); }
-  return json_(handle_(req || {}));
+  var out = handle_(req || {});
+  out.now = Date.now();   // 기기 시계가 틀려도 '예약 시작 시각'을 맞게 세도록
+  return json_(out);
 }
 
 /** 요청 하나 처리 : 로그인 없이 되는 것 → 로그인 확인 → 학생 · 학부모 · 선생님 기능 */
@@ -91,16 +113,44 @@ function handle_(req) {
       fn = userActions_()[act];
     }
     if (!fn) fail_('알 수 없는 요청입니다. 앱을 새로 고쳐 주세요.');
-    var out = fn(req, who) || {};
+    var out = ONCE_.indexOf(act) >= 0 ? once_(req, who, act, fn) : fn(req, who) || {};
     if (who.fresh) out.token = who.fresh;
     return ok_(out);
   } catch (err) {
-    if (err && err.user) return { ok: false, error: err.message, login: err.login };
+    if (err && err.user) {
+      var no = { ok: false, error: err.message, login: err.login };
+      Object.keys(err.more || {}).forEach(function (k) { no[k] = err.more[k]; });
+      return no;
+    }
     console.error((err && err.stack) || err);
     return { ok: false, error: '서버에서 오류가 났습니다. 잠시 뒤 다시 해 주세요.' };
   }
 }
 function ok_(o) { o = o || {}; o.ok = true; return o; }
+
+/**
+ * 같은 요청이 두 번 와도 한 번만 : 인터넷이 끊겨 답을 못 받으면 화면이 같은 요청을 다시 보낸다 (번호 rid 가 같다).
+ * 앞의 것이 이미 됐으면 그때의 답을 그대로 준다 → 대화가 두 번 가거나 알림이 두 번 울리지 않게.
+ */
+var ONCE_ = ['chatSend', 'attReqSend', 'calSave', 't.chatSend', 't.save', 't.send', 't.noticeSave', 't.remind', 't.counselOpen', 't.crecSave', 't.collectSave', 't.collectRemind'];
+function once_(req, who, act, fn) {
+  var rid = str_(req.rid, 24);
+  if (!/^[a-z0-9]{12,24}$/.test(rid)) return fn(req, who) || {};   // 예전 화면은 번호가 없다
+  var c = CacheService.getScriptCache(), k = 'rid:' + who.r + (who.sid || '') + ':' + act + ':' + rid;
+  for (var i = 0; i < 12; i++) {
+    var was = c.get(k);
+    if (!was) break;
+    if (was === '{"again":true}') fail_('이미 저장했습니다. 화면을 새로 고쳐 주세요.');
+    if (was !== 'run') return JSON.parse(was);
+    Utilities.sleep(1500);   // 앞의 것이 아직 하는 중
+  }
+  if (was) busy_();
+  c.put(k, 'run', 120);
+  var out;
+  try { out = fn(req, who) || {}; } catch (e) { c.remove(k); throw e; }
+  try { c.put(k, JSON.stringify(out), 600); } catch (e) { c.put(k, '{"again":true}', 600); }   // 답이 너무 길면 (긴 메모) 했다는 것만
+  return out;
+}
 
 /**
  * 여러 화면 내용을 한 번에 (앱이 미리 받아 두려고) : { calls: [[요청, 내용], ...] } → { results: [...] }
@@ -191,6 +241,7 @@ function tick() {
   yr_();   // 도는 동안 새 학년으로 바뀌면 멈추게
   try { publishDue_(); } catch (e) { console.error('예약 공지', e); }
   try { inboxPull_(); } catch (e) { console.error('일정함', e); }
+  try { counselLate_(); } catch (e) { console.error('상담 알림', e); }
   var now = new Date();
   var hm = +fmt_(now, 'H') * 60 + +fmt_(now, 'm');
   var day = today_();

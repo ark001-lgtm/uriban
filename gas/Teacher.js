@@ -17,7 +17,7 @@ function teacherActions_() {
     't.inbox': tInbox_, 't.inboxSet': tInboxSet_, 't.inboxPull': inboxPull_,
     't.accounts': tAccounts_, 't.accountsSave': tAccountsSave_, 't.accountReset': tAccountReset_, 't.accountsDel': tAccountsDel_,
     't.rooms': tRooms_, 't.chat': tChat_, 't.chatSend': tChatSend_, 't.attReqs': tAttReqs_, 't.attReqDo': tAttReqDo_,
-    't.counsel': tCounsel_, 't.counselOpen': tCounselOpen_, 't.counselDel': tCounselDel_, 't.counselMemo': tCounselMemo_, 't.calEditor': tCalEditor_,
+    't.counsel': tCounsel_, 't.counselOpen': tCounselOpen_, 't.counselDel': tCounselDel_, 't.counselMemo': tCounselMemo_, 't.counselStart': tCounselStart_, 't.counselUnwait': tCounselUnwait_, 't.calEditor': tCalEditor_,
     't.crecs': tCrecs_, 't.crecSave': tCrecSave_, 't.crecDel': tCrecDel_, 't.one': tOne_,
     't.collects': tCollects_, 't.collectSave': tCollectSave_, 't.collectMark': tCollectMark_, 't.collectState': tCollectState_, 't.collectDel': tCollectDel_, 't.collectRemind': tCollectRemind_, 't.attDoc': tAttDoc_,
     't.year': tYear_, 't.yearStart': tYearStart_, 't.yearBack': tYearBack_,
@@ -42,6 +42,7 @@ function tHome_(req, who) {
   out.attNew = rows_('attreq').filter(function (a) { return (a.state || '신청') === '신청'; }).length;
   out.counselNext = rows_('counsel').filter(function (c) { return c.sid && isDay_(c.date) && c.date >= day; })
     .sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; }).slice(0, 5).map(counselT_);
+  out.counselWait = feat_('counsel') ? waiting_().length : 0;
   out.todos = rows_('todos').filter(function (t) { return t.done !== 'O' && t.due && t.due <= day; })
     .sort(function (a, b) { return a.due < b.due ? -1 : 1; }).slice(0, 10).map(todoOut_);
   var till = addDays_(day, 30);
@@ -117,7 +118,8 @@ function tNoticeSave_(req, who) {
     return insert_('notices', row);
   });
   var push = null;
-  if (saved.important === 'O' && !saved.pushed && noticeLive_(saved)) push = pushNotice_(saved);
+  // 공지는 이미 올라갔다 : 알림을 못 보내도 오류로 하지 않는다 (다시 올려 같은 공지가 두 개가 되지 않게)
+  if (saved.important === 'O' && !saved.pushed && noticeLive_(saved)) try { push = pushNotice_(saved); } catch (e) { console.error('공지 알림', e); push = { sent: 0, failed: 0, results: [], late: true }; }
   return { notice: briefT_(saved), push: push };
 }
 
@@ -126,7 +128,7 @@ function pushNotice_(n) {
   var title = appName_(), some = subjTarget_(n.target) || pickTarget_(n.target);
   var body = (n.kind === '가정통신문' ? '[가정통신문] ' : '[공지] ') + n.title;
   var res = pushTo_(some ? pairMatch_(pairs_(noticePeople_(n), noticeRoles_(n))) : match_({ roles: noticeRoles_(n) }), title, body, '#n/' + n.id);
-  withLock_(function () { update_('notices', n.id, { pushed: 'O ' + stamp_() }); });
+  try { withLock_(function () { update_('notices', n.id, { pushed: 'O ' + stamp_() }); }); } catch (e) { console.error('공지 보냄 표시', e); }
   logSend_(title, body, '공지 대상 : ' + targetWord_(n.target), res);
   return summary_(res);
 }
@@ -359,7 +361,7 @@ function tContactReply_(req) {
   var reply = text_(req.reply, 300);
   var row = withLock_(function () { return update_('contacts', c.id, { done: req.done === false ? '' : 'O', reply: reply }); });
   if (reply && reply !== c.reply) {
-    pushTo_(match_({ roles: [c.who === '학부모' ? 'p' : 's'], sids: [c.sid] }), appName_(), '선생님 답 : ' + reply, '#contacts');
+    tell_(match_({ roles: [c.who === '학부모' ? 'p' : 's'], sids: [c.sid] }), '선생님 답 : ' + reply, '#contacts');
   }
   var o = contactOut_(row); o.sid = row.sid; o.name = row.name;
   return { contact: o };
@@ -494,16 +496,17 @@ function tStudentsPaste_(req) {
   if (!parsed.length) fail_('읽은 줄이 없습니다. 한 줄에 "번호 이름 학번" 으로 넣어 주세요.');
   var added = 0, updated = 0;
   withLock_(function () {
-    var have = {};
-    toObjs_('students', readSheet_('students')).forEach(function (s) { have[s.sid] = s; });
+    var r = readSheet_('students'), have = {}, fresh = {}, list = [], patch = {};
+    toObjs_('students', r).forEach(function (s) { have[s.sid] = s; });
     parsed.forEach(function (p) {
-      if (have[p.sid] && leftWord_(have[p.sid].state)) skipped.push(p.name + ' (' + leftWord_(have[p.sid].state) + '으로 바꾼 학생)');
-      else if (have[p.sid]) { update_('students', p.sid, { no: String(p.no || have[p.sid].no), name: p.name }); updated++; }
-      else {
-        insert_('students', { no: String(p.no || ''), name: p.name, sid: p.sid, pcode: randCode_(8, PARENT_ALPHA_), pw: '처음 1234', memo: '' });
-        have[p.sid] = p; added++;
-      }
+      var h = have[p.sid], f = fresh[p.sid];
+      if (h && leftWord_(h.state)) skipped.push(p.name + ' (' + leftWord_(h.state) + '으로 바꾼 학생)');
+      else if (h) { patch[p.sid] = { no: String(p.no || h.no), name: p.name }; updated++; }
+      else if (f) { f.no = String(p.no || f.no); f.name = p.name; updated++; }   // 같은 학번이 두 번 : 나중 것으로
+      else { list.push(fresh[p.sid] = { no: String(p.no || ''), name: p.name, sid: p.sid, pcode: randCode_(8, PARENT_ALPHA_), pw: '처음 1234', memo: '' }); added++; }
     });
+    patchRows_('students', r, patch);
+    insertRows_('students', r, list);
     delete MEMO_.roster;
   });
   return { added: added, updated: updated, skipped: skipped };

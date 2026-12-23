@@ -857,7 +857,7 @@
           featOn('chat') ? h('li', h('a.row', { href: '#chat' }, h('span.mic', UB.icon('talk')), h('div.t', h('b', '학생 · 학부모 대화')), h('span.tag' + (r.chatNew ? '.red' : '.gray'), '안 읽음 ' + (r.chatNew || 0)))) : null,
           featOn('att') ? h('li', h('a.row', { href: '#att' }, h('span.mic', UB.icon('att')), h('div.t', h('b', '출결 신청 (확인 기다림)')), h('span.tag' + (r.attNew ? '.red' : '.gray'), (r.attNew || 0) + '건'))) : null,
           featOn('counsel') ? h('li', h('a.row', { href: '#counsel' }, h('span.mic', UB.icon('clock')), h('div.t', h('b', '다음 상담'),
-            h('span.small', r.counselNext && r.counselNext.length ? UB.md(r.counselNext[0].date) + ' ' + r.counselNext[0].time + ' · ' + stName(r.counselNext[0]) + (r.counselNext[0].by === '학부모' ? ' 학부모' : '') : '예약 없음')))) : null,
+            h('span.small', r.counselNext && r.counselNext.length ? UB.md(r.counselNext[0].date) + ' ' + r.counselNext[0].time + ' · ' + stName(r.counselNext[0]) + (r.counselNext[0].by === '학부모' ? ' 학부모' : '') : '예약 없음')), r.counselWait ? h('span.tag.yel', '기다림 ' + r.counselWait + '명') : null)) : null,
           featOn('collect') && r.collects && (r.collects.n || r.collects.docs) ? h('li', h('a.row', { href: '#collect' + (r.collects.first ? '' : '/docs') }, h('span.mic', UB.icon('task')), h('div.t', h('b', '걷을 것'), h('span.small', collectWord(r.collects))),
             r.collects.first ? h('span.tag.yel', r.collects.first.left + '명 남음') : h('span.tag.yel', r.collects.docs + '명'))) : null,
         ].filter(Boolean);
@@ -1054,7 +1054,7 @@
       var data = { id: n.id, kind: segValue(kind), target: mode === 'subj' ? '수업:' + subs.join(',') : mode, pick: mode === 'pick' ? { who: pickWho, sids: sids } : undefined, ack: segValue(ack), title: title.value, body: body.value,
         important: ring, publishAt: when.value ? when.value.replace('T', ' ') : '', files: files };
       UB.busy(btn, UB.api('t.noticeSave', { notice: data })).then(function (r) {
-        UB.toast(r.push ? '올렸습니다 · 알림 ' + r.push.sent + '대' : '올렸습니다' + (ring && !n.pushed ? ' · 게시 시각에 알림이 갑니다' : n.pushed ? '' : ' (알림은 보내지 않음)'));
+        UB.toast(r.push && r.push.late ? '올렸지만 알림은 보내지 못했습니다. 공지를 열어 알림을 다시 보내 주세요' : r.push ? '올렸습니다 · 알림 ' + r.push.sent + '대' : '올렸습니다' + (ring && !n.pushed ? ' · 게시 시각에 알림이 갑니다' : n.pushed ? '' : ' (알림은 보내지 않음)'));
         UB.stale('t.notices', 't.home', 't.noticeStatus', 't.sends');
         if (r.push && r.push.failed) { result.textContent = ''; result.appendChild(pushResult(r.push)); return; }
         go('#n/' + r.notice.id);
@@ -1376,8 +1376,8 @@
       box = UB.chatView({
         teacher: true, list: r.list, read: r.read, off: !!r.left, offText: r.left ? r.left + '한 학생입니다. 예전 대화만 볼 수 있습니다.' : '', placeholder: wide.matches ? whoName + '에게 보낼 말' : '보낼 말',
         empty: '아직 주고받은 말이 없습니다. 먼저 말을 걸어 보세요.',
-        send: function (t) {
-          return UB.api('t.chatSend', { sid: sid, who: who, text: t }).then(function (x) {
+        send: function (t, rid) {
+          return UB.api('t.chatSend', { sid: sid, who: who, text: t, rid: rid }).then(function (x) {
             UB.stale('t.rooms', key);
             if (!x.sent) UB.toast('상대 기기에 알림이 꺼져 있어 앱을 열어야 봅니다');
             return x.msg;
@@ -1726,7 +1726,7 @@
       page(h('div.card.calcard.ccal', ccParts.box),
         card('학급 달력에 넣을 수 있는 학생 (지정인)', h('a.small', { href: '#students' }, '학생 명단에서 고르기'),
           eds.length ? h('p', eds.map(stName).join(' · ')) : h('p.empty', '아직 없습니다. 지금은 선생님만 넣습니다.'),
-          h('p.small', '지정인은 학생 앱 [일정]에서 학급 달력에 일정을 넣고, 자기가 넣은 것만 고칩니다. 넣으면 선생님께 알림이 옵니다. 다음 날 학급 일정이 있으면 저녁 7시에 학생 · 학부모에게 알림이 갑니다 (설정에서 끌 수 있음).')));
+          h('p.small', '지정인은 학생 앱 [캘린더]에서 학급 달력에 일정을 넣고, 자기가 넣은 것만 고칩니다. 넣으면 선생님께 알림이 옵니다. 다음 날 학급 일정이 있으면 저녁 7시에 학생 · 학부모에게 알림이 갑니다 (설정에서 끌 수 있음).')));
       drawClassCal(r[0]);
     });
   }
@@ -2108,7 +2108,7 @@
   }
 
   /** 달력 : 한 달 칸에 일정 · 할 일. 날을 누르면 그날 것이 아래에 */
-  function addMonth(ym, n) { return new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7); }
+  var addMonth = UB.addMonth;
   /** 한 달 달력 칸 (교무수첩 · 홈이 함께 씀). ctx = { ym, day(고른 날), pick(날) } → { grid, byDay } */
   function monthGrid(cal, td, ctx) {
     var ym = ctx.ym;
@@ -2121,7 +2121,7 @@
     cal.events.forEach(function (e) {
       if (!showIn(mode, { e: e })) return;
       var end = e.end && e.end > e.date ? e.end : e.date;
-      for (var d = e.date, i = 0; d <= end && i < 62; i++, d = UB.addDays(d, 1)) if (d >= first && d <= last) put(d, { e: e });
+      for (var d = e.date < first ? first : e.date; d <= end && d <= last; d = UB.addDays(d, 1)) put(d, { e: e });
     });
     if (mode !== 'cls') td.list.forEach(function (t) { if (!t.done && t.due && t.due >= first && t.due <= last) put(t.due, { t: t }); });   // 완료한 것은 달력에서 빠진다
     var g = monthCells(ym, { day: ctx.day, pick: ctx.pick, off: function (d) { return (byDay[d] || []).some(function (x) { return x.e && x.e.off; }); }, items: function (d) {
@@ -2136,41 +2136,14 @@
     } });
     return { grid: g, byDay: byDay };
   }
-  /** 한 달 칸 그리기 (홈 · 교무수첩 · 학급 달력 · 출결 · 상담이 함께 씀)
-   *  o = { day(고른 날), people(이름이 들어가는 달력), pick(날), off(날) → 쉬는 날인지, items(날) → [{ label, cls, open, drag, title }], word(누르면 무엇을 하는지) } */
+  /** 한 달 칸 (UB.monthCells) + 끌어서 날짜 옮기기 */
   function monthCells(ym, o) {
-    var MAX = 6;
-    var y = +ym.slice(0, 4), m = +ym.slice(5, 7);
-    var today = UB.today(), first = ym + '-01', last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-    var grid = h('div.cal7' + (o.people ? '.ppl' : ''), '일월화수목금토'.split('').map(function (w, i) { return h('div.w' + (i === 0 ? '.sun' : i === 6 ? '.sat' : ''), w); }));
+    var grid = UB.monthCells(ym, o);
     grid.addEventListener('touchmove', function (ev) { if (drag && drag.on) ev.preventDefault(); }, { passive: false });   // 끄는 동안 화면이 같이 밀리지 않게
     grid.addEventListener('contextmenu', function (ev) { if (drag) ev.preventDefault(); });
-    var lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
-    for (var i = 0; i < lead; i++) grid.appendChild(h('div.cell.empty'));
-    var dayCell = function (day) {
-      var items = o.items(day);
-      var dw = new Date(Date.UTC(y, m - 1, +day.slice(8, 10))).getUTCDay();
-      var off = o.off(day);
-      var cell = h('div.cell' + (day === today ? '.today' : '') + (day === o.day ? '.sel' : '') + (dw === 0 || off ? '.sun' : dw === 6 ? '.sat' : ''), {
-        role: 'button', tabindex: '0', 'data-day': day, 'aria-label': UB.dayLabel(day) + (off ? ' · 쉬는 날' : '') + (items.length ? ' · ' + items.length + '개' : '') + ' · ' + (o.word || '눌러서 넣기'),
-        onclick: function () { o.pick(day); },
-        onkeydown: function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === cell) { ev.preventDefault(); o.pick(day); } },
-      }, h('span.n', +day.slice(8, 10)), items.slice(0, MAX).map(function (x) {
-        var b = h('button.it.' + x.cls + (x.drag ? '.mv' : ''), { type: 'button', tabindex: '-1', title: (x.title || x.label) + (x.drag ? ' (끌어서 날짜 옮기기)' : ''), onclick: function (ev) { ev.stopPropagation(); x.open(); } }, h('span.itx', x.label));
-        if (x.drag) b.addEventListener('pointerdown', function (ev) { x.drag(ev, b); });
-        return b;
-      }), items.length > MAX ? h('span.more', '+' + (items.length - MAX) + '개 더') : null);
-      return cell;
-    };
-    for (var d = first; d <= last; d = UB.addDays(d, 1)) grid.appendChild(dayCell(d));
     return grid;
   }
-  function calTitle(ym, move, toToday) {
-    return h('div.head.calhead', h('button.btn.small.gray', { type: 'button', 'data-mv': '-1', 'aria-label': '지난달', onclick: function () { move(-1); } }, UB.icon('left')),
-      h('h2', { style: { textAlign: 'center', flex: 1, margin: 0 } }, +ym.slice(0, 4) + '년 ' + +ym.slice(5, 7) + '월'),
-      ym !== UB.today().slice(0, 7) ? h('button.btn.small.gray', { type: 'button', onclick: toToday }, '오늘') : null,
-      h('button.btn.small.gray', { type: 'button', 'data-mv': '1', 'aria-label': '다음 달', onclick: function () { move(1); } }, UB.icon('right')));
-  }
+  var calTitle = UB.calTitle;
   var DRAG_WORD = UB.coarse ? '내 일정을 꾹 눌러 끌면 날짜 옮기기' : '내 일정을 끌면 날짜 옮기기';
   function legend(text, mode) {
     mode = mode || 'all';
@@ -2344,21 +2317,29 @@
         h('div.card.calcard', calTitle(ym, function (n) { go2(addMonth(ym, n)); }, function () { go2(today.slice(0, 7)); }), grid,
           h('p.small.legend', h('span.it.cns', '예약됨'), h('span.it.free', '빈칸'), h('span.it.rec', '상담 기록'), ' · 날을 누르면 그날 상담을 보고 시간을 엽니다. 이름을 누르면 상담 기록을 적습니다.')),
         card('상담 시간 열기', null, counselForm(''),
-          r.on ? h('p.small', '학생은 앱 [전체 → 상담 예약]에서 빈 시간을 고르고 주제를 적습니다. 예약하면 선생님께 알림이 오고, 학생은 상담 시각 전까지 취소할 수 있습니다.')
+          r.on ? h('p.small', '학생은 홈 [상담 예약]에서 빈 시간을 고릅니다. 먼저 예약한 사람이 쓰고, 상담 시각 전까지 바꾸거나 취소할 수 있습니다. 한꺼번에 몰리면 선생님 알림은 모아서 보냅니다.')
             : h('p.err', '설정 "상담 예약"이 꺼져 있어 학생이 예약할 수 없습니다.'))),
+        counselWaits(r.waits),
         card('다가오는 상담', h('span.tag' + (booked ? '' : '.gray'), '예약 ' + booked + ' · 빈 시간 ' + (up.length - booked)),
+          counselStarts(up),
           up.length ? h('div.sdays', byDate(up)) : h('p.empty', '열어 둔 상담 시간이 없습니다. 달력에서 날을 누르거나 [상담 시간 열기]에서 열어 주세요.'),
           past.length ? h('details', h('summary', '지난 상담 (30일) ' + past.length + '칸'), h('div.sdays', byDate(past))) : null,
-          h('p.small', '예약된 상담은 교무수첩 · 홈 달력에 "상담"으로 보입니다 (학생 · 학부모 달력에는 안 보임).')));
+          h('p.small', '예약된 상담은 교무수첩 · 홈 달력에 "상담"으로 보입니다 (학생 · 학부모 캘린더에는 자기가 예약한 상담만 보임).')));
     });
   }
   /** 상담 시간 열기 (고른 날이 있으면 그날로) */
+  /** 예약 받기 시작 칸의 처음 값 : 가까운 저녁 7시 */
+  function eve7() { return (UB.nowSec().slice(11, 16) < '18:50' ? UB.today() : UB.addDays(UB.today(), 1)) + 'T19:00'; }
   function counselForm(day) {
     var date = h('input', { type: 'date', value: day || UB.addDays(UB.today(), 1), min: UB.today() });
     var time = h('input', { type: 'time', value: '16:30', step: 300 });
     var len = h('select', [10, 15, 20, 30, 40, 60].map(function (n) { return h('option', { value: n, selected: n === 20 }, n + '분'); }));
     var count = h('select', [1, 2, 3, 4, 5, 6, 8, 10, 12].map(function (n) { return h('option', { value: n, selected: n === 3 }, n + '칸'); }));
     var place = h('input', { type: 'text', maxLength: 40, placeholder: '예 : 교실 · 상담실', value: lastPlace });
+    // 예약 받기 : 바로 또는 정한 때부터 (모두에게 알린 다음 한꺼번에 시작하려고)
+    var when = h('input', { type: 'datetime-local', 'aria-label': '예약 받기 시작', value: eve7() });
+    var whenBox = h('div', { hidden: true }, when, h('p.small', '그 전에는 누구도 예약할 수 없고, 학생 화면에 남은 시간이 보입니다. 공지로 시작 시각을 알려 주세요.'));
+    var start = seg('cstart' + (day || ''), [['now', '바로 받기'], ['at', '시작 시각 정하기']], 'now', function (v) { whenBox.hidden = v !== 'at'; });
     var preview = h('p.small.cpre');
     var pv = function () {
       var t = time.value;
@@ -2372,37 +2353,75 @@
     return h('form', { onsubmit: function (e) {
       e.preventDefault();
       if (!date.value) return UB.toast('날짜를 골라 주세요', true);
+      var at = segValue(start) === 'at' ? when.value.replace('T', ' ') : '';
+      if (segValue(start) === 'at' && !at) return UB.toast('예약 받기 시작 시각을 골라 주세요', true);
+      if (at && at <= UB.nowSec().slice(0, 16)) return UB.toast('예약 받기 시작 시각이 이미 지났습니다. 뒤의 시각을 골라 주세요', true);
       lastPlace = place.value;
-      UB.busy(btn, UB.api('t.counselOpen', { date: date.value, time: time.value, len: +len.value, count: +count.value, place: place.value })).then(function (x) {
+      UB.busy(btn, UB.api('t.counselOpen', { date: date.value, time: time.value, len: +len.value, count: +count.value, place: place.value, openAt: at })).then(function (x) {
         cnsMonth = date.value.slice(0, 7);
-        counselRedo(x.made + '칸을 열었습니다' + (x.skipped ? ' (이미 있는 ' + x.skipped + '칸은 건너뜀)' : ''));
+        counselRedo((x.made ? x.made + '칸을 열었습니다' : '새로 연 칸이 없습니다') + (x.skipped ? ' (이미 연 시간과 겹치는 ' + x.skipped + '칸은 건너뜀)' : '') + (x.told ? ' · 기다리는 ' + x.told + '명에게 알림' : ''));
       }).catch(UB.oops);
     } }, h('label.f', '날짜'), date, h('div.two', h('label.f', '시작', time), h('label.f', '한 사람', len)), h('div.two', h('label.f', '몇 칸 이어서', count), h('label.f', '장소 (선택)', place)),
-      preview, h('div.btns', btn));
+      preview, h('label.f', '예약 받기'), start, whenBox, h('div.btns', btn));
+  }
+  /** 예약 받기 : 빈 칸이 언제부터 예약되는지 · 지금부터 받기 · 시각 바꾸기 */
+  function counselStarts(list) {
+    var by = {}, now = UB.nowSec().slice(0, 16);
+    list.filter(function (c) { return !c.sid && c.date + ' ' + c.time > now; }).forEach(function (c) { by[c.openAt] = (by[c.openAt] || 0) + 1; });
+    var keys = Object.keys(by).sort();
+    if (!keys.length) return null;
+    return h('ul.list.cstarts', keys.map(function (was) {
+      var send = function (b, at, word) {
+        UB.busy(b, UB.api('t.counselStart', { was: was, openAt: at })).then(function (x) { counselRedo(word + ' (' + x.n + '칸)' + (x.told ? ' · 기다리는 ' + x.told + '명에게 알림' : '')); }).catch(function (e) { UB.oops(e); if (!e.net && !e.login) soft(); });
+      };
+      var nowB = was ? h('button.btn.small', { type: 'button', onclick: function () { sure(nowB, '한 번 더 누르면 시작', function () { send(nowB, '', '지금부터 예약을 받습니다'); }); } }, '지금부터 받기') : null;
+      var edit = h('button.btn.small.gray', { type: 'button', onclick: function () {
+        var when = h('input', { type: 'datetime-local', 'aria-label': '예약 받기 시작', value: was ? was.replace(' ', 'T') : eve7() });
+        var ok = h('button.btn', { type: 'button', onclick: function () {
+          var at = when.value.replace('T', ' ');
+          if (!at || at <= UB.nowSec().slice(0, 16)) return UB.toast('지금보다 뒤의 시각을 골라 주세요', true);
+          send(ok, at, UB.when(at) + '부터 예약을 받습니다');
+        } }, '저장');
+        modal('예약 받기 시작 시각', h('div', h('p.small', '비어 있는 ' + by[was] + '칸에 적용됩니다. 이미 예약한 사람은 그대로입니다.'), when, h('div.btns', ok)));
+      } }, was ? '시각 바꾸기' : '시작 시각 정하기');
+      return h('li', h('div.row', h('span.mic', UB.icon('clock')), h('div.t.wrap', h('b', was ? UB.md(was.slice(0, 10)) + ' ' + was.slice(11, 16) + '부터 예약 받기' : '지금 예약 받는 중'), h('span.small', '빈 시간 ' + by[was] + '칸')), h('div.sact', nowB, edit)));
+    }));
+  }
+  /** 빈 시간을 기다리는 사람 (먼저 누른 차례) */
+  function counselWaits(waits) {
+    if (!waits || !waits.length) return null;
+    return card('빈 시간을 기다리는 사람', h('span.tag.yel', waits.length + '명'), h('ul.list', waits.map(function (w) {
+      var out = h('button.btn.small.gray', { type: 'button', onclick: function () {
+        sure(out, '뺄까요?', function () { UB.busy(out, UB.api('t.counselUnwait', { id: w.id })).then(function () { counselRedo('목록에서 뺐습니다'); }).catch(UB.oops); });
+      } }, '빼기');
+      return h('li', h('div.row', h('div.t', h('b', stName(w) + (w.by === '학부모' ? ' 학부모' : '')), h('span.small', UB.when(w.at) + '부터')), w.dev ? null : h('span.tag.gray', '알림 꺼짐'), out));
+    })), h('p.small', '시간을 더 열거나 예약이 취소되면 이분들에게 저절로 알림이 갑니다 (알림 꺼짐인 분은 앱을 열어야 압니다). 그때 먼저 예약한 사람이 씁니다.'));
   }
   function counselRedo(msg) { closeModals(); UB.toast(msg); UB.stale('t.counsel', 't.home', 'calendar', 't.crecs', 't.one'); soft(); }
   function slotRow(c) {
+    // 보고 있는 사이에 다른 학생이 예약했거나 취소했으면 : 하지 않고 새 목록을 보여 준다
+    var changed = function (e) { UB.oops(e); if (e.data && e.data.changed) { closeModals(); UB.stale('t.counsel'); UB.cleared(); soft(); } };
     var del = h('button.btn.small.danger.ghost', { type: 'button', onclick: function () {
-      sure(del, c.sid ? (c.by || '학생') + '에게 취소 알림 · 지울까요?' : '지울까요?', function () { UB.busy(del, UB.api('t.counselDel', { id: c.id })).then(function () { counselRedo('지웠습니다'); }).catch(UB.oops); });
+      sure(del, c.sid ? (c.by || '학생') + '에게 취소 알림 · 지울까요?' : '지울까요?', function () { UB.busy(del, UB.api('t.counselDel', { id: c.id, sid: c.sid })).then(function () { counselRedo('지웠습니다'); }).catch(changed); });
     } }, '지우기');
     var free = c.sid ? h('button.btn.small.gray', { type: 'button', onclick: function () {
-      sure(free, '예약만 풀까요? (' + (c.by || '학생') + '에게 알림)', function () { UB.busy(free, UB.api('t.counselDel', { id: c.id, keep: true })).then(function () { counselRedo('예약을 풀었습니다 (시간은 그대로)'); }).catch(UB.oops); });
+      sure(free, '예약만 풀까요? (' + (c.by || '학생') + '에게 알림)', function () { UB.busy(free, UB.api('t.counselDel', { id: c.id, sid: c.sid, keep: true })).then(function () { counselRedo('예약을 풀었습니다 (시간은 그대로)'); }).catch(changed); });
     } }, '예약 풀기') : null;
     var memo = null;
     if (c.sid) {
       var ta = h('textarea', { maxLength: 5000, rows: 3, value: c.memo || '', placeholder: '상담 기록 (선생님만 봄)', 'aria-label': '상담 기록' });
       var mb = h('button.btn.small', { type: 'button', onclick: function () {
-        UB.busy(mb, UB.api('t.counselMemo', { id: c.id, memo: ta.value })).then(function () {
+        UB.busy(mb, UB.api('t.counselMemo', { id: c.id, sid: c.sid, memo: ta.value })).then(function () {
           c.memo = ta.value;
           UB.patchSaved('t.counsel', function (d) { d.list.forEach(function (x) { if (x.id === c.id) x.memo = ta.value; }); });
           UB.toast('상담 기록을 저장했습니다'); UB.stale('t.counsel', 't.crecs', 't.one');
-        }).catch(UB.oops);
+        }).catch(UB.oops);   // 예약이 바뀌었으면 알리기만 (적던 글은 그대로 두어 옮겨 적을 수 있게)
       } }, '기록 저장');
       memo = h('details.cmemo', h('summary', c.memo ? '상담 기록 있음' : '상담 기록 적기'), ta, h('div.btns', mb));
     }
     return h('li', h('div.slot' + (c.sid ? '.booked' : ''),
       h('div.stime', h('b', c.time), h('span.small', '~ ' + c.end)),
-      h('div.t', c.sid ? h('a.nm', { href: '#one/' + c.sid, title: '모아 보기' }, h('b', stName(c) + (c.by === '학부모' ? ' 학부모' : ''))) : h('span.tag.gray', '비어 있음'),
+      h('div.t', c.sid ? h('a.nm', { href: '#one/' + c.sid, title: '모아 보기' }, h('b', stName(c) + (c.by === '학부모' ? ' 학부모' : ''))) : h('span.tag.gray', '비어 있음'), c.openAt ? h('span.small', ' ' + UB.when(c.openAt) + '부터 예약') : null,
         c.topic ? h('div', '주제 : ' + c.topic) : null, c.place ? h('div.small', '장소 : ' + c.place) : null),
       h('div.sact', free, del)), memo);
   }

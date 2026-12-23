@@ -11,7 +11,7 @@ function userActions_() {
     board: board_, post: post_, write: write_, comment: comment_, delMine: delMine_,
     seats: seats_, subscribe: subscribe_, unsubscribe: unsubscribe_, pushTest: pushTest_, password: password_, subject: subject_,
     chat: chat_, chatSend: chatSend_, attReqs: attReqs_, attReqSend: attReqSend_, attReqCancel: attReqCancel_,
-    counsel: counsel_, counselBook: counselBook_, counselCancel: counselCancel_, calSave: calSave_, calDel: calDel_,
+    counsel: counsel_, counselBook: counselBook_, counselCancel: counselCancel_, counselWait: counselWait_, calSave: calSave_, calDel: calDel_,
   };
 }
 function whoWord_(r) { return r === 'p' ? '학부모' : '학생'; }
@@ -157,10 +157,15 @@ function notice_(req, who) {
   if (!canSee_(n, who)) fail_('없거나 내려간 공지입니다.');
   var mine = myReads_(who)[n.id];
   if (!mine && who.r !== 't' && who.r !== 'q' && !who.ro) {   // 이름으로 들어온 학부모는 읽음을 남기지 않는다 (진짜 학부모의 읽음과 섞이지 않게)
-    mine = withLock_(function () {
-      var again = toObjs_('reads', readSheet_('reads')).filter(function (r) { return r.nid === n.id && r.sid === who.sid && r.who === whoWord_(who.r); })[0];
-      return again || insert_('reads', { nid: n.id, sid: who.sid, name: who.name, who: whoWord_(who.r), answer: '읽음', at: stamp_() });
-    });
+    try {
+      mine = withLock_(function () {
+        var rs = readSheet_('reads');
+        var again = toObjs_('reads', rs).filter(function (r) { return r.nid === n.id && r.sid === who.sid && r.who === whoWord_(who.r); })[0];
+        return again || insertRows_('reads', rs, [{ nid: n.id, sid: who.sid, name: who.name, who: whoWord_(who.r), answer: '읽음', at: stamp_() }])[0];
+      });
+    } catch (e) {   // 알림을 받고 모두 한꺼번에 열 때 : 차례가 안 와도 글은 보여 준다 ('읽음'은 다음에 열 때)
+      if (!e || !e.more || !e.more.busy) throw e;
+    }
   }
   var out = brief_(n, mine);
   out.body = n.body;
@@ -178,9 +183,9 @@ function answer_(req, who) {
   if (ok.indexOf(a) < 0) fail_('답을 골라 주세요.');
   withLock_(function () {
     var w = whoWord_(who.r);
-    var row = toObjs_('reads', readSheet_('reads')).filter(function (r) { return r.nid === n.id && r.sid === who.sid && r.who === w; })[0];
-    if (row) update_('reads', row.id, { answer: a, at: stamp_(), name: who.name });
-    else insert_('reads', { nid: n.id, sid: who.sid, name: who.name, who: w, answer: a, at: stamp_() });
+    var rs = readSheet_('reads'), row = toObjs_('reads', rs).filter(function (r) { return r.nid === n.id && r.sid === who.sid && r.who === w; })[0], p = {};
+    if (row) { p[row.id] = { answer: a, at: stamp_(), name: who.name }; patchRows_('reads', rs, p); }
+    else insertRows_('reads', rs, [{ nid: n.id, sid: who.sid, name: who.name, who: w, answer: a, at: stamp_() }]);
   });
   return { answer: a };
 }
@@ -217,6 +222,7 @@ function calendar_(req, who) {
     return o;
   });
   if (who.r === 't' && feat_('counsel')) events = events.concat(counselEvents_(from, to));
+  if ((who.r === 's' || who.r === 'p') && !req.home && feat_('counsel')) events = events.concat(myCounselEvents_(who, from, to));   // 홈에는 [상담 예약] 칸이 따로 있다
   var out = { from: from, to: to };
   try {
     neisEvents_(from, to).forEach(function (e) { 
@@ -247,7 +253,7 @@ function home_(req, who) {
   var out = { me: meOf_(who), today: day };
   out.notices = list.slice(0, 5).map(function (n) { return brief_(n, reads[n.id]); });
   out.unread = who.r === 't' || who.r === 'q' ? 0 : list.filter(function (n) { return !reads[n.id]; }).length;
-  var cal = calendar_({ from: day, to: addDays_(day, 30), meal: true }, who);   // 다가오는 일정 : 한 달 (12-22 선생님 요청)
+  var cal = calendar_({ from: day, to: addDays_(day, 30), meal: true, home: true }, who);   // 다가오는 일정 : 한 달 (12-22 선생님 요청)
   out.week = cal.events;
   out.meal = cal.meals ? cal.meals[day] || [] : null;
   if (cal.mealError) out.mealError = cal.mealError;
@@ -257,10 +263,11 @@ function home_(req, who) {
     if (next) out.mealNext = { date: next, list: cal.meals[next] };
   }
   if ((who.r === 's' || who.r === 'p') && counselOn_()) {
-    var now = Date.now();
-    var slots = rows_('counsel').filter(function (c) { return isDay_(c.date) && slotStart_(c) > now; }).sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; });
+    var slots = rows_('counsel').filter(slotComing_).sort(slotSort_), free = slots.filter(function (c) { return !c.sid; });
     out.counsel = slots.filter(function (c) { return mineRow_(c, who); }).map(function (c) { return counselMine_(c, who); })[0] || null;
-    out.counselFree = slots.filter(function (c) { return !c.sid; }).length;
+    out.counselFree = free.filter(function (c) { return !slotOpenAt_(c); }).length;
+    out.counselSoon = out.counselFree ? '' : free.map(slotOpenAt_).sort()[0] || '';   // 모두 아직 받기 전이면 받기 시작하는 때
+    out.counselAll = slots.length;
   }
   if ((who.r === 's' || who.r === 'p') && attReqOn_()) {
     out.attWait = rows_('attreq').filter(function (a) { return a.sid === who.sid && (a.state || '신청') === '신청'; }).length;

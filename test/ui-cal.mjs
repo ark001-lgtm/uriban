@@ -195,13 +195,36 @@ const jobs = {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '폰 : 옆으로 넘치지 않음');
     await page.context().close();
     const st = await open('s', { width: 390, height: 844 }, kim, true);
-    await st.goto('https://app.test/uriban/s/#cal'); await st.waitForSelector('text=삼일절');
-    const t = await st.innerText('main');
-    check((t.match(/삼일절/g) || []).length === 1, '학생 : 삼일절 하나만');
-    check(await st.locator('.day:has-text("삼일절") .d').evaluate((e) => getComputedStyle(e).color) === RED, '학생 : 쉬는 날 날짜가 빨간색');
-    await shot(st, 'c9-학생-일정-폰');
+    await st.goto('https://app.test/uriban/s/#cal'); await st.waitForSelector(cell('2027-03-01') + ' .it:has-text("삼일절")');
+    check(/캘린더/.test(await st.innerText('#nav')) && !/일정/.test(await st.innerText('#nav')), '학생 메뉴 : [일정] 대신 [캘린더]');
+    check(await st.locator('.cal7 .cell[data-day]').count() === 31, '학생 캘린더 : 한 달 칸 (3월 31칸)');
+    check(await st.locator('.cal7 .it:has-text("삼일절")').count() === 1, '학생 : 삼일절 하나만');
+    check(await st.locator(cell('2027-03-01') + ' .n').evaluate((e) => getComputedStyle(e).color) === RED, '학생 : 쉬는 날 날짜가 빨간색');
+    check(await st.locator('.cal7 .it:has-text("생기부 마감")').count() === 0, '학생 : 선생님만 보는 일정은 없음');
+    check(/3월 남은 일정/.test(await st.innerText('.dayside')) && !/삼일절/.test(await st.innerText('.dayside')), '이달은 지난 일정을 뺀 남은 일정');
+    await shot(st, 'c9-학생-캘린더-폰');
+    await st.click(cell('2027-03-10') + ' .n');   // 여러 날짜리 일정의 가운데 날
+    check(/3월 10일/.test(await st.innerText('.dayside')) && /독서 주간/.test(await st.innerText('.dayside')), '날을 누르면 그날 일정 (여러 날짜리도)');
+    check(await st.locator('.dayside .card').first().evaluate((e) => { const b = e.getBoundingClientRect(), n = document.getElementById('nav').getBoundingClientRect(); return b.top >= 0 && b.bottom <= n.top + 1; }), '폰 : 고른 날의 일정이 아래 메뉴에 가리지 않음');
+    await shot(st, 'c10-학생-캘린더-고른날-폰');
+    await st.click(cell('2027-03-01') + ' .it');
+    check(/삼일절/.test(await st.innerText('.dayside')) && /쉬는 날/.test(await st.innerText('.dayside')), '일정을 눌러도 그날 일정이 보임');
+    await st.click('text=이달 전체'); check(/남은 일정/.test(await st.innerText('.dayside')), '[이달 전체]로 돌아감');
+    await st.click('.calhead [data-mv="1"]'); await st.waitForSelector(cell('2027-04-09') + ' .it');
+    check(/4월 일정/.test(await st.innerText('.dayside')) && await st.locator('.cal7 .cell[data-day]').count() === 30, '다음 달로');
+    await st.click('.calhead button:has-text("오늘")'); await st.waitForSelector(cell('2027-03-01') + ' .it');
+    check(await st.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '학생 폰 : 옆으로 넘치지 않음');
     check(st.errors.length === 0 && page.errors.length === 0, '폰 · 학생 오류 없음 ' + st.errors.concat(page.errors).join(' | '));
     await st.context().close();
+    // 학부모 (이름으로) · 넓은 화면 : 달력 옆에 일정
+    const pa = await open('s', { width: 1180, height: 820 }, S(srv.call('pname', { sid: '20301', name: S(srv.call('t.students', {}, T)).list.find((x) => x.sid === '20301').name })).token);
+    await pa.goto('https://app.test/uriban/s/#cal'); await pa.waitForSelector(cell('2027-03-01') + ' .it');
+    check(/캘린더/.test(await pa.innerText('#nav')), '학부모 메뉴에도 [캘린더]');
+    check(await pa.evaluate(() => { const a = document.querySelector('.scal > .card').getBoundingClientRect(), b = document.querySelector('.dayside').getBoundingClientRect(); return b.left >= a.right && Math.abs(a.top - b.top) < 40; }), '아이패드 · PC : 달력 옆에 일정');
+    await pa.click(cell('2027-03-13')); check(/개교기념일/.test(await pa.innerText('.dayside')), '학부모 : 날을 누르면 그날 일정');
+    await shot(pa, 'c11-학부모-캘린더-아이패드');
+    check(pa.errors.length === 0, '학부모 오류 없음 ' + pa.errors.join(' | '));
+    await pa.context().close();
   },
   async 비밀번호() {
     const page = await open('s', { width: 390, height: 844 }, '', true);

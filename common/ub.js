@@ -67,6 +67,11 @@
   // text/plain 으로 보낸다 (구글 Apps Script 는 미리 묻는 요청(OPTIONS)을 받지 못한다)
   // 화면을 옮길 때마다 UB.gen 이 바뀐다 : UB.get 은 옮기기 전에 부른 것의 답으로 새 화면을 덮지 않는다
   UB.gen = 0;
+  /** 요청 번호 : 답을 못 받아 다시 보낼 때 같은 번호면 서버가 한 번만 한다 (대화가 두 번 가지 않게) */
+  UB.rid = function () { var s = ''; while (s.length < 16) s += Math.random().toString(36).slice(2); return s.slice(0, 16); };
+  /** 서버 시계로 지금 (기기 시계가 틀려도 '예약 시작 시각'까지 남은 시간이 맞게) */
+  UB.skew = 0;
+  UB.now = function () { return Date.now() + UB.skew; };
   UB.api = function (action, body) {
     if (UB.view && VIEW_READ.indexOf(action) < 0) {
       var no = new Error('미리 보기에서는 바꿀 수 없습니다. (보기만 됩니다)');
@@ -74,29 +79,50 @@
       return Promise.reject(no);
     }
     var used = UB.token(), mine = owner(), again = arguments[2] === true;
-    var req = Object.assign({}, body || {}, { action: action, token: used });
+    var req = Object.assign({ rid: UB.rid() }, body || {}, { action: action, token: used });
     var once = function () {
       return fetch(self.UB_EXEC, { method: 'POST', body: JSON.stringify(req), headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
         .then(function (r) { if (!r.ok) throw new Error('서버에 닿지 못했습니다 (' + r.status + ')'); return r.json(); });
     };
     return once().catch(function (e) {
       if (!navigator.onLine) throw new Error('인터넷이 끊겨 있습니다. 연결을 확인해 주세요.');
-      return new Promise(function (ok) { setTimeout(ok, 1200); }).then(once);   // 잠깐 끊긴 것은 한 번 더
+      return new Promise(function (ok) { setTimeout(ok, 900 + Math.random() * 1600); }).then(once);   // 잠깐 끊긴 것은 한 번 더 (모두 같은 때에 다시 몰리지 않게 조금씩 다르게)
     }).catch(function (e) {
-      throw new Error(e && /서버|인터넷/.test(e.message) ? e.message : '서버에 닿지 못했습니다. 잠시 뒤 다시 해 주세요.');
+      var bad = new Error(e && /서버|인터넷/.test(e.message) ? e.message : '서버에 닿지 못했습니다. 잠시 뒤 다시 해 주세요.');
+      bad.net = true;   // 됐는지 안 됐는지 모른다
+      throw bad;
     }).then(function (j) {
+      if (j.now) UB.skew = j.now - Date.now();
       // 답을 기다리는 동안 로그인이 새것으로 바뀌었으면 (비밀번호 바꾸기 · 로그인 늘리기) 늦게 온 예전 답이 새 로그인을 지우거나 덮지 않게
       var changed = UB.token() !== used;
       if (j.token && !changed) UB.setToken(j.token);
       if (!j.ok) {
         if (j.login && changed && UB.token() && owner() === mine && !again) return UB.api(action, body, true);   // 새 로그인으로 한 번 더
         var err = new Error(j.error || '오류가 났습니다.');
+        err.data = j; err.busy = !!j.busy;
         err.login = !!j.login && !changed;
         if (err.login && action !== 'login' && UB.onLoginLost) UB.onLoginLost(err.message);
         throw err;
       }
       return j;
     });
+  };
+
+  /**
+   * 한꺼번에 몰리는 일(상담 예약) : 차례가 오지 않았거나(busy) 서버에 닿지 못하면(net) 저절로 다시 보낸다.
+   * 사람마다 다른 때에, 갈수록 더 띄워서. 다시 보낼 때마다 say(몇 번째). 끝내 안 되면 마지막 오류를 돌려준다.
+   */
+  UB.patient = function (action, body, say) {
+    var req = Object.assign({ rid: UB.rid() }, body), t0 = Date.now(), n = 0;
+    var go = function () {
+      return UB.api(action, req).catch(function (e) {
+        if (!(e.busy || e.net) || !navigator.onLine || n >= 5 || Date.now() - t0 > 60000) throw e;
+        n++;
+        if (say) say(n);
+        return new Promise(function (ok) { setTimeout(ok, 500 * n + Math.random() * 2000); }).then(go);
+      });
+    };
+    return go();
   };
 
   /* ───────── 기다림 없이 보이기 ─────────
@@ -111,7 +137,7 @@
   };
   UB.save = function (key, data) {
     var clean = Object.assign({}, data);
-    delete clean.token; delete clean.ok;
+    delete clean.token; delete clean.ok; delete clean.now;
     var rec = JSON.stringify({ o: owner(), at: Date.now(), data: clean });
     try { LS.setItem(SKEY + key, rec); } catch (e) {
       UB.forgetSaved();   // 기기 저장 공간이 차면 비우고 다시
@@ -473,7 +499,7 @@
         if (day !== lastDay) { msgs.appendChild(h('div.cday', h('span', UB.dayLabel(day)))); lastDay = day; }
         var me = mine(m);
         var meta;
-        if (m.failed) meta = h('button.cretry', { type: 'button', onclick: function () { pending = pending.filter(function (x) { return x !== m; }); input.value = m.text; send(); } }, '못 보냄 · 다시');
+        if (m.failed) meta = h('button.cretry', { type: 'button', onclick: function () { pending = pending.filter(function (x) { return x !== m; }); input.value = m.text; send(m.rid); } }, '못 보냄 · 다시');
         else if (m.sending) meta = h('span', '보내는 중');
         else meta = h('span', me && m.at > st.read ? h('b.one', { title: '아직 안 읽음' }, '1') : null, String(m.at).slice(11, 16));
         msgs.appendChild(h('div.msg' + (me ? '.me' : ''), h('div.bub', UB.para(m.text)), h('div.cmeta', meta)));
@@ -482,14 +508,14 @@
       first = false;
     };
     var grow = function () { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight + 2, 160) + 'px'; };
-    var send = function () {
+    var send = function (rid) {
       var text = input.value.trim();
       if (!text || o.off) return;
       input.value = ''; grow();
-      var tmp = { id: 'tmp' + Date.now(), at: UB.nowSec(), t: !!o.teacher, text: text, sending: true };
+      var tmp = { id: 'tmp' + Date.now(), at: UB.nowSec(), t: !!o.teacher, text: text, sending: true, rid: rid || UB.rid() };
       pending.push(tmp);
       draw(true);
-      o.send(text).then(function (m) {
+      o.send(text, tmp.rid).then(function (m) {
         pending = pending.filter(function (x) { return x !== tmp; });
         if (!st.list.some(function (x) { return x.id === m.id; })) st.list.push(m);
         draw(true);
@@ -716,6 +742,46 @@
   UB.dayLabel = function (day) {
     var p = String(day || UB.today()).split('-');
     return (+p[1]) + '월 ' + (+p[2]) + '일 (' + DOW[new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay()] + ')';
+  };
+
+  /* ───────── 한 달 달력 (선생님 · 학생 · 학부모 화면이 함께 씀) ───────── */
+  /** ('2027-01', -1) → '2026-12' */
+  UB.addMonth = function (ym, n) { return new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7); };
+  /** 한 달 칸 그리기 (홈 · 교무수첩 · 학급 달력 · 출결 · 상담이 함께 씀)
+   *  o = { day(고른 날), people(이름이 들어가는 달력), pick(날), off(날) → 쉬는 날인지, items(날) → [{ label, cls, open, drag, title }], word(누르면 무엇을 하는지) } */
+  UB.monthCells = function (ym, o) {
+    var h = UB.h, MAX = 6, FEW = 3;   // 폰은 칸이 좁아 셋까지
+    var y = +ym.slice(0, 4), m = +ym.slice(5, 7);
+    var today = UB.today(), first = ym + '-01', last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+    var grid = h('div.cal7' + (o.people ? '.ppl' : ''), '일월화수목금토'.split('').map(function (w, i) { return h('div.w' + (i === 0 ? '.sun' : i === 6 ? '.sat' : ''), w); }));
+    var lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+    for (var i = 0; i < lead; i++) grid.appendChild(h('div.cell.empty'));
+    var dayCell = function (day) {
+      var items = o.items(day);
+      var dw = new Date(Date.UTC(y, m - 1, +day.slice(8, 10))).getUTCDay();
+      var off = o.off(day);
+      var cell = h('div.cell' + (day === today ? '.today' : '') + (day === o.day ? '.sel' : '') + (dw === 0 || off ? '.sun' : dw === 6 ? '.sat' : ''), {
+        role: 'button', tabindex: '0', 'data-day': day, 'aria-label': UB.dayLabel(day) + (off ? ' · 쉬는 날' : '') + (items.length ? ' · ' + items.length + '개' : '') + ' · ' + (o.word || '눌러서 넣기'),
+        onclick: function () { o.pick(day); },
+        onkeydown: function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === cell) { ev.preventDefault(); o.pick(day); } },
+      }, h('span.n', +day.slice(8, 10)), items.slice(0, MAX).map(function (x) {
+        var b = h('button.it.' + x.cls + (x.drag ? '.mv' : ''), { type: 'button', tabindex: '-1', title: (x.title || x.label) + (x.drag ? ' (끌어서 날짜 옮기기)' : ''), onclick: function (ev) { ev.stopPropagation(); x.open(); } }, h('span.itx', x.label));
+        if (x.drag) b.addEventListener('pointerdown', function (ev) { x.drag(ev, b); });
+        return b;
+      }), items.length > MAX ? h('span.more.pc', '+' + (items.length - MAX) + '개 더') : null,
+        items.length > FEW ? h('span.more.ph', '+' + (items.length - FEW)) : null);
+      return cell;
+    };
+    for (var d = first; d <= last; d = UB.addDays(d, 1)) grid.appendChild(dayCell(d));
+    return grid;
+  };
+  /** 달력 위 줄 : ← 2027년 1월 [오늘] → */
+  UB.calTitle = function (ym, move, toToday) {
+    var h = UB.h;
+    return h('div.head.calhead', h('button.btn.small.gray', { type: 'button', 'data-mv': '-1', 'aria-label': '지난달', onclick: function () { move(-1); } }, UB.icon('left')),
+      h('h2', { style: { textAlign: 'center', flex: 1, margin: 0 } }, +ym.slice(0, 4) + '년 ' + +ym.slice(5, 7) + '월'),
+      ym !== UB.today().slice(0, 7) ? h('button.btn.small.gray', { type: 'button', onclick: toToday }, '오늘') : null,
+      h('button.btn.small.gray', { type: 'button', 'data-mv': '1', 'aria-label': '다음 달', onclick: function () { move(1); } }, UB.icon('right')));
   };
 
   /** 자리 그림 (칠판이 위). pick(r, c) 를 주면 누를 수 있다 */

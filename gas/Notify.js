@@ -80,6 +80,9 @@ function subscribe_(req, who) {
   if (!PUSH_HOSTS_.test(endpoint)) fail_('알 수 없는 알림 서비스입니다.');
   if (!/^[A-Za-z0-9_-]{80,100}$/.test(str_(keys.p256dh, 200)) || !/^[A-Za-z0-9_-]{16,30}$/.test(str_(keys.auth, 60))) fail_('알림 열쇠가 올바르지 않습니다.');
   var owner = who.r === 't' ? 't' : who.sid;
+  // 앱을 열 때마다 오는 것 : 바뀐 것이 없으면 차례를 기다리지 않는다 (모두 한꺼번에 앱을 열 때 예약이 밀리지 않게)
+  var same = req.old ? null : byEndpoint_(endpoint);
+  if (same && same.r === who.r && same.u === owner && same.label === (str_(req.label, 30) || same.label) && Date.now() - (+same.seen || 0) < 6 * 3600000) return { id: same.id };
   return withLock_(function () {
     var list = devices_();
     var d = list.filter(function (x) { return x.endpoint === endpoint; })[0];
@@ -179,7 +182,7 @@ function pushTo_(match, title, body, url) {
     again.forEach(function (i, j) { codes[i] = second[j]; });
   }
   var gone = targets.filter(function (d, i) { return codes[i] === 404 || codes[i] === 410; });
-  if (gone.length) withLock_(function () { gone.forEach(function (d) { props_().deleteProperty(DEV_ + d.id); }); });
+  if (gone.length) try { withLock_(function () { gone.forEach(function (d) { props_().deleteProperty(DEV_ + d.id); }); }); } catch (e) { console.error('없어진 기기 빼기', e); }   // 다음에 보낼 때 다시 뺀다
 
   var results = targets.map(function (d, i) {
     var c = codes[i];
@@ -207,16 +210,18 @@ function pushTeacher_(title, body, url) {
   } catch (e) { console.error('선생님 알림', e); return null; }
 }
 
-/** 알림 기록 탭에 한 줄 (학생 · 학부모에게 보낸 것) */
+/** 알림 기록 탭에 한 줄 (학생 · 학부모에게 보낸 것). 못 적어도 이미 보낸 것은 보낸 것이다 */
 function logSend_(title, body, toText, res) {
   var why = {};
   res.results.forEach(function (r) { if (!r.ok) why[r.reason] = (why[r.reason] || 0) + 1; });
-  withLock_(function () {
-    insert_('sends', {
-      at: stamp_(), title: str_(title, 40), body: str_(body, 120), to: str_(toText, 100), sent: String(res.sent), failed: String(res.failed),
-      why: Object.keys(why).map(function (k) { return k + ' (' + why[k] + ')'; }).join(' / ').slice(0, 300),
+  try {
+    withLock_(function () {
+      insert_('sends', {
+        at: stamp_(), title: str_(title, 40), body: str_(body, 120), to: str_(toText, 100), sent: String(res.sent), failed: String(res.failed),
+        why: Object.keys(why).map(function (k) { return k + ' (' + why[k] + ')'; }).join(' / ').slice(0, 300),
+      });
     });
-  });
+  } catch (e) { console.error('알림 기록', e); }
 }
 
 function retryable_(code) { return code === 0 || code === 429 || code >= 500; }

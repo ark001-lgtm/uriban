@@ -48,8 +48,9 @@ var TABS_ = {
   },
   counsel: {
     title: '상담', cols: [['id', 'ID'], ['date', '날짜'], ['time', '시작'], ['end', '끝'], ['place', '장소'], ['sid', '학번'], ['name', '이름'], ['topic', '주제'],
-      ['bookedAt', '예약 시각'], ['memo', '상담 메모 (선생님만)'], ['who', '예약한 사람']],
+      ['bookedAt', '예약 시각'], ['memo', '상담 메모 (선생님만)'], ['who', '예약한 사람'], ['openAt', '예약 받기 시작']],
   },
+  cwait: { title: '상담 대기', cols: [['id', 'ID'], ['at', '시각'], ['sid', '학번'], ['name', '이름'], ['who', '누가'], ['topic', '주제']] },
   crecs: {
     title: '상담 기록', cols: [['id', 'ID'], ['date', '날짜'], ['time', '시각'], ['sid', '학번'], ['name', '이름'], ['with', '누구와'], ['way', '방법'], ['topic', '주제'],
       ['text', '내용 (선생님만)'], ['created', '적은 시각'], ['updated', '고친 시각']],
@@ -117,12 +118,12 @@ function feat_(id) { return featOff_().indexOf(id) < 0; }
 var FEAT_ACTS_ = {
   chat: 'chat', chatSend: 'chat', contact: 'chat', contacts: 'chat',
   attendance: 'att', attReqs: 'att', attReqSend: 'att', attReqCancel: 'att',
-  counsel: 'counsel', counselBook: 'counsel', counselCancel: 'counsel',
+  counsel: 'counsel', counselBook: 'counsel', counselCancel: 'counsel', counselWait: 'counsel',
   calSave: 'classcal', calDel: 'classcal', subject: 'subj',
 };
 
 var MEMO_ = {};     // 요청 하나 안에서 다시 읽지 않게
-var CACHE_SEC_ = 21600, CHUNK_ = 90000;   // 6시간 (구글 기억이 허락하는 가장 긴 시간)
+var CACHE_SEC_ = 21600, CHUNK_ = 30000;   // 6시간 (구글 기억이 허락하는 가장 긴 시간)
 
 /** 데이터 시트 (create : 없으면 만든다 — setup 에서만) */
 function book_(create) {
@@ -151,7 +152,8 @@ function tab_(key) {
   var ss = book_();
   var sh = ss.getSheetByName(T.title);
   if (!sh) {
-    sh = ss.insertSheet(T.title);
+    try { sh = ss.insertSheet(T.title); }
+    catch (e) { sh = ss.getSheetByName(T.title); if (sh) return sh; throw e; }   // 같은 때에 다른 사람이 먼저 만들었다
     sh.getRange(1, 1, Math.max(sh.getMaxRows(), 2), T.cols.length).setNumberFormat('@');
     sh.getRange(1, 1, 1, T.cols.length).setValues([T.cols.map(function (c) { return c[1]; })]).setFontWeight('bold');
     sh.setFrozenRows(1);
@@ -196,12 +198,16 @@ function cell_(v) {
 /** 시트에서 바로 읽기 { sh, col: {코드이름: 열번호(0부터)}, values } */
 function readSheet_(key) {
   var T = TABS_[key];
-  var sh = tab_(key);
-  var values = sh.getDataRange().getValues();
-  var head = (values[0] || []).map(function (h) { return String(h).trim(); });
-  var col = {};
-  T.cols.forEach(function (c) { col[c[0]] = head.indexOf(c[1]); });
-  return { sh: sh, col: col, values: values };
+  var sh = book_().getSheetByName(T.title) || tab_(key);
+  for (var again = 0; ; again++) {
+    var values = sh.getDataRange().getValues();
+    var head = (values[0] || []).map(function (h) { return String(h).trim(); });
+    var col = {};
+    T.cols.forEach(function (c) { col[c[0]] = head.indexOf(c[1]); });
+    // 새로 생긴 열이 아직 시트에 없으면 머리줄을 만들고 한 번 더 읽는다
+    if (again || T.cols.every(function (c) { return col[c[0]] >= 0; })) return { sh: sh, col: col, values: values };
+    tab_(key);
+  }
 }
 
 function toObjs_(key, r) {
@@ -238,12 +244,19 @@ function rows_(key, fresh) {
 
 /** 시트에 쓴 뒤 : 다시 읽지 않고 방금 쓴 모양으로 기억을 고친다 (다음 사람이 시트 읽기를 기다리지 않게) */
 function remember_(key, r) {
-  var list = toObjs_(key, r);
+  var list = MEMO_['t:' + key] = toObjs_(key, r);
   var cache = CacheService.getScriptCache();
-  wrote_();
-  cachePut_(cache, 't:' + key, list);
-  MEMO_['t:' + key] = list;
+  if (MEMO_.held) (MEMO_.late = MEMO_.late || {})[key] = 1;   // 잠금 안 : 시트에 다 쓴 다음에 한 번만 기억한다 (held_ → late_)
+  else { wrote_(); cachePut_(cache, 't:' + key, list); }
   if (key === 'students') { cache.remove('seats'); delete MEMO_.seats; schoolForget_(); }   // 자리 그림에 이름이 들어 있다
+}
+/** 잠금 안에서 바꾼 탭을 모두 기억한다 (시트에 다 쓴 다음, 잠금을 풀기 전) */
+function late_() {
+  var ks = Object.keys(MEMO_.late || {});
+  MEMO_.late = null;
+  if (!ks.length) return;
+  wrote_();
+  ks.forEach(function (k) { if (MEMO_['t:' + k]) cachePut_(CacheService.getScriptCache(), 't:' + k, MEMO_['t:' + k]); });
 }
 /** 언제 마지막으로 썼는지 (읽는 중이던 것이 옛것을 기억하지 않게) */
 function wrote_() {
@@ -290,14 +303,15 @@ function warm_() {
   try { if (on_(settings_()['급식 보이기']) && feat_('meal')) neisMeals_(day, addDays_(day, 13)); } catch (e) { /* 위와 같다 */ }
 }
 
-/** 큰 값은 90KB 씩 나눠 기억한다 (구글 기억 한 칸은 100KB 까지) */
+/** 큰 값은 3만 글자씩 나눠 기억한다 (구글 기억 한 칸은 100KB 까지, 한글은 한 글자가 3바이트) */
 function cachePut_(cache, key, value) {
   var s = JSON.stringify(value);
   var parts = {};
   var n = Math.ceil(s.length / CHUNK_) || 1;
   for (var i = 0; i < n; i++) parts[key + ':' + i] = s.slice(i * CHUNK_, (i + 1) * CHUNK_);
   parts[key] = String(n);
-  try { cache.putAll(parts, CACHE_SEC_); } catch (e) { /* 너무 크면 기억하지 않는다 */ }
+  try { cache.putAll(parts, CACHE_SEC_); }
+  catch (e) { try { cache.remove(key); } catch (x) { /* 없어도 된다 */ } }   // 기억하지 못하면 예전 것도 지운다 : 옛것이 계속 보이지 않게
 }
 function cacheGet_(cache, key) {
   var n = +cache.get(key);
@@ -326,45 +340,52 @@ function roomFor_(sh, last) {
   if (last > max) sh.insertRowsAfter(max, last - max + 200);
 }
 /** 줄 더하기 (잠금 안에서 부른다). id 가 없으면 만든다 */
-function insert_(key, obj) {
+function insert_(key, obj) { return insertRows_(key, readSheet_(key), [obj])[0]; }
+/** 여러 줄을 한 번에 더하기. r : 방금(잠금 안에서) readSheet_ 로 읽은 것 → 시트를 다시 읽지 않는다 */
+function insertRows_(key, r, objs) {
+  if (!objs.length) return objs;
   var T = TABS_[key];
   var idKey = T.id || 'id';
-  if (idKey === 'id' && !obj.id) obj.id = newId_();
-  var r = readSheet_(key);
   var width = Math.max(r.values[0].length, 1);
-  var row = [];
-  for (var i = 0; i < width; i++) row.push('');
-  T.cols.forEach(function (c) { var j = r.col[c[0]]; if (j >= 0 && obj[c[0]] !== undefined) row[j] = String(obj[c[0]]); });
+  var rows = objs.map(function (obj) {
+    if (idKey === 'id' && !obj.id) obj.id = newId_();
+    var row = [];
+    for (var i = 0; i < width; i++) row.push('');
+    T.cols.forEach(function (c) { var j = r.col[c[0]]; if (j >= 0 && obj[c[0]] !== undefined) row[j] = String(obj[c[0]]); });
+    return row;
+  });
   var at = r.sh.getLastRow() + 1;
-  roomFor_(r.sh, at);
-  var rng = r.sh.getRange(at, 1, 1, width);
+  roomFor_(r.sh, at + rows.length - 1);
+  var rng = r.sh.getRange(at, 1, rows.length, width);
   rng.setNumberFormat('@');
-  rng.setValues([row]);
-  r.values.push(row);
+  rng.setValues(rows);
+  rows.forEach(function (row) { r.values.push(row); });
   remember_(key, r);
-  return obj;
+  return objs;
 }
 
 /** id 로 줄 찾아 고치기 (잠금 안에서). 없으면 null */
-function update_(key, id, patch) {
-  var T = TABS_[key];
-  var r = readSheet_(key);
+function update_(key, id, patch) { var p = {}; p[id] = patch; return patchRows_(key, readSheet_(key), p)[id] || null; }
+/** 여러 줄을 한 번에 고치기 { id : 바꿀 것 } → { id : 고친 줄 }. r : 방금(잠금 안에서) readSheet_ 로 읽은 것 */
+function patchRows_(key, r, patches) {
+  var T = TABS_[key], out = {};
   var idCol = r.col[T.id || 'id'];
-  if (idCol < 0) return null;
+  if (idCol < 0) return out;
   for (var i = 1; i < r.values.length; i++) {
-    if (cell_(r.values[i][idCol]) !== String(id)) continue;
+    var id = cell_(r.values[i][idCol]), patch = patches[id];
+    if (!id || !patch || out[id]) continue;
     var row = r.values[i].map(cell_);
     T.cols.forEach(function (c) { var j = r.col[c[0]]; if (j >= 0 && patch[c[0]] !== undefined) row[j] = String(patch[c[0]]); });
     var rng = r.sh.getRange(i + 1, 1, 1, row.length);
     rng.setNumberFormat('@');
     rng.setValues([row]);
     r.values[i] = row;
-    remember_(key, r);
     var o = {};
     T.cols.forEach(function (c) { var j = r.col[c[0]]; o[c[0]] = j >= 0 ? row[j] : ''; });
-    return o;
+    out[id] = o;
   }
-  return null;
+  if (Object.keys(out).length) remember_(key, r);
+  return out;
 }
 
 /** id 로 줄 지우기 (잠금 안에서) */

@@ -29,6 +29,7 @@ class Range {
   setValues(v) {
     if (v.length !== this.nr || v.some((row) => row.length !== this.nc)) throw new Error('setValues 크기가 다름');
     if (this.r - 1 + this.nr > this.sheet.max) throw new Error('시트의 줄 수를 넘음');
+    dirty = true;
     v.forEach((row, i) => row.forEach((x, j) => {
       const d = this.sheet.data;
       while (d.length < this.r + i) d.push([]);
@@ -39,7 +40,7 @@ class Range {
   setNumberFormat() { return this; }
   setFontWeight() { return this; }
 }
-let sheetReads = 0;
+let sheetReads = 0, dirty = false;   // dirty : 시트에 썼지만 아직 flush 하지 않은 것이 있음 (구글은 모아 두었다가 나중에 쓴다)
 class Sheet {
   constructor(name) { this.name = name; this.data = []; this.max = 1000; }
   getName() { return this.name; }
@@ -51,7 +52,7 @@ class Sheet {
   getDataRange() { sheetReads++; return new Range(this, 1, 1, Math.max(this.getLastRow(), 1), Math.max(this.getLastColumn(), 1)); }
   getRange(r, c, nr = 1, nc = 1) { return new Range(this, r, c, nr, nc); }
   setFrozenRows() { return this; }
-  deleteRow(i) { this.data.splice(i - 1, 1); }
+  deleteRow(i) { dirty = true; this.data.splice(i - 1, 1); }
   clear() { this.data = []; return this; }
 }
 class Book {
@@ -83,6 +84,7 @@ export function makeServer(opt = {}) {
   const tries = new Map();
   let now = Date.UTC(2027, 2, 2, 0, 0, 0);   // 2027-03-02 09:00 (서울)
   let lockDepth = 0;
+  const hooks = {};
   let sheetUpdated = now;   // 드라이브가 아는 시트 수정 시각 (선생님이 직접 고친 것을 흉내 : srv.touch())
   const checkSize = (k, v) => { if (String(v).length > 9000) throw new Error('스크립트 속성 하나는 9KB 까지 : ' + k); };
   const totalSize = () => [...props].reduce((n, [k, v]) => n + k.length + v.length, 0);
@@ -138,19 +140,25 @@ export function makeServer(opt = {}) {
       deleteProperty: (k) => props.delete(k),
     }) },
     LockService: { getScriptLock: () => ({
-      waitLock() { if (lockDepth > 0) throw new Error('잠금 안에서 또 잠금'); lockDepth++; },
-      releaseLock() { lockDepth--; },
+      // srv.onLock(ms) : 차례를 기다리는 동안 다른 사람의 요청이 끼어드는 것을 흉내 낸다. 'busy' 를 돌려주면 그 시간 동안 차례가 오지 않은 것
+      tryLock(ms) {
+        if (lockDepth > 0) throw new Error('잠금 안에서 또 잠금');
+        if (hooks.onLock && hooks.onLock(ms) === 'busy') { now += ms; return false; }
+        dirty = false; lockDepth++; return true;
+      },
+      waitLock(ms) { if (!this.tryLock(ms)) throw new Error('Lock timeout'); },
+      releaseLock() { lockDepth--; if (dirty) throw new Error('시트에 다 쓰기 전에(flush) 잠금을 풂'); },
     }) },
     CacheService: { getScriptCache: () => ({
       get: (k) => (cache.has(k) ? cache.get(k) : null),
-      put: (k, v) => { if (String(v).length > 100000) throw new Error('기억 한 칸 100KB 넘음'); cache.set(k, String(v)); },
-      putAll: (o) => { for (const [k, v] of Object.entries(o)) { if (String(v).length > 100000) throw new Error('기억 100KB'); cache.set(k, String(v)); } },
+      put: (k, v) => { if (Buffer.byteLength(String(v)) > 100000) throw new Error('기억 한 칸 100KB 넘음'); cache.set(k, String(v)); },
+      putAll: (o) => { if (lockDepth > 0 && dirty && Object.keys(o).some((k) => k.startsWith('t:'))) hooks.early = Object.keys(o)[0]; for (const [k, v] of Object.entries(o)) { if (Buffer.byteLength(String(v)) > 100000) throw new Error('기억 100KB'); cache.set(k, String(v)); } },
       getAll: (ks) => Object.fromEntries(ks.filter((k) => cache.has(k)).map((k) => [k, cache.get(k)])),
       remove: (k) => cache.delete(k),
     }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ text: s, setMimeType() { return this; } }) },
     SpreadsheetApp: {
-      flush() {},
+      flush() { hooks.flushes = (hooks.flushes || 0) + 1; dirty = false; },
       create: (name) => { if (opt.create) opt.create(name); const id = 'sheet' + crypto.randomBytes(8).toString('hex'); const b = new Book(id, name); books.set(id, b); return b; },
       openById: (id) => { if (!books.has(id) || trash.has(id)) throw new Error('시트 없음'); return books.get(id); },
     },
@@ -187,16 +195,19 @@ export function makeServer(opt = {}) {
   vm.runInContext(readGas('Push.js'), ctx, { filename: 'Push.js (다시)' });   // 읽는 차례가 바뀌어도 되는지
 
   const call = (action, body = {}, token) => {
+    const outer = ctx.MEMO_;
     vm.runInContext('MEMO_ = {}', ctx);   // 요청마다 새 실행
     const out = ctx.doPost({ postData: { contents: JSON.stringify({ ...body, action, token }) } });
     if (lockDepth !== 0) throw new Error('잠금이 풀리지 않음');
+    if (hooks.early) throw new Error('시트에 다 쓰기 전에 기억함 : ' + hooks.early);
+    ctx.MEMO_ = outer;   // 다른 요청이 도는 사이에 끼어든 것이면 그 요청의 기억을 돌려준다
     return JSON.parse(out.text);
   };
   const run = (code) => { vm.runInContext('MEMO_ = {}', ctx); return vm.runInContext(code, ctx); };
   const book = () => books.get(props.get('sheet')) || [...books.values()][0];   // 앱이 지금 보는 시트 (새 학년으로 바꾸면 새 시트)
   const tab = (name) => book().getSheetByName(name);
   return {
-    ctx, call, run, props, cache, logs, errors, fetched, triggers, files, book, tab, books, trash,
+    ctx, call, run, props, cache, hooks, logs, errors, fetched, triggers, files, book, tab, books, trash,
     get reads() { return sheetReads; },
     touch: () => { sheetUpdated = now; },
     get now() { return now; }, set now(v) { now = v; }, advance: (ms) => { now += ms; },
