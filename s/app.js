@@ -197,7 +197,7 @@
   }
   function route() {
     doOpen = '';
-    window.scrollTo(0, 0);
+    if (!UB.lessons.keep()) window.scrollTo(0, 0);
     soft();
   }
   /** 지금 화면을 다시 (자리는 그대로) */
@@ -209,13 +209,13 @@
     var top = '#' + parts[0];
     markNav();
     var id = decodeURIComponent(parts.slice(1).join('/'));
-    if (me.role === 'k') return ({ '#more': more, '#pw': password, '#chat': me.contact ? chat : kHome, '#alerts': alerts, '#n': function () { return id ? notice(id) : notices(); } }[top] || kHome)();
+    if (me.role === 'k') return ({ '#more': more, '#pw': password, '#lessons': off('lesson') ? kHome : lessons, '#chat': me.contact ? chat : kHome, '#alerts': alerts, '#n': function () { return id ? notice(id) : notices(); } }[top] || kHome)();
     var view = {
       '#home': home, '#n': function () { return id ? notice(id) : notices(); }, '#cal': calendar,
-      '#more': more, '#att': attendance, '#chat': chat, '#contacts': chat, '#counsel': counsel, '#alerts': alerts, '#pw': password,
+      '#more': more, '#att': attendance, '#chat': chat, '#contacts': chat, '#counsel': counsel, '#alerts': alerts, '#pw': password, '#lessons': me.role === 's' ? lessons : home,
     }[top] || home;
     if (me.role === 'q' && ['#home', '#n', '#cal', '#more', '#alerts'].indexOf(top) < 0) view = home;   // 학번 + 이름 학부모 : 공지 · 일정만
-    var feat = { '#att': 'att', '#chat': 'chat', '#contacts': 'chat', '#counsel': 'counsel' }[top];
+    var feat = { '#att': 'att', '#chat': 'chat', '#contacts': 'chat', '#counsel': 'counsel', '#lessons': 'lesson' }[top];
     if (feat && off(feat)) view = home;   // 선생님이 숨긴 기능 : 없는 것처럼
     view();
   }
@@ -508,9 +508,11 @@
   }
   function subjectsCard(title) {
     var list = (me && me.subjects) || [];
-    if (!list.length) return null;
+    var mine = !off('lesson') && (me.lessons || []).length ? me.lessons : null;   // 수업 자료 : 듣는 과목이 있을 때만 홈에 (없어도 [전체]에는 있다)
+    var row = mine || (me.role === 'k' && !off('lesson')) ? h('ul.list', h('li', h('a.row', { href: '#lessons' }, h('span.mic', UB.icon('screen')), h('div.t', h('b', '수업 자료'), h('span.small', '수업 화면 · 시뮬레이션 다시 보기')))) ) : null;
+    if (!list.length) return row ? card(title || '수업', null, row) : null;
     var slot = h('div.subjslot');
-    return card(title || '수업 (학업 관리 · 수행평가)', null,
+    return card(title || (row ? '수업' : '수업 (학업 관리 · 수행평가)'), null, row,
       h('ul.list', list.map(function (a) {
         var b = h('button.row.subj', { type: 'button', onclick: function () { openSubject(a, b, slot); } },
           h('span.mic', UB.icon(a.icon || 'book')), h('div.t', h('b', a.name), h('span.small', a.desc || '')), UB.icon('open'));
@@ -895,13 +897,20 @@
     return { el: el, take: take };
   }
 
+  /* ───────── 수업 자료 (수업 화면 · 시뮬레이션) ───────── */
+
+  function lessons() {
+    var hash = (location.hash || '').slice(1).split('/');
+    UB.lessons.view({ parts: hash, page: page, mine: me.lessons, top: back(), note: '수업 때 쓴 화면 그대로입니다. 빈칸을 누르면 답이 보여요. 휴대폰은 가로로 돌리면 크게 보입니다.' });
+  }
+
   /* ───────── 더보기 ───────── */
 
   function more() {
     var out = UB.view ? null : h('button.btn.danger.wide', { onclick: function (e) { logout(e.currentTarget); } }, '로그아웃');
     var item = function (href, icon, text, sub) { return h('li', h('a.row', { href: href }, h('span.mic', UB.icon(icon)), h('div.t', h('b', text), sub ? h('span.small', sub) : null))); };
     if (me.role === 'k') {
-      return page(card(null, null, h('ul.list', item('#home', 'book', '내 수업'), me.contact ? item('#alerts', 'bell', '알림') : null, item('#pw', 'lock', '비밀번호 바꾸기'))),
+      return page(card(null, null, h('ul.list', item('#home', 'book', '내 수업'), off('lesson') ? null : item('#lessons', 'screen', '수업 자료', '수업 화면 · 시뮬레이션'), me.contact ? item('#alerts', 'bell', '알림') : null, item('#pw', 'lock', '비밀번호 바꾸기'))),
         card('화면 밝기', null, UB.theme.picker()), UB.installCard(),
         card(null, null, h('p.small', '수업 학생 · ', me.sid, ' ', me.name), out));
     }
@@ -909,6 +918,7 @@
     page(card(null, null, h('ul.list',
       me.role !== 'q' && !off('att') ? item('#att', 'att', (me.att ? '출결 신청 · ' : '') + (s ? '내 출결' : '우리 아이 출결'), me.att ? '결석 · 지각 · 조퇴 · 결과를 오늘 · 내일 것만 신청' : null) : null,
       me.role !== 'q' && me.counsel ? item('#counsel', 'clock', '상담 예약') : null,
+      s && !off('lesson') ? item('#lessons', 'screen', '수업 자료', '수업 화면 · 시뮬레이션') : null,
       UB.view ? null : item('#alerts', 'bell', '알림'),
       s && !UB.view ? item('#pw', 'lock', '비밀번호 바꾸기') : null)),
     me.role === 'q' ? h('p.small', UB.icon('info'), ' 우리 아이 출결 · 선생님과 대화는 담임 선생님이 보내 주신 학부모 링크로 들어와야 볼 수 있어요.') : null,

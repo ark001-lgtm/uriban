@@ -13,7 +13,7 @@
  *    (SCHOOL_CONFIG = { accounts, apps: { academic, essay, experiment } }). 없으면 이 기능만 꺼진다.
  */
 var SCHOOL_APPS_ = [
-  { id: 'academic', name: '학업 관리', desc: '수업 자료 · 과제 · 성적', icon: 'book', student: 'https://ark001-lgtm.github.io/student/academic/' },
+  { id: 'academic', name: '학업 관리', desc: '수업 자료실 · 과제 · 성적', icon: 'book', student: 'https://ark001-lgtm.github.io/student/academic/' },
   { id: 'essay', name: '에세이 수행평가', desc: '에세이 쓰기', icon: 'note', student: 'https://ark001-lgtm.github.io/student/essay/' },
   { id: 'experiment', name: '실험 수행평가', desc: '실험 계획서 · 보고서 · 동료평가', icon: 'flask', student: 'https://ark001-lgtm.github.io/student/experiment/' },
 ];
@@ -140,9 +140,16 @@ function subjectsOf_(who) {
   }
 }
 
+/** 듣는 과목 이름 (수업 자료를 그 과목부터 보여 주려고). 수업 자료를 껐으면 빈 목록 */
+function lessonsOf_(who) {
+  if (!feat_('lesson')) return [];
+  if (who.sid === DEMO_SID_) return ['물리학'];
+  try { return who.r === 'k' && who.ku ? splitSubj_(who.ku.subjects) : subjMap_()[who.sid] || []; } catch (e) { return []; }
+}
+
 /* 학업 관리 안의 기능 켜고 끄기 (12-22 선생님 요청) : 계정 시트 edu_auth_settings 의 academic_off = ["materials", …].
  * 학업 관리 서버가 이 값을 읽어 교사 · 학생 화면에서 그 칸을 없애고, 학생에게 그 자료를 보내지 않는다 */
-var ACAD_FEATS_ = { materials: '수업 자료', assignments: '과제', scores: '성적', records: '생활기록부' };
+var ACAD_FEATS_ = { materials: '수업 자료실', assignments: '과제', scores: '성적', records: '생활기록부' };
 function acadRow_() {
   var sh = schoolSheet_('edu_auth_settings'), v = sh.getDataRange().getValues();
   for (var i = 1; i < v.length; i++) if (str_(v[i][0]) === 'academic_off') return { sh: sh, row: i + 1, value: str_(v[i][1], 300) };

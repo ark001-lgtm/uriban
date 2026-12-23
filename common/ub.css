@@ -888,3 +888,33 @@ div.rec { padding: 12px 0; }
   .scal { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
   .scal > .card, .scal .dayside > .card:first-child { margin-top: 0; }
 }
+
+/* 수업 자료 : 과목 고르기 · 단원 카드 · 전체 화면으로 덮는 칸 (2026-12-23) */
+.lbar .seg { margin: 0 0 10px; }
+.lbar .lfind { width: 100%; max-width: 420px; }
+.lbar p.small { margin: 8px 0 0; }
+.lgrid { display: grid; gap: 16px; }
+.lgrid > .card { margin: 0; }
+.lessons > .lbar { margin-bottom: 16px; }
+.lunit h2 { flex: 1; }
+.lsn { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 0; }
+.lgo { flex: 1 1 200px; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 6px; border-radius: var(--r-input); color: inherit; text-decoration: none; font-weight: 600; }
+a.lgo:hover { background: var(--soft); }
+.lgo.off { color: var(--muted); font-weight: 400; }
+.lno { flex: none; min-width: 40px; color: var(--main); font-weight: 700; font-variant-numeric: tabular-nums; }
+.lgo.off .lno { color: var(--muted); }
+.ltt { word-break: keep-all; }
+.lacts { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (min-width: 1024px) {
+  .lgrid { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); align-items: start; }
+  main:has(> .lessons) { max-width: 1560px; }
+}
+#lessonbox { position: fixed; inset: 0; z-index: 90; background: #E8EDF1; }
+#lessonbox iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+#lessonbox .lwait { position: absolute; left: 0; right: 0; top: 45%; text-align: center; color: #5B6D80; margin: 0; }
+#lessonbox .lclose { position: absolute; right: max(12px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+#lessonbox .lclose .ic { width: 18px; height: 18px; }
+/* 휴대폰을 세로로 들면 수업 화면 안의 [목록]이 너무 작다 : 바깥 닫기 단추를 그대로 보인다 */
+@media (max-width: 700px) and (orientation: portrait) { #lessonbox .lclose[hidden] { display: inline-flex !important; } }
+body.lessonopen { overflow: hidden; }

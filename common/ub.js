@@ -248,6 +248,7 @@
   UB.dirty = function () {
     var m = document.getElementById('main');
     var a = document.activeElement;
+    if (UB.lessons && UB.lessons.isOpen()) return true;   // 수업 화면을 펴 둔 동안에는 저절로 새로 고치지 않는다 (필기가 사라지지 않게)
     if (!m) return false;
     if (m.dataset.dirty) return true;
     return !!(a && m.contains(a) && !free(a) && a.tagName !== 'SELECT' && typing(a));
@@ -697,6 +698,7 @@
     bad: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 9l6 6M15 9l-6 6',
     info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01',
     meal: 'M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 2-3 4-3 7h3v11',
+    screen: 'M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM12 17v4M8 21h8M10.500 7.500v6l4.500-3z',
     book: 'M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 1h13v-3',
     task: 'M9 4h6v3H9zM7 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1M8 13l2.5 2.5L16 10',
     talk: 'M4 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3a2 2 0 0 1-1-2V7a2 2 0 0 1 2-2zM19 9h1a2 2 0 0 1 2 2v6a2 2 0 0 1-1 1.7V21l-3-2h-5a2 2 0 0 1-1.7-1',

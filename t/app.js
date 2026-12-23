@@ -178,20 +178,20 @@
   /* ───────── 메뉴 : PC 는 왼쪽 옆 메뉴(접기), 휴대폰 · 태블릿은 아래 메뉴 + [메뉴] 서랍 ───────── */
 
   /** 교과 업무 : [id, 아이콘, 이름, 설명]. 학생 계정(세 앱이 같은 계정)은 [학생 명단 · 계정] 한 화면에서 (2026-12-22) */
-  var SUBJ = [['academic', 'book', '학업 관리', '수업 자료 · 과제 · 성적 · 세특'], ['essay', 'note', '에세이 수행평가', '에세이 과제 · 채점'],
+  var SUBJ = [['academic', 'book', '학업 관리', '수업 자료실 · 과제 · 성적 · 세특'], ['essay', 'note', '에세이 수행평가', '에세이 과제 · 채점'],
     ['experiment', 'flask', '실험 수행평가', '계획서 · 보고서 · 동료평가']];
   var MENU = [
     [null, [['#home', 'home', '홈']]],
     ['담임 업무', [['#n', 'notice', '공지 · 알림'], ['#chat', 'talk', '대화'], ['#att', 'att', '출결'], ['#counsel', 'clock', '상담'],
       ['#collect', 'task', '걷을 것'], ['#cal', 'cal', '학급 달력'], ['#todos', 'note', '교무수첩']]],
-    ['교과 업무', SUBJ.map(function (a) { return ['#subj/' + a[0], a[1], a[2]]; })],
+    ['교과 업무', [['#lessons', 'screen', '수업 자료']].concat(SUBJ.map(function (a) { return ['#subj/' + a[0], a[1], a[2]]; }))],
     ['학생 · 보호자', [['#students', 'person', '학생 명단 · 계정'], ['#view', 'eye', '학생 · 학부모 화면 보기']]],
     ['시스템', [['#settings', 'set', '설정']]],
   ];
   /** 공지 · 가정통신문과 알림 보내기는 한 메뉴로 묶었다 (12-22 선생님 요청) : 옆 메뉴 설정에 저장된 예전 이름도 알아본다 */
   var MENU_OLD = { '공지 · 가정통신문': '공지 · 알림', '알림 보내기': '공지 · 알림' };
   /** 메뉴를 꾸민 뒤에 새로 생긴 메뉴 : 끈 적이 없으면(저장된 이름 앞에 '-') 보인다 */
-  var MENU_NEW = ['걷을 것'];
+  var MENU_NEW = ['걷을 것', '수업 자료'];
   function menuPick(v) {
     var l = menuNames(v);
     MENU_NEW.forEach(function (n) { if (l.indexOf(n) < 0 && l.indexOf('-' + n) < 0) l.push(n); });
@@ -202,12 +202,12 @@
   var FEATS = [['chat', '대화', '학생 · 학부모 · 수업 학생과 1:1 대화'], ['att', '출결', '출결 기록 · 학생 · 학부모의 출결 신청 · 학부모가 보는 우리 아이 출결'],
     ['counsel', '상담', '상담 시간 열기 · 학생 · 학부모 상담 예약 · 상담 기록'],
     ['collect', '걷을 것', '동의서 · 신청서를 누가 냈는지 표시하고 안 낸 사람에게만 알림'], ['classcal', '학급 달력', '학생 · 학부모가 보는 학급 일정 (학교 학사일정은 그대로)'],
-    ['meal', '급식', '선생님 · 학생 홈의 급식'], ['subj', '교과 업무', '학업 관리 · 에세이 · 실험 (학생 화면의 수업 칸도)'],
+    ['meal', '급식', '선생님 · 학생 홈의 급식'], ['lesson', '수업 자료', '수업 화면 · 시뮬레이션 (학생 화면의 수업 자료도)'], ['subj', '교과 업무', '학업 관리 · 에세이 · 실험 (학생 화면의 수업 칸도)'],
     ['push', '알림 보내기', '[공지 · 알림] 안의 알림 보내기 (선생님만)'], ['view', '화면 보기', '학생 · 학부모 화면 보기 (선생님 메뉴만)']];
-  var FEAT_OF = { '#chat': 'chat', '#att': 'att', '#counsel': 'counsel', '#collect': 'collect', '#cal': 'classcal', '#push': 'push', '#view': 'view',
+  var FEAT_OF = { '#chat': 'chat', '#att': 'att', '#counsel': 'counsel', '#collect': 'collect', '#cal': 'classcal', '#push': 'push', '#view': 'view', '#lessons': 'lesson',
     '#subj/academic': 'subj', '#subj/essay': 'subj', '#subj/experiment': 'subj' };
   var SHORT = { '#n': '공지', '#chat': '대화', '#att': '출결', '#counsel': '상담', '#collect': '걷을 것', '#cal': '달력', '#todos': '교무수첩', '#students': '학생', '#view': '화면 보기',
-    '#push': '알림', '#subj/academic': '학업', '#subj/essay': '에세이', '#subj/experiment': '실험' };
+    '#push': '알림', '#lessons': '수업', '#subj/academic': '학업', '#subj/essay': '에세이', '#subj/experiment': '실험' };
   function featOn(id) { return !(me && me.off && me.off.indexOf(id) >= 0); }
   function hrefOn(href) { var f = FEAT_OF[href]; return !f || featOn(f); }
   function splitList(v) { return String(v || '').split(/\s*[,，]\s*/).map(function (x) { return x.trim(); }).filter(String); }
@@ -339,6 +339,7 @@
     (td ? td.data.list : []).forEach(function (t) { if (!t.done && hit(t.title, t.tag)) out.push({ kind: '일정', icon: 'cal', title: t.title, sub: t.due ? UB.md(t.due) : '', href: '#todos' }); });
     var nn = UB.saved(NOTE_KEY);
     (nn ? nn.data.list : []).forEach(function (n) { if (hit(n.title, n.tag, n.body)) out.push({ kind: '메모', icon: 'note', title: n.title || '(제목 없음)', sub: n.tag || '', href: '#todos/note/' + encodeURIComponent(n.id) }); });
+    if (featOn('lesson')) out = out.concat(UB.lessons.find(hit));
     return out.slice(0, 40);
   }
   function openFinder() {
@@ -605,7 +606,7 @@
     if (leaveHook) { leaveHook(); leaveHook = null; }   // 쓰던 메모는 저장하고 옮긴다
     closeModals();
     delete main.dataset.note;
-    window.scrollTo(0, 0);
+    if (!UB.lessons.keep()) window.scrollTo(0, 0);
     soft(true);
   }
   /** 지금 화면을 다시 (자리는 그대로) */
@@ -636,6 +637,7 @@
       '#one': function () { return onePage(id); }, '#collect': function () { return collectPage(id); },
       '#cal': classCal, '#todos': todos, '#students': students, '#settings': settings,
       '#view': function () { return viewAs(parts.slice(1).join('/')); },
+      '#lessons': function () { return UB.lessons.view({ parts: parts, page: page, note: '학생 앱에도 같은 [수업 자료]가 있습니다. 듣는 과목이 먼저 보이고, [설정 → 기능 켜고 끄기]에서 끌 수 있습니다.' }); },
       '#subj': function () { if (parts[1] === 'accounts') { location.replace('#students/acc'); return; } return subjPage(parts[1] || 'academic', moved); },
     }[top] || home)();
   }
@@ -653,7 +655,7 @@
   var QUICKS = [['새 공지', '#n', 'notice'], ['알림 보내기', '#push', 'send'], ['출결 적기', '#att', 'att'], ['화면 보기', '#view', 'eye'], ['상담 열기', '#counsel', 'clock'], ['학생 명단', '#students', 'person'],
     ['상담 기록', '#counsel/rec', 'note'], ['걷을 것', '#collect', 'task'], ['학생 모아 보기', '#one', 'class'],
     ['대화', '#chat', 'talk'], ['학급 달력', '#cal', 'cal'], ['교무수첩', '#todos', 'note'], ['메모', '#todos/notes', 'note'], ['완료한 일', '#todos/done', 'ok'],
-    ['학업 관리', '#subj/academic', 'book'], ['에세이 수행평가', '#subj/essay', 'note'], ['실험 수행평가', '#subj/experiment', 'flask'], ['학생 앱 QR코드', '#settings/link', 'qr']];
+    ['수업 자료', '#lessons', 'screen'], ['학업 관리', '#subj/academic', 'book'], ['에세이 수행평가', '#subj/essay', 'note'], ['실험 수행평가', '#subj/experiment', 'flask'], ['학생 앱 QR코드', '#settings/link', 'qr']];
   function quickOrder(pick) {
     pick = pick || (me && me.quick ? splitList(me.quick) : null);
     var on = QUICKS.filter(function (q) { return hrefOn(q[1].split('/').length > 1 && q[1].indexOf('#subj') !== 0 ? q[1].split('/')[0] : q[1]); });

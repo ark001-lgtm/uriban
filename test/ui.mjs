@@ -721,7 +721,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   // 우리 반 학생 (20301 은 계정 시트에도 있다)
   const page = await open('s', PHONE, { mobile: true, token: kim });
   await page.goto('https://app.test/uriban/s/'); await settle(page);
-  await page.waitForSelector('text=수업 (학업 관리 · 수행평가)', { timeout: 15000 });
+  await page.waitForSelector('button.row.subj', { timeout: 15000 });
   check((await page.$$('button.row.subj')).length === 3, '우리 반 학생 홈 : 수업 카드에 학업 관리 · 에세이 · 실험');
   await page.locator('.card:has(button.row.subj)').screenshot({ path: path.join(OUT, '60-학생-수업카드-폰.png') });
   const [pop] = await Promise.all([page.waitForEvent('popup'), page.click('button.row.subj:has-text("에세이")')]);

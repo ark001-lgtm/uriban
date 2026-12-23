@@ -20,6 +20,7 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   var url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname.indexOf('/class/') === 0) return;   // 수업 자료 목록 : 늘 새것 (수업 화면은 /class/ 의 도우미가 맡는다)
   e.respondWith(caches.open(C.cache).then(function (c) {
     return c.match(e.request, { ignoreSearch: true }).then(function (hit) {
       var net = fetch(e.request.url, { cache: 'no-cache' }).then(function (res) {

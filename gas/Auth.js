@@ -323,6 +323,7 @@ function meOf_(who) {
     me.first = who.ku.hash === SCHOOL_DEFAULT_HASH_;
     me.board = false;
     me.subjects = subjectsOf_(who);
+    me.lessons = lessonsOf_(who);
     me.contact = chatOn_();   // 수업 학생도 선생님과 1:1 대화 (12-22 선생님 요청)
     me.chatNew = me.first ? 0 : chatNew_(who);
     me.hand = handOf_(who, false);
@@ -337,6 +338,7 @@ function meOf_(who) {
     me.counsel = counselOn_();
     if (who.r === 's') {
       me.subjects = subjectsOf_(who);
+      me.lessons = lessonsOf_(who);
       me.calEdit = canCal_(who);
       if (who.sid === DEMO_SID_) me.calEdit = feat_('classcal');   // 예시 학생 (화면 보기) : 모든 기능을 보이게
     }

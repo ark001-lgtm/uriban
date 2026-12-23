@@ -115,7 +115,7 @@ if (!ONLY || ONLY === '기다리기') {
   await p.click('.cv button:has-text("알림 받기")'); await p.waitForSelector('.cv button:has-text("그만 기다리기")'); check(S(o.srv.call('t.counsel', {}, o.T)).waits.length === 1, '기다리는 목록에 들어감');
   await shot(p, 'r10-기다림-학부모폰'); S(o.srv.call('counselCancel', { id: o.slots()[0].id }, o.tok[1]));
   await p.click('.cv button:has-text("새로 보기")'); await p.waitForFunction(() => !document.querySelector('.cv .slots button').disabled); await p.click(slot('15:00')); await p.click('.cv form button[type=submit]'); await p.waitForSelector('.cv .card.primary');
-  check(S(o.srv.call('t.counsel', {}, o.T)).waits.length === 0, '예약하면 기다리는 목록에서 빠짐'); await p.click('a:has-text("일정")'); await end(p, '기다리기');
+  check(S(o.srv.call('t.counsel', {}, o.T)).waits.length === 0, '예약하면 기다리는 목록에서 빠짐'); await p.click('a:has-text("캘린더")'); await end(p, '기다리기');
 }
 if (!ONLY || ONLY === '선생님') {
   const o = make({}); o.book(0, 0); S(o.srv.call('counselWait', { on: true }, o.tok[1]));

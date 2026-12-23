@@ -107,7 +107,7 @@ var SETTINGS_ = [
  * 기능 숨기기 (2026-12-22 선생님 요청) : 설정 '숨긴 기능'에 적은 기능은 선생님 메뉴 · 홈과 학생 · 학부모 화면에서 모두 사라지고,
  * 학생 · 학부모가 그 기능을 부르면 서버가 막는다. 공지 · 가정통신문은 앱의 바탕이라 숨기지 않는다.
  */
-var FEATS_ = { chat: '대화', att: '출결', counsel: '상담', collect: '걷을 것', classcal: '학급 달력', meal: '급식', subj: '교과 업무', push: '알림 보내기', view: '화면 보기' };
+var FEATS_ = { chat: '대화', att: '출결', counsel: '상담', collect: '걷을 것', classcal: '학급 달력', meal: '급식', lesson: '수업 자료', subj: '교과 업무', push: '알림 보내기', view: '화면 보기' };
 /** 숨긴 기능 id 목록 */
 function featOff_() {
   var names = String(settings_()['숨긴 기능'] || '').split(/\s*[,，\/]\s*/).map(function (x) { return x.trim(); }).filter(String);
