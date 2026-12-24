@@ -274,9 +274,11 @@
     if (fromForm) return p;
     loading();
     return p.catch(function (e) {
-      if (!e.login) throw e;
-      try { UB.ls.removeItem(PCODE); } catch (x) { /* 없어도 된다 */ }   // 선생님이 링크를 새로 만들었으면 예전 코드는 버린다
-      showLogin(e.message);
+      // 서버에 닿지 못했을 뿐이면 이 링크로 다시 해 볼 수 있게
+      if (e.net || e.busy) return page(h('div.card.warn', h('b', '서버에 닿지 못했습니다'), h('p', e.message), h('button.btn', { type: 'button', onclick: function () { parentLogin(code); } }, '다시 해 보기')));
+      // 링크가 바뀌었으면(새 학기 · 새 링크) 저장해 둔 예전 코드는 버리고, 이 기기에 살아 있는 로그인이 있으면 그것으로, 없으면 로그인 화면
+      if (/링크가 맞지/.test(e.message) && UB.ls.getItem(PCODE) === String(code).toUpperCase()) try { UB.ls.removeItem(PCODE); } catch (x) { /* 없어도 된다 */ }
+      return UB.restoreToken().then(function (t) { if (t) { start(); UB.toast(e.message, true); } else showLogin(e.message); });
     });
   }
 

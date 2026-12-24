@@ -228,6 +228,12 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   // 선생님이 새 링크를 만들면 예전 것은 끊기고, 열어 둔 채 새 링크를 넣어도 들어간다
   S(srv.call('t.newParent', { sid: '20304' }, T)); await q.reload(); await q.waitForSelector('.login form', { timeout: 15000 }); check(true, '새 링크를 만들면 예전 기기는 풀림');
   await q.goto('https://app.test/uriban/p/#p=' + parentCode(srv, '20304')); await q.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 15000 }).catch((e) => dump(q, e)); check(!/p=/.test(q.url()), '열어 둔 채 새 링크 → 들어가고 주소에 코드가 남지 않음');
+  // 예전 링크 : 멈추지 않고 알려 준다. 들어와 있던 기기는 그대로
+  await q.goto('about:blank'); await q.goto('https://app.test/uriban/p/#p=' + code); await q.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 15000 }).catch((e) => dump(q, e)); check(/맞지 않습니다/.test(await q.innerText('#toast')), '들어와 있는 기기에서 예전 링크를 누르면 : 알려 주고 쓰던 대로');
+  const z = await open('p', PHONE, { mobile: true }); await z.goto('https://app.test/uriban/p/#p=' + code); await z.waitForSelector('.login form', { timeout: 15000 }).catch((e) => dump(z, e)); check(/맞지 않습니다. 선생님께 새 링크/.test(await z.innerText('.err')) && !/p=/.test(z.url()), '새 기기에서 예전 링크 : 로그인 화면과 까닭');
+  await z.evaluate((c) => localStorage.setItem('uriban:p:pcode', c), code); await z.reload(); await z.waitForSelector('.login form', { timeout: 15000 }).catch((e) => dump(z, e)); check(/맞지 않습니다/.test(await z.innerText('.err')) && !(await z.evaluate(() => localStorage.getItem('uriban:p:pcode'))), '저장해 둔 예전 코드도 : 알려 주고 버림');
+  srv.down = true; await z.goto('about:blank'); await z.goto('https://app.test/uriban/p/#p=' + parentCode(srv, '20304')); await z.waitForSelector('button:has-text("다시 해 보기")', { timeout: 15000 }).catch((e) => dump(z, e)); srv.down = false; await z.click('button:has-text("다시 해 보기")'); await z.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 15000 }).catch((e) => dump(z, e)); check(true, '서버에 닿지 못했으면 [다시 해 보기]로 같은 링크를 다시');
+  z.errors.splice(0); await z.context().close();
   check(q.errors.length === 0, '학부모 로그인 화면 오류 없음 ' + q.errors.join(' | '));
   await q.context().close();
 }

@@ -117,9 +117,10 @@ function auth_(token) {
 
 /* ───────── 틀린 횟수 ───────── */
 
+/** 학부모 코드('p')는 모두 함께 센다. 8글자라 맞힐 수 없고, 학기가 바뀐 날 예전 링크를 누른 집이 많아도 새 링크가 막히지 않게 넉넉히 */
 function limit_(k) {
   var n = +CacheService.getScriptCache().get('fail:' + k) || 0;
-  if (n >= (k === 'p' ? 30 : 5)) fail_('여러 번 틀려서 잠시 막았습니다. 10분 뒤에 다시 해 주세요.');
+  if (n >= (k === 'p' ? 300 : 5)) fail_('여러 번 틀려서 잠시 막았습니다. 10분 뒤에 다시 해 주세요.');
 }
 function failed_(k) {
   var c = CacheService.getScriptCache();
