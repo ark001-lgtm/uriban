@@ -129,11 +129,11 @@ function targetOk_(n, who) {
   var r = who.r;
   if (r === 't') return true;
   var t = n.target || '전체', subs = subjTarget_(t), pick = pickTarget_(t);
-  if (pick) return pick.who.indexOf(r === 'k' ? 's' : r) >= 0 && pick.sids.indexOf(who.sid) >= 0;   // 학번 + 이름으로 들어온 학부모('q')에게는 보이지 않는다
+  if (pick) return pick.who.indexOf(r === 'k' ? 's' : r) >= 0 && pick.sids.indexOf(who.sid) >= 0;
   if (subs) return hears_(who, subs);
   if (r === 'k') return false;   // 수업만 듣는 학생은 과목별 공지만
   if (t === '학생') return r === 's';
-  if (t === '학부모') return r === 'p' || r === 'q';
+  if (t === '학부모') return r === 'p';
   return true;
 }
 function noticeTime_(n) { return n.publishAt || n.created || ''; }
@@ -146,13 +146,13 @@ function files_(n) { try { var f = JSON.parse(n.files || '[]'); return Array.isA
 /** 내가 읽은 · 답한 것 { 공지 ID: 줄 } */
 function myReads_(who) {
   var out = {};
-  if (who.r === 't' || who.r === 'q') return out;
+  if (who.r === 't') return out;
   var w = whoWord_(who.r);
   rows_('reads').forEach(function (r) { if (r.sid === who.sid && r.who === w) out[r.nid] = r; });
   return out;
 }
 function brief_(n, read, who) {
-  var c = n.paper === 'O' && who && who.sid && who.r !== 'q' ? paperOf_(n.id) : null;   // 냈는지는 본인 · 연결된 학부모에게만
+  var c = n.paper === 'O' && who && who.sid ? paperOf_(n.id) : null;   // 냈는지는 본인 · 연결된 학부모에게만
   return {
     due: isDay_(n.due) ? n.due : '', paper: n.paper === 'O', handed: !!c && (marks_(c.done)[who.sid] !== undefined || marks_(c.skip)[who.sid] !== undefined),
     id: n.id, kind: n.kind || '공지', title: n.title, at: noticeTime_(n), target: pickTarget_(n.target) ? '고름' : n.target || '전체', to: pickTarget_(n.target) ? '' : targetWord_(n.target),   // 고른 사람의 학번 · 몇 명인지는 선생님 기능에서만
@@ -176,7 +176,7 @@ function notice_(req, who) {
   var n = find_('notices', str_(req.id, 20));
   if (!canSee_(n, who)) fail_('없거나 내려간 공지입니다.');
   var mine = myReads_(who)[n.id];
-  if (!mine && who.r !== 't' && who.r !== 'q' && !who.ro) {   // 이름으로 들어온 학부모는 읽음을 남기지 않는다 (진짜 학부모의 읽음과 섞이지 않게)
+  if (!mine && who.r !== 't' && !who.ro) {
     try {
       mine = withLock_(function () {
         var rs = readSheet_('reads');
@@ -282,7 +282,7 @@ function home_(req, who) {
   var list = visible_(who);
   var out = { me: meOf_(who), today: day };
   out.notices = list.slice(0, 5).map(function (n) { return brief_(n, reads[n.id], who); });
-  out.unread = who.r === 't' || who.r === 'q' ? 0 : list.filter(function (n) { return !reads[n.id]; }).length;
+  out.unread = who.r === 't' ? 0 : list.filter(function (n) { return !reads[n.id]; }).length;
   var cal = calendar_({ from: day, to: addDays_(day, 30), meal: true, home: true }, who);   // 다가오는 일정 : 한 달 (12-22 선생님 요청)
   out.week = cal.events;
   if (who.r === 't') out.ord = cal.ord;

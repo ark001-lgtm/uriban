@@ -1,0 +1,18 @@
+{
+  "id": "/uriban/p/",
+  "name": "우리 반 학부모",
+  "short_name": "우리 반 학부모",
+  "description": "우리 반 학부모 앱 : 가정통신문 · 공지 · 일정 · 급식 · 출결 · 대화",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F8F7FC",
+  "theme_color": "#F8F7FC",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "related_applications": [{ "platform": "webapp", "url": "https://ark001-lgtm.github.io/uriban/p/manifest.webmanifest" }]
+}

@@ -1,5 +1,5 @@
 // 서비스 워커 공통 : 알림을 받아 띄우고, 화면 파일을 기억해 둔다 (인터넷이 잠깐 끊겨도 화면은 뜨게).
-// s/sw.js · t/sw.js 가 self.UB_SW = { cache, log, title, files } 를 정하고 이 파일을 불러온다.
+// s/sw.js · p/sw.js · t/sw.js 가 self.UB_SW = { cache, log, title, files } 를 정하고 이 파일을 불러온다.
 // 시험판(hr-test)에서 확인한 방식 : 푸시에는 글이 없고, 기기마다 자기 알림함을 가져와 띄운다. 못 가져와도 "새 소식"은 꼭 띄운다.
 var C = self.UB_SW;
 

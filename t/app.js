@@ -14,7 +14,14 @@
     delete main.dataset.view;
     delete main.dataset.note;
     UB.cleared();
-    for (var i = 0; i < arguments.length; i++) if (arguments[i]) main.appendChild(arguments[i]);
+    // 화면 안의 옆 메뉴(UB.subnav)가 있으면 그 뒤의 것은 모두 그 오른쪽에 (휴대폰은 위아래로)
+    var to = main;
+    for (var i = 0; i < arguments.length; i++) {
+      var x = arguments[i];
+      if (!x) continue;
+      if (to === main && x.classList && x.classList.contains('subnav')) { to = h('div.setpane.subpane'); main.appendChild(h('div.setwrap.subwrap', h('div.card.setcard', x), to)); }
+      else to.appendChild(x);
+    }
   }
   function loading() { page(UB.skeleton()); }
   /** 화면 내용 : 기기에 저장해 둔 것을 바로 그리고, 새것이 오면 바꾼다 (처음이면 빈 틀) */
@@ -425,7 +432,8 @@
       empty ? h('p.err', '학생 명단이 비어 있어서 "예시 학생"으로 보여 드립니다. 공지 · 일정처럼 반 모두가 보는 것만 나옵니다. ', h('a', { href: '#students' }, '학생 명단 넣기')) : null,
       h('p.small', UB.icon('info'), ' 보기만 됩니다. 여기서 누른 것은 바뀌지 않고, 공지를 열어도 그 학생 · 학부모가 읽은 것으로 남지 않습니다. 2시간 뒤 끝납니다.'));
     if (!s) { viewMsg = null; return page(tools, UB.state('empty', '학생을 고르면 그 학생(또는 학부모)이 보는 화면이 여기에 나옵니다.')); }
-    var frame = h('iframe.vframe', { title: s.name + (as === 'p' ? ' 학부모' : ' 학생') + ' 화면 미리 보기', src: '../s/?preview=1' });
+    var viewUrl = '../' + as + '/?preview=1';   // 학생 앱 s/ · 학부모 앱 p/
+    var frame = h('iframe.vframe', { title: s.name + (as === 'p' ? ' 학부모' : ' 학생') + ' 화면 미리 보기', src: viewUrl });
     var frameBox = h('div.vbox', { style: { maxWidth: viewW ? viewW + 'px' : '100%' } }, frame);
     var status = h('p.small', { role: 'status' }, '여는 중…');
     var label = (s.no ? s.no + '번 ' : '') + s.name + (as === 'p' ? ' 학부모' : ' 학생') + ' 화면';
@@ -440,7 +448,7 @@
       return UB.api('t.viewAs', { sid: s.sid, as: as }).then(function (r) { tok = r.viewToken; send(); })
         .catch(function (e) { status.textContent = ''; status.appendChild(UB.state('fail', '열지 못했어요', e.message, reopen)); });
     };
-    var reopen = function () { ready = false; status.textContent = '다시 여는 중…'; getTok(); frame.src = '../s/?preview=1'; };
+    var reopen = function () { ready = false; status.textContent = '다시 여는 중…'; getTok(); frame.src = viewUrl; };
     viewMsg = function (e) {
       if (e.origin !== location.origin || e.source !== frame.contentWindow || !e.data) return;
       if (e.data.type === 'ub-open-subj') {
@@ -677,7 +685,7 @@
       '#chat': function () { return chatPage(parts[1] || '', parts[2] || ''); }, '#contacts': function () { return chatPage('', ''); }, '#counsel': function () { return parts[1] === 'rec' ? recsPage(parts[2] || '') : counselPage(); },
       '#one': function () { return onePage(id); }, '#collect': function () { return collectPage(id); },
       '#cal': classCal, '#todos': todos, '#students': students, '#settings': settings,
-      '#past': function () { return UB.past({ list: me.past, role: 't', parts: parts.map(decodeURIComponent), page: page }); },
+      '#past': function () { return UB.past({ list: me.past, parts: parts.map(decodeURIComponent), page: page }); },
       '#view': function () { return viewAs(parts.slice(1).join('/')); },
       '#lessons': function () { return UB.lessons.view({ parts: parts, page: page, note: '학생 앱에도 같은 [수업 자료]가 있습니다. 듣는 과목이 먼저 보이고, [설정 → 기능 켜고 끄기]에서 끌 수 있습니다.' }); },
       '#subj': function () { if (parts[1] === 'accounts') { location.replace('#students/acc'); return; } return subjPage(parts[1] || 'academic', moved); },
@@ -1224,9 +1232,7 @@
   function noticeTabs(on) {
     var tabs = [['#n', 'notice', '공지 · 가정통신문'], ['#collect', 'task', '걷을 것'], ['#push', 'send', '알림만 보내기']].filter(function (x) { return hrefOn(x[0]); });
     if (tabs.length < 2) return null;
-    return h('div.nbseg.ntabs', tabs.map(function (x) {
-      return h('a' + (on === x[0] ? '.on' : ''), { href: x[0], 'aria-current': on === x[0] ? 'page' : null }, UB.icl(x[1], x[2]));
-    }));
+    return UB.subnav('공지 · 알림', tabs, on);
   }
   function notices(edit) {
     showMany([['t.notices'], ['t.students']].concat(acctCall()), function (rr) {
@@ -2433,9 +2439,7 @@
     if (saved.every(Boolean)) drawNotebook(sub, saved.map(function (s) { return s.data; }));
   }
   function drawNotebook(sub, r) {
-    var seg = h('div.nbseg', [['', 'task', '일정'], ['cal', 'cal', '달력'], ['notes', 'note', '메모'], ['done', 'ok', '완료한 일']].map(function (x) {
-      return h('a' + (sub === x[0] ? '.on' : ''), { href: '#todos' + (x[0] ? '/' + x[0] : ''), 'aria-current': sub === x[0] ? 'page' : null }, UB.icl(x[1], x[2]));
-    }));
+    var seg = UB.subnav('교무수첩', [['#todos', 'task', '일정'], ['#todos/cal', 'cal', '달력'], ['#todos/notes', 'note', '메모'], ['#todos/done', 'ok', '완료한 일']], '#todos' + (sub ? '/' + sub : ''));
     var body = sub === 'cal' ? calView(r[0], r[1]) : sub === 'notes' ? notesView(r[0]) : sub === 'done' ? doneView(r[0]) : agendaView(r[0], r[1]);
     // 빠른 추가 칸은 그대로 두고 아래만 바꾼다 (치던 글 · 자판이 그대로 있게)
     if (nbParts && main.dataset.view === 'nb' && main.contains(nbParts.quick)) {
@@ -2447,7 +2451,7 @@
       return;
     }
     var quick = quickBar({ free: true, day: function () { return nbSub() === 'cal' ? nbDay : null; } });
-    page(h('div.card.nbquick', quick), seg, body);
+    page(seg, h('div.card.nbquick', quick), body);
     main.dataset.view = 'nb';
     nbParts = { quick: quick, seg: seg, body: body };
   }
@@ -2899,9 +2903,7 @@
   /* ───────── 상담 기록 (2026-12-22 선생님 요청) : 예약과 상관없이 학생 · 학부모와 이야기한 것을 적어 둔다. 선생님만 본다 ───────── */
 
   function cnsTabs(on) {
-    return h('div.nbseg', [['#counsel', 'clock', '상담 예약'], ['#counsel/rec', 'note', '상담 기록']].map(function (x) {
-      return h('a' + (on === x[0] ? '.on' : ''), { href: x[0], 'aria-current': on === x[0] ? 'page' : null }, UB.icl(x[1], x[2]));
-    }));
+    return UB.subnav('상담', [['#counsel', 'clock', '상담 예약'], ['#counsel/rec', 'note', '상담 기록']], on);
   }
   function recName(x) { return (x.no ? x.no + '번 ' : '') + x.name + (x.with === '학부모' ? ' 학부모' : x.with === '학생 · 학부모' ? ' · 학부모' : ''); }
   /** 수업만 듣는 학생 (교과 계정에 있고 우리 반이 아닌) */
@@ -3446,7 +3448,7 @@
     });
     var classCard = card('우리 반 학생 ' + r.list.length + '명', r.list.length ? h('button.btn.small.gray', { type: 'button', onclick: telAll }, UB.icl('call', '학부모 전화 넣기')) : null,
       r.list.length ? h('div.scroll', h('table.t.clst', h('thead', h('tr', h('th', '번호'), h('th', '이름 · 학번'), h('th', '우리 반 비밀번호'), h('th.tgl'), h('th', '알림 기기'), h('th', '학부모'), h('th', '학급 달력'), h('th', '교과 계정 (수강 과목)'), h('th', '화면 보기'), h('th', '관리'))), h('tbody', rows))) : h('p.empty', '명단이 비어 있습니다'),
-      h('p.small', '학생은 학번과 처음 비밀번호 1234 로 들어와 바꿉니다. ', h('a', { href: '#settings/link' }, '학생 앱 주소 · QR코드'), h('br'), '학부모 링크는 학생마다 다르니 그 학부모께만 보내 주세요. 링크가 없는 학부모는 학번 + 학생 이름으로 들어와 공지 · 일정만 봅니다.'),
+      h('p.small', '학생은 학번과 처음 비밀번호 1234 로 들어와 바꿉니다. ', h('a', { href: '#settings/link' }, '학생 앱 주소 · QR코드'), h('br'), '학부모는 이 링크로만 들어옵니다 (학생과 다른 주소). 학생마다 다르니 그 학부모께만 보내 주세요.'),
       h('p.small', h('b', '[관리]'), ' : 번호 · 이름 · 수강 과목 · 학부모 전화 수정, 전출 · 자퇴, 삭제.'),
       h('p.small', '학급 달력 [지정] : 그 학생이 학급 달력에 일정을 넣을 수 있습니다 (자기가 넣은 것만 고침). 우리 반 비밀번호와 교과 계정 비밀번호는 따로입니다. [비밀번호 초기화]는 비밀번호를 바꾼 학생에게만 보입니다.'));
     classCard.id = 'cls';
@@ -4242,11 +4244,11 @@
   function linkCard() {
     var url = studentUrl(), short = url.replace(/^https:\/\//, '');
     var qr = qrCanvas(url, 520);
-    if (qr) { qr.setAttribute('role', 'img'); qr.setAttribute('aria-label', '학생 · 학부모 앱 주소 QR코드'); }
+    if (qr) { qr.setAttribute('role', 'img'); qr.setAttribute('aria-label', '학생 앱 주소 QR코드'); }
     var copy = h('button.btn.small.gray', { type: 'button', onclick: function () {
       (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { UB.toast('주소를 복사했습니다'); }, function () { UB.toast('복사하지 못했습니다. 주소를 길게 눌러 복사해 주세요', true); });
     } }, '주소 복사');
-    var c = card('학생 앱 주소 · QR코드', null, h('p.small', '학생과 학부모가 함께 쓰는 주소입니다. 주소를 누르면 새 창에서 열립니다.'),
+    var c = card('학생 앱 주소 · QR코드', null, h('p.small', '학생이 쓰는 주소입니다. 학번과 비밀번호로 들어갑니다. 주소를 누르면 새 창에서 열립니다.'),
       h('a.applink', { href: url, target: '_blank', rel: 'noopener' }, UB.icon('open'), h('span', url)),
       h('div.btns', copy),
       qr ? h('div.qrbig', qr) : h('p.err', 'QR코드를 만들지 못했습니다. 인터넷 연결을 확인하고 이 화면을 새로 고쳐 주세요.'),
@@ -4256,7 +4258,9 @@
       } }, '크게 보기 (교실 화면)'), h('button.btn.gray', { type: 'button', onclick: function () {
         qrCanvas(url, 900, (me.app || '우리 반') + ' 앱', short).toBlob(function (b) { saveBlob(b, '우리반_앱_QR코드.png'); });
       } }, UB.icon('download'), ' 그림으로 저장')) : null,
-      h('p.small', '학부모께는 [학생 명단 · 계정]에서 학생마다 다른 [학부모 링크]를 보내 드리면 출결과 대화까지 볼 수 있습니다. 이 주소로 들어오면 공지와 일정만 보입니다.'));
+      h('div.why', h('h3', '학부모는 주소가 따로입니다'),
+        h('p', '학부모는 학생마다 다른 링크로만 들어옵니다. ', h('a', { href: '#students' }, '학생 명단 · 계정'), '에서 [링크 복사]를 눌러 그 학부모께만 보내 주세요. 학번이나 이름으로는 들어올 수 없습니다.'),
+        h('p.small', '학부모 앱 주소 : ', h('span.mono', url + 'p/'), ' (이 주소만으로는 들어올 수 없습니다)')));
     c.id = 'link';
     return c;
   }
@@ -4298,7 +4302,7 @@
     var tile = function (id, icon, t, s) {
       return h('button.dotile' + (yearMode === id ? '.on' : ''), { type: 'button', 'aria-pressed': String(yearMode === id), onclick: function () { if (yearMode === id) return; yearMode = id; delete main.dataset.dirty; again(settings); } }, h('span.mic', UB.icon(icon)), h('b', t), h('span.small', s));
     };
-    var c = h('div', card('새 학기 · 새 학년', null, h('p', '지금 기록은 ', h('b', '지우지 않고'), ' 사본을 만들어 둡니다. 언제든 [지난 학기]를 골라 들어가 볼 수 있고, 저장한 날짜도 그대로 남습니다.'),
+    var c = h('div', card('새 학기 · 새 학년', null, h('p', '지금 기록은 ', h('b', '지우지 않고'), ' 사본을 만들어 둡니다. 언제든 [지난 학기]를 골라 들어가 볼 수 있고, 저장한 날짜도 그대로 남습니다. 비밀번호와 학부모 링크 같은 보안 정보는 남기지 않고 모두 지웁니다.'),
       h('div.dotiles', tile('term', 'past', '새 학기', '학생은 그대로 · 1학기 → 2학기'), tile('year', 'person', '새 학년', '새 반을 맡을 때 · 3월'))),
     yearMode === 'term' ? termCard(r) : yearForm(r), pastCard(r));
     c.id = 'year';
@@ -4307,26 +4311,30 @@
   function yrItem(icon, t, s) { return h('li', h('div.row', h('span.mic', UB.icon(icon)), h('div.t.wrap', h('b', t), h('span.small', s)))); }
   function yrCheck(on, text, sub, changed) { var i = h('input', { type: 'checkbox', checked: on, onchange: changed }); var l = h('label.check.yrcheck', i, h('span', h('b', text), sub ? h('span.small', sub) : null)); l.input = i; return l; }
   function countWord(r) { return r.counts.filter(function (x) { return x[1]; }).map(function (x) { return x[0] + ' ' + x[1]; }).join(' · '); }
-  /** 새 학기 : 학생이 그대로라 로그인 · 비밀번호 · 학부모 링크 · 알림이 모두 이어진다 */
+  /** 학기가 바뀔 때마다 지우는 것 (2026-12-24 선생님 결정) */
+  function yrWipe() { return yrItem('lock', '모두 지움', '학생 비밀번호 · 학부모 링크 · 로그인 · 알림 기기. 학생은 1234 로 다시 들어와 새 비밀번호를 정하고, 학부모께는 새 링크를 보내 드립니다. 사본에도 남기지 않습니다'); }
+  function yrAcct(r, changed) { return r.accounts ? yrCheck(true, '교과 계정 ' + r.accounts + '명의 비밀번호도 1234 로', '학업 관리 · 에세이 · 실험에 쓰는 비밀번호입니다. 과제 · 점수 · 글은 그대로입니다', changed) : null; }
+  /** 새 학기 : 학생은 그대로, 비밀번호와 학부모 링크는 새로 */
   function termCard(r) {
     var label = h('input', { type: 'text', maxLength: 40, value: r.term, 'aria-label': '끝나는 학기 이름' });
     var chat = yrCheck(true, '대화 이어서 보기', '끄면 대화창이 비워진 채로 시작합니다 (지난 대화는 [지난 학기]에서)');
     var recs = yrCheck(true, '상담 기록 이어서 보기', '한 명 모아 보기에 지난 상담도 계속 나옵니다');
     var att = yrCheck(false, '출결 이어서 세기', '끄면 새 학기 출결을 0부터 셉니다');
+    var acct = yrAcct(r);
     var sureC = yrCheck(false, '위 내용을 읽었습니다. 새 학기로 바꿉니다.', '', function () { btn.disabled = !sureC.input.checked; });
     var btn = h('button.btn', { type: 'button', disabled: true, onclick: function () {
       if (!label.value.trim()) return UB.toast('끝나는 학기의 이름을 적어 주세요', true);
       sure(btn, '한 번 더 누르면 새 학기 시작', function () {
-        UB.busy(btn, UB.api('t.termStart', { label: label.value, chat: chat.input.checked, recs: recs.input.checked, att: att.input.checked }), '사본을 만들고 새 학기를 준비하는 중…', { block: true, wait: 0, sub: '1분쯤 걸립니다. 창을 닫지 마세요.' })
+        UB.busy(btn, UB.api('t.termStart', { label: label.value, chat: chat.input.checked, recs: recs.input.checked, att: att.input.checked, accounts: !!acct && acct.input.checked }), '사본을 만들고 새 학기를 준비하는 중…', { block: true, wait: 0, sub: '1분쯤 걸립니다. 창을 닫지 마세요.' })
           .then(function (y) { delete main.dataset.dirty; return yearDone(y, '새 학기를 시작했습니다').then(function () { page(termNext(y)); }); }).catch(UB.oops);
       });
     } }, '새 학기 시작하기');
     return card('새 학기 시작', null,
       h('ul.list.yrlist', yrItem('past', '사본 만들기', '지금까지의 기록 전체 (' + countWord(r) + ')를 [우리 반 지난 학기] 폴더에 사본으로 저장합니다. 앱에서는 [지난 학기]에서 열어 봅니다'),
-        yrItem('ok', '그대로 이어짐', '학생 명단 · 비밀번호 · 로그인 · 학부모 링크와 전화 · 알림 · 메모와 링크 · 설정. 학생과 학부모는 다시 로그인하지 않아도 됩니다'),
+        yrItem('ok', '그대로 이어짐', '학생 명단 · 학부모 전화 · 메모와 링크 · 설정 · 선생님 비밀번호와 OTP'), yrWipe(),
         yrItem('task', '안 끝난 것도 이어짐', '앞으로의 일정과 상담 예약 · 안 한 일 · 아직 걷는 것 · 예약해 둔 공지 · 확인 전인 출결'),
         yrItem('note', '새로 시작', '지난 공지 · 지난 일정 · 다 걷은 것 (지난 학기에서 볼 수 있습니다)')),
-      h('label.f', '끝나는 학기의 이름'), label, h('h3.dayadd', '새 학기로 가져갈 것'), chat, recs, att, h('h3.dayadd', '시작하기'), sureC, h('div.btns', btn),
+      h('label.f', '끝나는 학기의 이름'), label, h('h3.dayadd', '새 학기로 가져갈 것'), chat, recs, att, acct ? h('h3.dayadd', '비밀번호') : null, acct, h('h3.dayadd', '시작하기'), sureC, h('div.btns', btn),
       h('p.small', '사본이 한 칸도 다르지 않은지 확인한 뒤에만 바꿉니다. 도중에 멈춰도 지금 기록은 그대로이고, 잘못 눌렀으면 아래에서 되돌릴 수 있습니다.'));
   }
   /** 지난 학기 : 열어 보기 · 사본 시트 · 되돌리기 */
@@ -4339,8 +4347,8 @@
       } }, '되돌리기');
       return h('li', h('div.row.yrrow', h('div.t', h('b', y.name), h('span.small', '학생 ' + y.students + '명 · 저장한 날 ' + UB.past.when(y))),
         h('a.btn.small', { href: '#past/' + y.k }, '열어 보기'), h('a.btn.small.ghost', { href: y.url, target: '_blank', rel: 'noopener' }, y.copy ? '사본 시트' : '시트 열기'), back));
-    })) : h('p.empty', '아직 지난 학기가 없습니다'), h('p.small', '[열어 보기]는 보기만 하므로 지금 기록이 바뀌지 않습니다. 학생 · 학부모도 같은 학년도의 지난 학기에서 자기 것을 볼 수 있습니다. ',
-      r.years.length ? '[되돌리기]는 잘못 시작했을 때만 쓰세요. 앱 전체가 그때로 돌아가고, 지금 것은 이 목록으로 들어갑니다.' : null));
+    })) : h('p.empty', '아직 지난 학기가 없습니다'), h('p.small', '[열어 보기]는 보기만 하므로 지금 기록이 바뀌지 않고, 선생님만 볼 수 있습니다. ',
+      r.years.length ? '[되돌리기]는 잘못 시작했을 때만 쓰세요. 앱 전체가 그때로 돌아가고, 지금 것은 이 목록으로 들어갑니다. 되돌려도 비밀번호는 1234 부터이고 학부모 링크는 새로 보내야 합니다.' : null));
   }
   function yearForm(r) {
     var now = /(\d)\D+(\d{1,2})/.exec(r.cls || '') || [];
@@ -4387,12 +4395,13 @@
     var check = function (on, text, sub) { return yrCheck(on, text, sub, function () { word(); }); };
     var notes = check(true, '교무수첩의 메모와 아직 안 한 일', '완료한 일은 보관한 시트에만 남습니다');
     var events = check(true, '오늘 뒤의 일정', '지난 일정은 보관한 시트에만 남습니다');
+    var acct = yrAcct(r, function () { word(); });
     var sureC = check(false, '위 내용을 읽었습니다. 새 학년으로 바꿉니다.');
     var btn = h('button.btn', { type: 'button', onclick: function () {
       var x = gc();
       if (!x) return;
       sure(btn, '한 번 더 누르면 새 학년으로 바꿈', function () {
-        UB.busy(btn, UB.api('t.yearStart', { label: label.value, grade: x[0], cls: x[1], text: (list || []).map(function (s) { return [s.no || '', s.name, s.sid].join('\t'); }).join('\n'), notes: notes.input.checked, events: events.input.checked }), '사본을 만들고 새 학년을 준비하는 중…', { block: true, wait: 0, sub: '1분쯤 걸립니다. 창을 닫지 마세요.' })
+        UB.busy(btn, UB.api('t.yearStart', { label: label.value, grade: x[0], cls: x[1], text: (list || []).map(function (s) { return [s.no || '', s.name, s.sid].join('\t'); }).join('\n'), notes: notes.input.checked, events: events.input.checked, accounts: !!acct && acct.input.checked }), '사본을 만들고 새 학년을 준비하는 중…', { block: true, wait: 0, sub: '1분쯤 걸립니다. 창을 닫지 마세요.' })
           .then(function (y) { return yearDone(y, '새 학년을 시작했습니다').then(function () { page(yearNext(y)); }); }).catch(UB.oops);
       });
     } });
@@ -4405,26 +4414,35 @@
     return card('새 학년 시작', null,
       h('p', '3월에 새 반을 맡으면 여기서 한 번에 바꿉니다.'),
       h('ul.list.yrlist', item('past', '사본 만들기', '지금까지의 기록 전체 (' + countWord(r) + ')를 [우리 반 지난 학기] 폴더에 사본으로 저장합니다. 앱에서는 [지난 학기]에서 열어 봅니다'),
-        item('person', '새로 시작', '학생 명단 · 비밀번호(1234) · 학부모 링크 · 출결 · 상담 · 대화 · 공지 · 걷을 것. 지난 학생과 학부모는 로그인이 풀리고 알림도 가지 않습니다'),
+        item('person', '새로 시작', '학생 명단 · 출결 · 상담 · 대화 · 공지 · 걷을 것'), yrWipe(),
         item('set', '그대로 이어짐', '앱 주소 · 앱 이름 · 홈과 메뉴 꾸미기 · 나이스 인증키 · 선생님 비밀번호'),
-        item('book', '바꾸지 않음', '교과 앱 계정(학업 관리 · 에세이 · 실험)과 그 안의 점수 · 글. 새 학생의 계정은 바꾼 뒤 [학생 명단 · 계정]에서 넣습니다')),
+        item('book', '바꾸지 않음', '교과 앱 계정의 명단과 그 안의 점수 · 글. 새 학생의 계정은 바꾼 뒤 [학생 명단 · 계정]에서 넣습니다')),
       h('h3.dayadd', '① 새 학년과 반'), h('div.two', h('label.f', '학년', grade), h('label.f', '반', cls)),
       h('label.f', '지금 기록을 보관할 이름'), label,
       h('h3.dayadd', '② 새 명단 (나중에 넣어도 됩니다)'), got, xls, h('details.oldpaste', h('summary', '엑셀 없이 붙여 넣기'), h('p.small', '한 줄에 [번호 · 이름 · 학번]'), paste, h('div.btns', pasteB)),
-      h('h3.dayadd', '③ 새 학년으로 가져갈 것'), notes, events,
-      h('h3.dayadd', '④ 시작하기'), sureC, h('div.btns', btn), h('p.small', '잘못 눌러도 아래 [지난 학기]에서 되돌릴 수 있습니다. 새 시트를 다 만들고 확인한 뒤에 바꾸므로, 도중에 멈춰도 지금 기록은 그대로입니다. 새 학년으로 바꾼 뒤 되돌리면 알림은 학생 · 학부모가 다시 켜야 합니다.'));
+      h('h3.dayadd', '③ 새 학년으로 가져갈 것'), notes, events, acct,
+      h('h3.dayadd', '④ 시작하기'), sureC, h('div.btns', btn), h('p.small', '잘못 눌러도 아래 [지난 학기]에서 되돌릴 수 있습니다. 새 시트를 다 만들고 확인한 뒤에 바꾸므로, 도중에 멈춰도 지금 기록은 그대로입니다.'));
   }
   /** 바꾼 바로 뒤 : 이어서 할 일 */
   function nextLi(href, icon, t, s) { return h('li', h('a.row', { href: href }, h('span.mic', UB.icon(icon)), h('div.t.wrap', h('b', t), h('span.small', s)))); }
+  /** 교과 계정 비밀번호를 되돌린 결과. 안 되었으면 다시 하는 단추 */
+  function acctLi(y) {
+    if (y.accounts > 0) return yrItem('ok', '교과 계정 ' + y.accounts + '명도 1234 로', '학업 관리 · 에세이 · 실험 비밀번호를 되돌렸습니다');
+    if (y.accounts !== -1) return null;
+    var li, b = h('button.btn.small', { type: 'button', onclick: function () { UB.busy(b, UB.api('t.accountsReset', { all: true })).then(function (x) { li.replaceWith(acctLi(x)); }).catch(UB.oops); } }, '다시 하기');
+    li = h('li', h('div.row', h('span.mic', UB.icon('info')), h('div.t.wrap', h('b', '교과 계정 비밀번호는 아직 그대로입니다'), h('span.small', '학업 관리 · 에세이 · 실험 비밀번호를 되돌리지 못했습니다')), b));
+    return li;
+  }
   function termNext(y) {
     var last = y.year.years[0];
-    return card('새 학기를 시작했습니다', h('span.tag.green', '학생 그대로'), h('p', '학생 · 학부모는 다시 로그인하지 않아도 됩니다.'), h('ul.list',
+    return card('새 학기를 시작했습니다', h('span.tag.green', '학생 그대로'), h('p', '비밀번호를 모두 지웠습니다. 학생은 학번과 1234 로 들어와 새 비밀번호를 정합니다. 첫 시간에 바로 바꾸게 해 주세요.'), h('ul.list', acctLi(y),
+      y.students.list.length ? nextLi('#students', 'link', '학부모 링크 보내기', '링크가 모두 새로 바뀌었습니다. 학생마다 다르니 그 학부모께만 보내 주세요') : null,
       last ? nextLi('#past/' + last.k, 'past', '지난 학기 열어 보기', last.name + ' · 저장한 날 ' + UB.past.when(last)) : null,
       nextLi('#home', 'home', '새 학기 홈으로', '여기서부터 새로 적습니다')));
   }
   function yearNext(y) {
     var li = nextLi;
-    return card('새 학년을 시작했습니다', h('span.tag.green', y.added ? '학생 ' + y.added + '명' : '명단 없음'), h('p', '지난 기록은 메뉴의 [지난 학기]에서 볼 수 있습니다. 이어서 이것을 해 주세요.'), h('ul.list',
+    return card('새 학년을 시작했습니다', h('span.tag.green', y.added ? '학생 ' + y.added + '명' : '명단 없음'), h('p', '지난 기록은 메뉴의 [지난 학기]에서 볼 수 있습니다. 이어서 이것을 해 주세요.'), h('ul.list', acctLi(y),
       y.added ? null : li('#students/xls', 'person', '학생 명단 넣기', '명단을 넣어야 학생이 들어올 수 있습니다'),
       li('#students', 'link', '학부모 링크 보내기', '링크가 모두 새로 바뀌었습니다. 학생마다 다르니 그 학부모께만 보내 주세요'),
       li('#students/acc', 'book', '교과 앱 계정 정리', '떠난 학생의 계정을 지우고 새 학생을 넣습니다. 학번이 같은 지난 학생의 계정에는 [이름 다름]이 붙습니다'),
@@ -4439,8 +4457,7 @@
         featOn('counsel') ? setSwitch('상담 예약', '상담 예약', '선생님이 연 상담 시간에 학생 · 학부모가 예약합니다', r) : null,
         featOn('classcal') ? setSwitch('내일 일정 알림', '내일 일정 알림', '공유한 일정이 다음 날 있으면 저녁 7시에 학생 · 학부모에게 알립니다', r) : null,
         setSwitch('할 일 아침 알림', '아침 알림', '오늘 교무수첩에 적어 둔 것을 아침 7시 30분에 선생님께 알립니다', r),
-        setSwitch('선생님 알림 내용', '알림에 이름 · 내용 보이기', '끄면 선생님 기기의 알림에 학생 이름과 내용이 보이지 않습니다 (수업 화면에 떠도 안전)', r, '보임', '숨김'),
-        setSwitch('학부모 이름 로그인', '학부모 이름 로그인', '학부모가 학번과 학생 이름으로 들어와 공지 · 일정만 봅니다 (출결 · 대화는 학부모 링크로)', r)];
+        setSwitch('선생님 알림 내용', '알림에 이름 · 내용 보이기', '끄면 선생님 기기의 알림에 학생 이름과 내용이 보이지 않습니다 (수업 화면에 떠도 안전)', r, '보임', '숨김')];
       var c = card('알림과 예약', null, h('p.small', '누르면 바로 바뀝니다.'), h('ul.list', rows));
       c.id = 'alert';
       return c;

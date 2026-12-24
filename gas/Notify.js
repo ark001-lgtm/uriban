@@ -68,7 +68,7 @@ function ownerName_(d) {
   if (d.r === 'k') { var ku = classUser_(d.u); return (ku ? ku.name : d.u) + ' (수업)'; }
   var st = student_(d.u);
   var nm = st ? label_(st) : '(명단에 없음 ' + d.u + ')';
-  return d.r === 'p' ? nm + ' 학부모' : d.r === 'q' ? nm + ' 학부모 (이름으로)' : nm;
+  return d.r === 'p' ? nm + ' 학부모' : nm;
 }
 
 /** 알림 받을 기기 등록 (앱을 열 때마다 와도 된다 : 같은 기기는 한 줄). old : 브라우저가 바꾼 예전 푸시 주소 */
@@ -150,9 +150,8 @@ function pushTest_(req, who) {
 /** 고르는 법 : { roles: ['s','p','t'], sids: [학번…] 또는 없음(모두) } */
 function match_(spec) {
   var sids = spec.sids ? spec.sids.map(String) : null;
-  var lite = !sids && spec.roles.indexOf('p') >= 0;   // 학번 + 이름으로 들어온 학부모('q')는 모두에게 보내는 알림만 (한 명에게 보내는 알림은 받지 않는다)
   return function (d) {
-    if (spec.roles.indexOf(d.r) < 0 && !(lite && d.r === 'q')) return false;
+    if (spec.roles.indexOf(d.r) < 0) return false;
     if (d.r === 't') return true;
     if (d.r !== 'k' && !student_(d.u)) return false;   // 명단에서 빠진 (전출 · 자퇴 · 지움) 학생의 기기에는 보내지 않는다
     return !sids || sids.indexOf(d.u) >= 0;

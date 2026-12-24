@@ -110,7 +110,7 @@ if (!ONLY || ONLY === '바꾸기') {
 if (!ONLY || ONLY === '기다리기') {
   const o = make({ count: 2 }); o.book(1, 0); o.book(2, 1);
   const code = parentCode(o.srv, '20301'), mom = S(o.srv.call('parent', { code })).token;
-  const p = await screen(o, 's', PHONE, '#home', mom); await p.waitForSelector('.dotile'); check(/지금은 모두 찼어요/.test(await text(p, '#docard')), '홈 단추 : 모두 참');
+  const p = await screen(o, 'p', PHONE, '#home', mom); await p.waitForSelector('.dotile'); check(/지금은 모두 찼어요/.test(await text(p, '#docard')), '홈 단추 : 모두 참');
   await p.click('.dotile:has-text("상담 예약")'); await p.waitForSelector('.cv button:has-text("알림 받기")'); check(/알림이 꺼져/.test(await text(p, '.cv')), '알림이 꺼진 기기면 알려 줌'); await shot(p, 'r9-다참-학부모폰');
   await p.click('.cv button:has-text("알림 받기")'); await p.waitForSelector('.cv button:has-text("그만 기다리기")'); check(S(o.srv.call('t.counsel', {}, o.T)).waits.length === 1, '기다리는 목록에 들어감');
   await shot(p, 'r10-기다림-학부모폰'); S(o.srv.call('counselCancel', { id: o.slots()[0].id }, o.tok[1]));

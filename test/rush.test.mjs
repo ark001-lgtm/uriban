@@ -42,7 +42,7 @@ test('같은 시간을 둘이 누르면 : 먼저 닿은 한 명만 되고, 늦�
   assert.deepEqual(o.srv.errors, []);
 });
 
-test('캘린더 : 예약한 상담은 그 사람 캘린더에만 (다른 학생 · 같은 집 학부모 · 이름 학부모에게는 안 보임), 취소하면 사라진다', () => {
+test('캘린더 : 예약한 상담은 그 사람 캘린더에만 (다른 학생 · 같은 집 학부모에게는 안 보임), 취소하면 사라진다', () => {
   const o = klass(); o.open();
   const [a] = o.slots(), P = o.par(0);
   const cal = (t) => ok(o.srv.call('calendar', { from: '2027-03-01', to: '2027-03-31' }, t)).events.filter((e) => e.kind === '상담');
@@ -50,8 +50,6 @@ test('캘린더 : 예약한 상담은 그 사람 캘린더에만 (다른 학생 
   const mine = cal(o.tok[0]);
   assert.equal(mine.length, 1); assert.equal(mine[0].date, TMR); assert.match(mine[0].body, /진로/); assert.equal('cid' in mine[0], false);
   assert.equal(cal(o.tok[1]).length, 0); assert.equal(cal(P).length, 0);
-  const q = ok(o.srv.call('pname', { sid: '20301', name: '김가' })).token;
-  assert.equal(cal(q).length, 0);
   assert.equal(ok(o.srv.call('home', {}, o.tok[0])).week.some((e) => e.kind === '상담'), false, '홈에는 상담 칸이 따로 있어 겹치지 않게');
   ok(o.srv.call('counselCancel', { id: a.id }, o.tok[0]));
   assert.equal(cal(o.tok[0]).length, 0);

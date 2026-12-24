@@ -1,5 +1,5 @@
 /**
- * past.js — 지난 학기 열어 보기 (2026-12-24 선생님 요청). 선생님 · 학생 · 학부모 앱이 같이 쓴다
+ * past.js — 지난 학기 열어 보기 (2026-12-24 선생님 요청). 선생님만 본다 (학생 · 학부모에게는 열지 않는다)
  *  · 새 학기 · 새 학년을 시작할 때 만든 사본을 읽기만 한다 (서버 gas/Past.js). 고치거나 보내는 단추가 없다.
  *  · 받은 것은 이 화면을 보는 동안만 기억하고 기기에 저장하지 않는다.
  *  주소 : #past → 고르기, #past/<학기>/<칸>/<자세히>
@@ -28,26 +28,24 @@
   function attTag(a) { return h('span.tag' + (a.type === '결석' ? '.red' : '.yel'), a.type); }
   function totals(list) { return h('div.totals.four', TYPES.map(function (t) { return h('div.tot', h('span.small', t), h('b.stat', String(list.filter(function (a) { return a.type === t; }).length))); })); }
 
-  /* ───────── 칸마다 그리기 : fn(o, id) → Promise<[보일 것...]>. o = { k, info, role, to(칸, 자세히) → 주소 } ───────── */
+  /* ───────── 칸마다 그리기 : fn(o, id) → Promise<[보일 것...]>. o = { k, info, to(칸, 자세히) → 주소 } ───────── */
 
   function noticeRow(o, n) {
     var ro = n.roles || (n.target === '학생' ? 's' : n.target === '학부모' ? 'p' : 'sp');
-    var sub = o.role !== 't' ? '' : ' · ' + (n.to || n.target) + ' · ' + (ro === 'sp' ? '읽음 학생 ' + n.sRead + ' · 학부모 ' + n.pRead + ' / ' + n.students : '읽음 ' + (ro === 'p' ? n.pRead : n.sRead) + ' / ' + n.students);
+    var sub = ' · ' + (n.to || n.target) + ' · ' + (ro === 'sp' ? '읽음 학생 ' + n.sRead + ' · 학부모 ' + n.pRead + ' / ' + n.students : '읽음 ' + (ro === 'p' ? n.pRead : n.sRead) + ' / ' + n.students);
     return h('li', h('a.row', { href: o.to('n', n.id) }, h('div.t', h('b', n.title), h('span.small', UB.when(n.at) + sub, ' ', n.kind === '가정통신문' ? h('span.tag.yel', '가정통신문') : null, ' ',
-      o.role !== 't' && n.ack ? h('span.tag' + (n.answer ? '.green' : '.gray'), n.answer || '답 안 함') : null, ' ', n.files ? h('span.tag.gray', '첨부 ' + n.files) : null))));
+      n.files ? h('span.tag.gray', '첨부 ' + n.files) : null))));
   }
   function drawNotices(o, id) {
-    var t = o.role === 't';
-    if (!id) return ask(o.k, t ? 't.notices' : 'notices').then(function (r) { return [card('공지 · 가정통신문 ' + r.list.length + '개', null, r.list.length ? h('ul.list', r.list.map(function (n) { return noticeRow(o, n); })) : none('이 학기에 올린 공지가 없습니다'))]; });
-    return Promise.all([ask(o.k, 'notice', { id: id }), t ? ask(o.k, 't.noticeStatus', { id: id }) : null]).then(function (r) {
+    if (!id) return ask(o.k, 't.notices').then(function (r) { return [card('공지 · 가정통신문 ' + r.list.length + '개', null, r.list.length ? h('ul.list', r.list.map(function (n) { return noticeRow(o, n); })) : none('이 학기에 올린 공지가 없습니다'))]; });
+    return Promise.all([ask(o.k, 'notice', { id: id }), ask(o.k, 't.noticeStatus', { id: id })]).then(function (r) {
       var n = r[0].notice, s = r[1];
       var files = (n.fileList || []).length ? h('div.files', n.fileList.map(function (f) {
         var a = h('a', { href: '#', onclick: function (e) { e.preventDefault(); var stop = UB.load('파일을 여는 중…'); UB.openFile(n.id, f, { past: o.k }).catch(UB.oops).then(stop); } }, UB.icon('clip'), h('span', { style: { flex: 1 } }, f.name), h('span.small', UB.size(f.size)));
         return a;
       })) : null;
-      var body = card(n.title, null, h('p.small', n.kind + ' · ' + UB.when(n.at) + (n.due ? ' · ' + UB.dayLabel(n.due) + '까지' : '')), h('div.notice-body', UB.para(n.body)), files, !t && n.answer ? h('p', '보낸 답 : ', h('b', n.answer)) : null);
+      var body = card(n.title, null, h('p.small', n.kind + ' · ' + UB.when(n.at) + (n.due ? ' · ' + UB.dayLabel(n.due) + '까지' : '')), h('div.notice-body', UB.para(n.body)), files);
       var back = h('p', h('a', { href: o.to('n') }, '← 공지 목록'));
-      if (!s) return [back, body];
       var ro = s.notice.roles || 'sp', cell = function (x) { return h('td', x ? [h('span.tag' + (x.answer === '동의 안 함' ? '.red' : '.green'), x.answer), h('div.small', UB.when(x.at))] : h('span.small', '–')); };
       return [back, h('div.cols', body, card(s.notice.ack ? '누가 답했나' : '누가 읽었나', null, h('div.scroll', h('table.t', h('thead', h('tr', h('th', '번호'), h('th', '이름'), ro.indexOf('s') >= 0 ? h('th', '학생') : null, ro.indexOf('p') >= 0 ? h('th', '학부모') : null)),
         h('tbody', s.people.map(function (p) { return h('tr', h('td', p.k ? '수업' : p.no), h('td', p.name), ro.indexOf('s') >= 0 ? cell(p.s) : null, ro.indexOf('p') >= 0 ? cell(p.p) : null); }))))))];
@@ -75,11 +73,6 @@
   }
 
   function drawAtt(o) {
-    if (o.role !== 't') {
-      return ask(o.k, 'attendance').then(function (r) {
-        return [card('출결', null, totals(r.list), r.list.length ? h('ul.list', r.list.map(function (a) { return h('li', h('div.row', h('div.t', h('b', UB.md(a.date) + ' '), attTag(a), ' ' + a.reason + ' ', h('span.small', [a.period ? a.period + '교시' : '', a.doc ? '서류 : ' + a.doc : ''].filter(Boolean).join(' · '))))); })) : none('기록이 없습니다 (모두 출석)'))];
-      });
-    }
     return ask(o.k, 't.list', { tab: 'attendance' }).then(function (r) {
       var s = st[o.k] = st[o.k] || {}, box = h('div'), names = [];
       r.list.slice().sort(function (a, b) { return a.no - b.no; }).forEach(function (a) { if (!names.some(function (x) { return x[0] === a.sid; })) names.push([a.sid, a.no + '번 ' + a.name]); });
@@ -123,7 +116,6 @@
 
   function chatBox(r) { return UB.chatView({ teacher: !!r.t, list: r.list, read: '9999', off: true, offText: '지난 학기 대화는 보기만 됩니다', empty: '주고받은 말이 없습니다' }); }
   function drawChat(o, id) {
-    if (o.role !== 't') return ask(o.k, 'chat').then(function (r) { return [h('div.card.chatcard', h('div.head', h('h2', (r.teacher || '담임 선생님') + '과 대화')), chatBox({ list: r.list }))]; });
     if (!id) return ask(o.k, 't.rooms').then(function (r) {
       return [card('대화 ' + r.rooms.length + '개', null, r.rooms.length ? h('ul.list.rooms', r.rooms.map(function (x) {
         return h('li', h('a.row.room', { href: o.to('chat', x.sid + '/' + x.who) }, h('span.av' + (x.who === 'p' ? '.par' : ''), x.k ? x.name.slice(0, 1) : String(x.no || '·')), h('div.t', h('b', x.name + (x.who === 'p' ? ' 학부모' : '')), h('span.small.last', (x.last.t ? '나 : ' : '') + x.last.text)), h('span.small', UB.md(x.last.at.slice(0, 10)))));
@@ -168,39 +160,32 @@
     });
   }
 
-  var TABS = {
-    t: [['n', 'notice', '공지', drawNotices], ['cal', 'cal', '달력', drawCal], ['att', 'att', '출결', drawAtt], ['rec', 'note', '상담 기록', drawRecs], ['chat', 'talk', '대화', drawChat], ['col', 'task', '걷은 것', drawCols], ['one', 'person', '학생 모아 보기', drawOne], ['memo', 'link', '메모 · 링크', drawNotes]],
-    s: [['n', 'notice', '공지', drawNotices], ['att', 'att', '출결', drawAtt], ['chat', 'talk', '대화', drawChat], ['cal', 'cal', '달력', drawCal]],
-    q: [['n', 'notice', '공지', drawNotices], ['cal', 'cal', '달력', drawCal]],
-  };
-  TABS.p = TABS.s;
-  var FEAT = { att: 'att', chat: 'chat', cal: '' };
+  var TABS = [['n', 'notice', '공지', drawNotices], ['cal', 'cal', '달력', drawCal], ['att', 'att', '출결', drawAtt], ['rec', 'note', '상담 기록', drawRecs], ['chat', 'talk', '대화', drawChat],
+    ['col', 'task', '걷은 것', drawCols], ['one', 'person', '학생 모아 보기', drawOne], ['memo', 'link', '메모 · 링크', drawNotes]];
 
-  /** o = { list(me.past), role, page, parts(주소를 / 로 나눈 것), top(맨 위에 둘 것), school(성적 · 수행평가 안내를 붙일지) } */
+  /** o = { list(me.past), page, parts(주소를 / 로 나눈 것) } */
   UB.past = function (o) {
     var list = o.list || [], k = o.parts[1] || '', tab = o.parts[2] || '', id = o.parts.slice(3).join('/');
-    if (!list.length) return o.page(o.top || null, card('지난 학기', null, UB.state('empty', '아직 지난 학기가 없습니다', o.role === 't' ? '[설정 → 새 학기 · 새 학년]에서 새 학기를 시작하면 그때까지의 기록이 여기에 남습니다.' : '새 학기가 시작되면 지난 기록을 여기서 볼 수 있어요.')));
+    if (!list.length) return o.page(card('지난 학기', null, UB.state('empty', '아직 지난 학기가 없습니다', '[설정 → 새 학기 · 새 학년]에서 새 학기를 시작하면 그때까지의 기록이 여기에 남습니다.')));
     var p = list.filter(function (x) { return x.k === k; })[0];
     if (!p) {
-      return o.page(o.top || null, card('지난 학기', null, h('p.small', '보고 싶은 학기를 고르세요. 그 학기의 마지막 모습 그대로이고, 보기만 됩니다.'),
+      return o.page(card('지난 학기', null, h('p.small', '보고 싶은 학기를 고르세요. 그 학기의 마지막 모습 그대로이고, 보기만 됩니다.'),
         h('ul.list.pastlist', list.map(function (x) { return h('li', h('a.row', { href: '#past/' + x.k }, h('span.mic', UB.icon('past')), h('div.t', h('b', x.name), h('span.small', '저장한 날 ' + stamp(x))))); })),
-        o.role === 't' ? h('p.small', '학업 관리 · 에세이 · 실험은 여기에 들어 있지 않습니다. 지난 성적과 세특은 학업 관리의 [생활기록부 보관함]에서 봅니다.') : null));
+        h('p.small', '학업 관리 · 에세이 · 실험은 여기에 들어 있지 않습니다. 지난 성적과 세특은 학업 관리의 [생활기록부 보관함]에서 봅니다.')));
     }
     var gen = UB.gen, to = function (t, d) { return '#past/' + k + '/' + t + (d ? '/' + d : ''); };
     var bar = h('div.card.pastbar', { role: 'note' }, UB.icon('past'), h('div.t', h('b', p.name), h('span.small', stamp(p) + ' 저장 · 보기만 됩니다')),
       h('div.btns', list.length > 1 ? h('a.btn.small.gray', { href: '#past' }, '다른 학기') : null, h('a.btn.small', { href: '#home' }, '지금 학기로')));
-    var tabs = h('nav.pasttabs', { 'aria-label': '지난 학기 메뉴' });
-    o.page(o.top || null, bar, tabs, UB.skeleton('지난 학기를 여는 중…'));
-    var bad = function (e) { if (UB.gen === gen && !(e && e.login)) o.page(o.top || null, bar, UB.state('fail', '열지 못했습니다', (e && e.message) || String(e), function () { UB.past(o); })); };
+    var cur = TABS.filter(function (t) { return t[0] === tab; })[0] || TABS[0];
+    var tabs = UB.subnav('지난 학기', TABS.map(function (t) { return [to(t[0]), t[1], t[2]]; }), to(cur[0]));
+    var slide = function () { var on = tabs.querySelector('.on'); if (tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = on.offsetLeft - 40; };   // 휴대폰 : 보고 있는 칸이 보이게
+    o.page(bar, tabs, UB.skeleton('지난 학기를 여는 중…'));
+    var bad = function (e) { if (UB.gen === gen && !(e && e.login)) o.page(bar, UB.state('fail', '열지 못했습니다', (e && e.message) || String(e), function () { UB.past(o); })); };
     ask(k, 'past').then(function (info) {
       if (UB.gen !== gen) return null;
-      var off = info.off || [], mine = TABS[o.role].filter(function (t) { return !FEAT[t[0]] || off.indexOf(FEAT[t[0]]) < 0; });
-      var cur = mine.filter(function (t) { return t[0] === tab; })[0] || mine[0];
-      mine.forEach(function (t) { tabs.appendChild(h('a' + (t === cur ? '.on' : ''), { href: to(t[0]), 'aria-current': t === cur ? 'page' : null }, UB.icl(t[1], t[2]))); });
-      var on = tabs.querySelector('.on');
-      if (on && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = on.offsetLeft - 40;
+      slide();
       if (info.url) bar.querySelector('.btns').insertBefore(h('a.btn.small.gray', { href: info.url, target: '_blank', rel: 'noopener' }, '사본 시트'), bar.querySelector('.btns').firstChild);
-      return cur[3]({ k: k, info: info, role: o.role, to: to }, cur[0] === tab ? id : '').then(function (l) { if (UB.gen === gen) o.page.apply(null, [o.top || null, bar, tabs].concat(l)); });
+      return cur[3]({ k: k, info: info, to: to }, cur[0] === tab ? id : '').then(function (l) { if (UB.gen === gen) { o.page.apply(null, [bar, tabs].concat(l)); slide(); } });
     }).catch(bad);
     return null;
   };

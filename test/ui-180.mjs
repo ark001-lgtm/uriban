@@ -135,10 +135,10 @@ if (!ONLY || ONLY === '관리') {
 
 if (!ONLY || ONLY === '공지') {
   const o = make(); S(o.srv.call('t.settingsSave', { values: { '메뉴 칸': '알림 보내기, 공지 · 가정통신문, 대화, 학생 명단 · 계정' } }, o.T));
-  const p = await open(o.srv, 't', PC, '#n', o.T); await p.waitForSelector('.ntabs a');
+  const p = await open(o.srv, 't', PC, '#n', o.T); await p.waitForSelector('.subnav a');
   const side = (await p.$$eval('#side a .lb', (l) => l.map((x) => x.textContent))).join();
   check(side.split('공지 · 알림').length === 2 && !/알림 보내기/.test(side) && side.indexOf('공지 · 알림') < side.indexOf('대화'), '옆 메뉴 : 공지 · 알림 하나로 (예전에 저장한 차례도 그대로) ' + side);
-  check((await text(p, '.ntabs')).replace(/\s+/g, ' ').includes('공지 · 가정통신문') && /알림만 보내기/.test(await text(p, '.ntabs')), '안에서 두 칸으로 나뉨');
+  check((await text(p, '.subnav')).replace(/\s+/g, ' ').includes('공지 · 가정통신문') && /알림만 보내기/.test(await text(p, '.subnav')), '안에서 두 칸으로 나뉨');
   check(/올리기 · 알림 보내기/.test(await text(p, '.ringbox + .btns')), '처음에는 [알림 보내기]');
   await p.fill('form input[type=text]', '조용한 공지'); await p.click('.ringbox label:has-text("알림 안 보내기")');
   check(/알림 없이/.test(await text(p, '.ringbox + .btns')) && /조용히/.test(await text(p, '.ringbox')), '[보내지 않기]를 고르면 단추 글도 바뀜');
@@ -147,7 +147,7 @@ if (!ONLY || ONLY === '공지') {
   const n = S(o.srv.call('t.notices', {}, o.T)).list[0];
   check(!n.important && !n.pushed, '알림을 보내지 않고 올라감'); check(/알림 안 보냄/.test(await text(p)) && /사람에게 알림 보내기/.test(await text(p)), '공지를 열면 "알림 안 보냄"과 나중에 보내는 단추');
   await p.goto('https://app.test/uriban/t/#push'); await p.waitForSelector('text=받는 사람');
-  check(await p.$eval('#side a[data-k="#n"]', (a) => a.classList.contains('on')) && /알림만 보내기/.test(await text(p, '.ntabs a.on')), '알림만 보내기 칸 : 옆 메뉴는 공지 · 알림이 켜짐');
+  check(await p.$eval('#side a[data-k="#n"]', (a) => a.classList.contains('on')) && /알림만 보내기/.test(await text(p, '.subnav a.on')), '알림만 보내기 칸 : 옆 메뉴는 공지 · 알림이 켜짐');
   await shot(p, 'c2-알림만보내기-PC');
   await end(p, '공지 PC');
   const f = await open(o.srv, 't', PHONE, '#n', o.T); await f.waitForSelector('.ringbox'); await shot(f, 'c3-공지쓰기-폰1'); await f.locator('.ringbox').evaluate((e) => e.scrollIntoView({ block: 'center' })); await shot(f, 'c4-공지쓰기-폰2'); await end(f, '공지 폰');
@@ -210,17 +210,15 @@ if (!ONLY || ONLY === '학생') {
 if (!ONLY || ONLY === '학부모') {
   const o = make(); const par = S(o.srv.call('parent', { code: parentCode(o.srv, '20301') })).token;
   S(o.srv.call('t.counselOpen', { date: '2027-03-04', time: '16:30', len: 20, count: 2 }, o.T));
-  const p = await open(o.srv, 's', PHONE, '#home', par); await p.waitForSelector('.dotile'); await shot(p, 'g1-학부모-홈-폰');
+  const p = await open(o.srv, 'p', PHONE, '#home', par); await p.waitForSelector('.dotile'); await shot(p, 'g1-학부모-홈-폰');
   await p.click('.dotile:has-text("출결 알리기")'); await p.waitForSelector('.dopanel .bigseg'); await p.click('.dopanel label:has-text("결석")'); await p.click('.dopanel label:has-text("집안 사정")'); await p.click('.dopanel button[type=submit]');
   check(await until(() => S(o.srv.call('t.attReqs', {}, o.T)).list.some((a) => a.by === '학부모' && a.type === '결석')), '학부모도 홈에서 출결 신청');
   await p.click('.dotile:has-text("상담 예약")'); await p.click('.dopanel .slots .btn >> nth=1'); await p.click('.dopanel form button[type=submit]');
   check(await until(() => S(o.srv.call('t.counsel', {}, o.T)).list.some((c) => c.by === '학부모')), '학부모도 상담 예약');
-  await p.goto('https://app.test/uriban/s/#more'); check(await until(async () => /출결 알리기 · 우리 아이 출결/.test(await text(p)) && /상담 예약/.test(await text(p))), '설정에도 출결 신청 · 상담 예약');
+  await p.goto('https://app.test/uriban/p/#more'); check(await until(async () => /출결 알리기 · 우리 아이 출결/.test(await text(p)) && /상담 예약/.test(await text(p))), '설정에도 출결 신청 · 상담 예약');
   await end(p, '학부모 폰');
   const t = await open(o.srv, 't', PC, '#att', o.T); await t.waitForSelector('.req'); check(/김하나 학부모/.test(await text(t, '.req')), '선생님 출결 : 학부모가 신청한 것으로 보임');
   await t.goto('https://app.test/uriban/t/#counsel'); await t.waitForSelector('.slot.booked'); check(/김하나 학부모/.test(await text(t, '.slot.booked')), '선생님 상담 : 학부모 예약'); await end(t, '선생님 상담');
-  const q = await open(o.srv, 's', PHONE, '#home', S(o.srv.call('pname', { sid: '20302', name: '이두리' })).token); await q.waitForSelector('text=새 소식'); await q.waitForTimeout(400);
-  check(!(await q.$('.dotile')), '이름으로 들어온 학부모에게는 신청 단추가 없음'); await end(q, '이름 학부모');
 }
 
 if (!ONLY || ONLY === '수업') {

@@ -191,51 +191,15 @@ test('화면 보기 : 명단이 비어 있어도 예시 학생으로 볼 수 있
   assert.deepEqual(srv.errors, []);
 });
 
-test('학부모 학번 + 이름 로그인 : 공지 · 일정만, 출결 · 대화 · 읽음은 안 됨, 한 명에게 보내는 알림은 안 받음', () => {
-  const { srv, T, tok, inbox } = people();
-  assert.equal(ok(srv.call('hello', {})).pname, true, '기본은 켬');
-  no(srv.call('pname', { sid: '20301', name: '김둘' }), /맞지 않습니다/);
-  const q = ok(srv.call('pname', { sid: '20301', name: ' 김 하나 ' })).token;   // 띄어쓰기는 상관없음
-  const me = ok(srv.call('me', {}, q)).me;
-  assert.equal(me.role, 'q'); assert.equal(me.lite, true); assert.equal(me.name, '김하나');
-  // 공지 : 학부모 공지는 보이고, 열어도 읽음을 남기지 않음
-  const n = ok(srv.call('t.noticeSave', { notice: { title: '가정통신문 1', body: '내용', target: '학부모', kind: '가정통신문' } }, T)).notice;
-  assert.ok(ok(srv.call('notices', {}, q)).list.some((x) => x.id === n.id));
-  ok(srv.call('notice', { id: n.id }, q));
-  assert.equal(srv.tab('공지 확인').getLastRow(), 1, '읽음 줄이 생기지 않음');
-  ok(srv.call('calendar', {}, q));
-  const home = ok(srv.call('home', {}, q));
-  assert.equal(home.att, undefined, '홈에 출결 없음');
-  // 막히는 것
-  for (const a of ['attendance', 'chat', 'chatSend', 'answer', 'attReqs', 'counsel', 'contacts', 'password', 'calSave', 'seats']) {
-    no(srv.call(a, { text: 'x', id: n.id }, q), /학부모 링크/);
-  }
-  const many = ok(srv.call('many', { calls: [['home', {}], ['attendance', {}]] }, q));
-  assert.equal(many.results[0].ok, true); assert.equal(many.results[1].ok, false);
-  // 알림 : 모두에게 보내는 것은 받고, 김하나 학부모에게만 보내는 것은 링크 학부모만
-  const sq = fakeSub(); ok(srv.call('subscribe', { sub: sq, label: 'q' }, q));
-  const qbox = () => ok(srv.call('inbox', { endpoint: sq.endpoint })).msgs.map((m) => m.body);
-  ok(srv.call('t.send', { to: 'parents', body: '학부모 모두에게' }, T));
-  ok(srv.call('t.send', { to: 'pick', sids: ['20301'], who: 'p', body: '김하나 학부모님께만' }, T));
-  assert.deepEqual(qbox(), ['학부모 모두에게']);
-  assert.ok(inbox('kimP').includes('김하나 학부모님께만'));
-  // 선생님이 끄면 바로 끝
-  ok(srv.call('t.settingsSave', { values: { '학부모 이름 로그인': '끔' } }, T));
-  no(srv.call('home', {}, q), /학부모 링크/);
-  no(srv.call('pname', { sid: '20301', name: '김하나' }), /들어올 수 없습니다/);
-  // 학생 이름이 바뀌면 예전 표는 끝
-  ok(srv.call('t.settingsSave', { values: { '학부모 이름 로그인': '켬' } }, T));
-  const q2 = ok(srv.call('pname', { sid: '20302', name: '이두리' })).token;
-  ok(srv.call('t.studentsPaste', { text: '2\t이두나\t20302' }, T));
-  no(srv.call('home', {}, q2), /다시 로그인/);
+test('학부모는 링크로만 : 학번 + 이름으로는 들어올 수 없고, 예전에 그렇게 들어온 기기도 풀린다', () => {
+  const { srv, T } = people();
+  assert.equal(ok(srv.call('hello', {})).pname, undefined);
+  no(srv.call('pname', { sid: '20301', name: '김하나' }), /다시 로그인/);
+  const now = Math.floor(srv.now / 1000), q = srv.run(`sign_({ r: 'q', u: '20301', v: 'x', i: ${now}, e: ${now + 86400} })`);
+  for (const a of ['me', 'home', 'notices', 'calendar', 'subscribe', 'many']) assert.equal(no(srv.call(a, { sub: fakeSub(), calls: [] }, q), /다시 로그인/).login, true, a);
+  assert.ok(!ok(srv.call('t.settings', {}, T)).list.some((x) => x.key === '학부모 이름 로그인'), '설정에도 없음');
+  const one = ok(srv.call('t.students', {}, T)); assert.equal(one.parents, 'https://ark001-lgtm.github.io/uriban/p/'); assert.ok(one.list.every((s) => s.parentLink.startsWith(one.parents + '#p=')));
   assert.deepEqual(srv.errors, []);
-});
-
-test('학부모 학번 + 이름 : 한 학번에 5번 틀리면 10분 막음', () => {
-  const { srv } = readyClass();
-  for (let i = 0; i < 5; i++) no(srv.call('pname', { sid: '20303', name: '아무개' }), /맞지 않습니다/);
-  no(srv.call('pname', { sid: '20303', name: '박세나' }), /잠시 막았습니다/);
-  ok(srv.call('pname', { sid: '20304', name: '최네모' }));
 });
 
 test('선생님 알림 : 기본은 이름 · 내용 없이 (수업 화면에 떠도 안전), 보임으로 바꾸면 내용', () => {

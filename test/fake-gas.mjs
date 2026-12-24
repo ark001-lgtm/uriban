@@ -278,17 +278,21 @@ export function parentCode(srv, sid) {
 
 /** 교과 앱 계정 시트(가짜)와 SCHOOL_CONFIG 를 붙인다. key : 교사 비밀번호 해시('1234' 면 처음 값), users : [고유값, 학번, 이름, SHA-256, 수강과목] */
 export const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-export function withSchool(srv, { key = 'teacher-hash-x', users, pepper, subjects } = {}) {
+export const PEPPER = sha('fake-pepper');   // 비밀 열쇠 EDU_PEPPER (가짜 값)
+/** 입장 링크의 서명 열쇠 : HMAC(비밀 열쇠, 'hub1|' + 교사 비밀번호 해시) */
+export const hubKey = (key, pepper = PEPPER) => crypto.createHmac('sha256', pepper).update('hub1|' + (/^[0-9a-f]{64}$/.test(key) ? key : sha(key))).digest('hex');
+export function withSchool(srv, { key = 'teacher-hash-x', users, pepper = PEPPER, subjects } = {}) {
+  if (!/^[0-9a-f]{64}$/.test(key)) key = sha(key);
   const b = srv.ctx.SpreadsheetApp.create('계정');
   const u = b.insertSheet('edu_users');
   u.getRange(1, 1, 1, 5).setValues([['고유값', '학번', '이름', '비밀번호', '수강과목']]);
   (users || [['u1', '20301', '김하나', sha('acct-pass-1'), '물리학'], ['u2', '10101', '최수업', sha('k-pass-123'), '통합과학'], ['u3', '10102', '정처음', sha('1234'), '통합과학'],
     ['u0', '00000', '테스트 학생', sha('x'), '']]).forEach((r, i) => u.getRange(i + 2, 1, 1, 5).setValues([r]));
   const a = b.insertSheet('edu_auth_settings');
-  a.getRange(1, 1, 2, 2).setValues([['key', 'value'], ['teacher_password', JSON.stringify(key === '1234' ? sha('1234') : key)]]);
+  a.getRange(1, 1, 2, 2).setValues([['key', 'value'], ['teacher_password', JSON.stringify(key)]]);
   srv.run(`SCHOOL_CONFIG = { accounts: '${b.getId()}', apps: { academic: 'https://script.google.com/macros/s/AKfycbACAD/exec', essay: 'https://script.google.com/macros/s/AKfycbESSAY/exec', experiment: 'https://script.google.com/macros/s/AKfycbEXP/exec' } }`);
   if (subjects) srv.run(`SCHOOL_CONFIG.subjects = ${JSON.stringify(subjects)}`);
   srv.run(`EDU_PEPPER_ = ${JSON.stringify(pepper || '')}`);   // 학생 비밀번호 보관 열쇠 (없으면 예전 방식)
   srv.cache.delete('school-key'); srv.cache.delete('school-users'); srv.cache.delete('school-ids');
-  return { book: b, users: u, auth: a };
+  return (srv.school = { book: b, users: u, auth: a });
 }

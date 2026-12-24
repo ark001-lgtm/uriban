@@ -89,7 +89,7 @@ if (!ONLY || ONLY === '학생') {
   const k = await open(o.srv, 's', PHONE, '#home', kTok(o, '10101', 'k-pass-123')); await withClass(k); await k.waitForSelector('a.row[href="#lessons"]'); await shot(k, 'm4-수업학생-홈-폰'); await k.click('a.row[href="#lessons"]'); await k.waitForSelector('.lsn'); check(true, '수업만 듣는 학생도 봄'); await end(k, '수업 학생');
 }
 if (!ONLY || ONLY === '학부모') {
-  const o = make(); const p = await open(o.srv, 's', PHONE, '#home', S(o.srv.call('parent', { code: parentCode(o.srv, '20301') })).token); await withClass(p); await p.waitForSelector('main .card'); check(!(await p.$('a[href="#lessons"]')), '학부모 홈에는 없음');
+  const o = make(); const p = await open(o.srv, 'p', PHONE, '#home', S(o.srv.call('parent', { code: parentCode(o.srv, '20301') })).token); await withClass(p); await p.waitForSelector('main .card'); check(!(await p.$('a[href="#lessons"]')), '학부모 홈에는 없음');
   await go(p, '#more'); await p.waitForSelector('main a.row'); check(!(await p.$('a[href="#lessons"]')), '학부모 [전체]에도 없음'); await go(p, '#lessons/mechanics-energy/1-1'); await p.waitForTimeout(400); check(!(await p.$('#lessonbox')), '주소로도 열리지 않음 (홈으로)'); await end(p, '학부모');
 }
 if (!ONLY || ONLY === '끄기') {

@@ -7,8 +7,8 @@
  *          (3분 안에 한 번, 주소의 # 뒤라 서버 기록에 남지 않고 학생 화면이 받자마자 지운다).
  *  · 수업만 듣는 학생 (우리 반 명단에 없음) : 교과 앱 계정(계정 시트 edu_users)의 학번 · 비밀번호로 우리 반 앱에 로그인 → 역할 'k'.
  *    우리 반 명단 학생은 지금처럼 우리 반 비밀번호로 (두 비밀번호를 섞어 받지 않는다).
- *  · 서명 열쇠 = 교과 앱의 교사 비밀번호 해시 (계정 시트 edu_auth_settings 의 teacher_password). 처음 값(1234)이면 열쇠가
- *    알려진 값이라 링크를 만들지 않는다.
+ *  · 서명 열쇠 = 교과 앱의 교사 비밀번호 해시(계정 시트 edu_auth_settings 의 teacher_password)에 비밀 열쇠(EDU_PEPPER_)를 섞은 값 (hubKey_).
+ *    비밀번호가 처음 값(1234)이면 링크를 만들지 않는다.
  *  · 계정 스프레드시트 ID · 교과 앱 주소는 공개 저장소에 두지 않는다 : 서버를 올릴 때 School 의 GitHub Secrets 로 Config.js 를 만든다
  *    (SCHOOL_CONFIG = { accounts, apps: { academic, essay, experiment } }). 없으면 이 기능만 꺼진다.
  */
@@ -50,6 +50,12 @@ var PW_UPGRADE_ = true;    // 2026-12-22 켬 (네 앱 모두 새 방식을 읽�
 function pepper_() { var p = typeof EDU_PEPPER_ !== 'undefined' ? String(EDU_PEPPER_) : ''; return /^[0-9a-f]{64}$/.test(p) ? p : ''; }
 function pwHex_(bytes) { return bytes.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join(''); }
 function pwMac_(salt, sha) { return pwHex_(Utilities.computeHmacSha256Signature('h1|' + salt + '|' + sha, pepper_())); }
+/**
+ * 입장 링크(허브 ?hub= · 우리 반 #sso=)의 서명 열쇠 (2026-12-24, 다섯 서버가 같은 규칙 : 학업 관리 · 에세이 · 실험 · 교사 관리 · 우리 반).
+ * 교사 비밀번호 해시만으로 서명하면, 링크를 받은 학생이 짧은 비밀번호를 하나씩 넣어 보며 알아낼 수 있다 → 비밀 열쇠(EDU_PEPPER_)를 섞는다.
+ * 열쇠가 없으면 '' → 링크를 만들지도 받지도 않는다. 교사 비밀번호를 바꾸면 예전처럼 옛 링크는 못 쓴다. 하나만 고치지 말 것.
+ */
+function hubKey_(hash) { return pepper_() && /^[0-9a-f]{64}$/.test(String(hash || '')) ? pwHex_(Utilities.computeHmacSha256Signature('hub1|' + hash, pepper_())) : ''; }
 function pwSame_(a, b) {
   a = String(a); b = String(b);
   if (a.length !== b.length) return false;
@@ -79,7 +85,7 @@ function pwOld_(stored) { stored = String(stored || '').trim().toLowerCase(); re
 /** 로그인 표에 적어 둔 값(로그인 때 보낸 SHA-256, 또는 링크로 들어온 학생은 그때 시트 값)이 아직 맞는가 */
 function pwSess_(stored, h) { return (!!h && pwSame_(String(stored || '').trim().toLowerCase(), String(h).trim().toLowerCase())) || pwOk_(stored, h); }
 
-/** 서명 열쇠 : 교과 앱 교사 비밀번호 해시 (60초 기억). 처음 값이면 막는다 */
+/** 교과 앱 교사 비밀번호 해시 (60초 기억). 처음 값이면 막는다. 링크에 서명할 때는 hubKey_ 로 비밀 열쇠를 섞는다 */
 function schoolKey_() {
   var c = CacheService.getScriptCache();
   var k = c.get('school-key');
@@ -98,7 +104,11 @@ function schoolKey_() {
   if (k === SCHOOL_DEFAULT_HASH_) fail_('교과 앱의 교사 비밀번호가 아직 처음 값(1234)입니다. 교사 관리(학업 관리)에서 바꾼 뒤 다시 해 주세요.');
   return k;
 }
-function schoolSign_(payload) { return b64u_(Utilities.computeHmacSha256Signature(payload, schoolKey_())); }
+function schoolSign_(payload) {
+  var key = hubKey_(schoolKey_());
+  if (!key) fail_('교과 앱 연결에 비밀 열쇠가 없습니다. (서버를 다시 올려야 합니다)');
+  return b64u_(Utilities.computeHmacSha256Signature(payload, key));
+}
 function schoolNonce_() { return Utilities.getUuid().replace(/-/g, '') + newId_(8).replace(/[^0-9a-f]/g, ''); }
 
 /** 계정 시트의 학생들 [{ sid, name, hash, subjects, row }] (60초 기억 — 비밀번호를 바꾸면 길어도 1분 뒤 맞춰진다) */
@@ -123,8 +133,8 @@ function schoolUser_(sid, fresh) {
   sid = str_(sid, 30);
   return schoolUsers_(fresh).filter(function (u) { return u.sid === sid && !u.left; })[0] || null;
 }
-/** 'k' 학생 로그인 표의 판 : 교과 앱 비밀번호가 바뀌면 달라진다 → 예전 표는 못 쓴다 */
-function ktag_(hash) { return mac_('k|' + hash).slice(0, 12); }
+/** 'k' 학생 로그인 표의 판 : 교과 앱 비밀번호가 바뀌거나 학기가 바뀌면 달라진다 → 예전 표는 못 쓴다 */
+function ktag_(hash) { return mac_('k|' + hash + (pwCut_() ? '|' + pwCut_() : '')).slice(0, 12); }
 
 /** 학생이 열 수 있는 교과 앱 (계정이 있으면 셋 모두. 설정이 없거나 시트를 못 읽으면 빈 목록 — 우리 반 화면은 그대로 뜬다) */
 function subjectsOf_(who) {
@@ -313,6 +323,34 @@ function schoolSetPw_(sid, value, was) {
   }
   return null;
 }
+/** 모든 교과 계정의 비밀번호를 처음 값(1234)으로 (잠금 안에서) → 바꾼 수. 테스트 학생(00000)은 그대로 */
+function schoolResetAll_() {
+  var sh = schoolSheet_('edu_users'), v = sh.getDataRange().getValues();
+  var head = v[0].map(function (x) { return str_(x); }), ci = head.indexOf('학번'), cp = head.indexOf('비밀번호'), n = 0;
+  if (ci < 0 || cp < 0) fail_('계정 시트 edu_users 에 "학번"과 "비밀번호" 열이 필요합니다.');
+  if (v.length < 2) return 0;
+  sh.getRange(2, cp + 1, v.length - 1, 1).setValues(v.slice(1).map(function (r) {
+    var sid = str_(r[ci], 30);
+    if (!sid || sid === '00000') return [r[cp]];
+    n++;
+    return [SCHOOL_DEFAULT_HASH_];
+  }));
+  schoolForget_();
+  console.log('교과 계정 모두 1234 : ' + n + '명');
+  return n;
+}
+/** 학기가 바뀔 때 (on 이 true 일 때만) → 바꾼 수, 하지 않았으면 null, 안 되었으면 -1 (학기는 이미 바뀌었으므로 멈추지 않는다) */
+function schoolTurn_(on) {
+  if (on !== true || !schoolOn_()) return null;
+  try { return schoolResetAll_(); } catch (e) { console.error('교과 계정 모두 1234', (e && e.stack) || e); return -1; }
+}
+/** 교과 계정 비밀번호 모두 1234 로 : 학기를 바꿀 때 안 되었으면 다시 { all : true } */
+function tAccountsReset_(req) {
+  if (!schoolOn_()) fail_('교과 앱 연결이 아직 설정되지 않았습니다.');
+  if (req.all !== true) fail_('무엇을 되돌릴지 알 수 없습니다.');
+  return { accounts: withLock_(schoolResetAll_) };
+}
+
 /** 계정 시트에 학적(전출 · 자퇴 · '') 적기. '학적' 열이 없으면 맨 뒤에 만든다 (잠금 안에서) */
 function schoolSetState_(sid, state) {
   var sh = schoolSheet_('edu_users'), v = sh.getDataRange().getValues();

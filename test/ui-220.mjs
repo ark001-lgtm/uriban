@@ -146,14 +146,14 @@ if (!ONLY || ONLY === '펜슬') {   // 아이패드 : 꾹 눌러 끌기 (손가�
 if (!ONLY || ONLY === '걷기') {
   const o = make(); const st = S(studentLogin(o.srv, '20301')).token, mom = S(o.srv.call('parent', { code: parentCode(o.srv, '20302') })).token;
   let p = await open(o.srv, 't', PC, '#home', o.T); await p.waitForSelector('#side a'); check(!(await p.$('#side a[data-k="#collect"]')), '옆 메뉴에서 [걷을 것]이 빠짐');
-  await p.click('#side a[data-k="#n"]'); await p.waitForSelector('.ntabs a'); check((await p.$$eval('.ntabs a', (x) => x.map((y) => y.textContent.trim()))).join() === '공지 · 가정통신문,걷을 것,알림만 보내기', '공지 · 알림 안에 세 칸');
-  await p.click('.ntabs a[href="#collect"]'); await p.waitForSelector('.colnew'); check((await p.getAttribute('#side a[data-k="#n"]', 'aria-current')) === 'page' || !!(await p.$('#side a[data-k="#n"].on')), '걷을 것을 볼 때 메뉴는 [공지 · 알림]');
+  await p.click('#side a[data-k="#n"]'); await p.waitForSelector('.subnav a'); check((await p.$$eval('.subnav a', (x) => x.map((y) => y.textContent.trim()))).join() === '공지 · 가정통신문,걷을 것,알림만 보내기', '공지 · 알림 안에 세 칸');
+  await p.click('.subnav a[href="#collect"]'); await p.waitForSelector('.colnew'); check((await p.getAttribute('#side a[data-k="#n"]', 'aria-current')) === 'page' || !!(await p.$('#side a[data-k="#n"].on')), '걷을 것을 볼 때 메뉴는 [공지 · 알림]');
   await p.click('button:has-text("공지로 알리고 걷기")'); await p.waitForSelector('form label:has-text("종이로 걷기")'); check(/저절로 들어갑니다/.test(await text(p)), '[종이로 걷기]가 골라진 채 새 공지'); 
   await p.locator('main form input[type=text]').first().fill('개인정보 활용 동의서'); await p.locator('main form textarea').first().fill('서명해서 내 주세요.'); await p.fill('main form input[type=date]', '2027-03-08'); await p.click('label:has-text("알림 안 보내기")'); await shot(p, 'd1-새 공지', true); await p.click('main form button[type=submit]');
   await p.waitForSelector('.hands .qpill'); check((await p.$$('.hands .qpill')).length === 4 && /누가 냈나/.test(await text(p)), '올리면 그 공지에서 바로 낸 사람 표시'); await shot(p, 'd2-공지와 걷기', true);
   await p.click('.hands .qpill:has-text("김하나")'); const col = () => live(o, 't.collects').list[0]; check(await until(() => !!col().done['20301']), '누르면 저장'); check(await until(async () => /저장됨/.test(await text(p))), '저장됨 표시');
   await p.click('a:has-text("공지 목록")'); await p.waitForSelector('main form'); check(await until(async () => /종이 1 \/ 4명 냄/.test(await text(p))), '공지 목록에 몇 명 냈는지'); 
-  let q = await open(o.srv, 's', PHONE, '#home', mom); await q.waitForSelector('#hand'); check(/개인정보 활용 동의서/.test(await text(q, '#hand')) && /종이로 내기/.test(await text(q)), '안 낸 집 : [낼 것]과 새 소식 딱지'); await q.click('#hand a.row'); await q.waitForSelector('.notice-body'); check(/종이로 내 주세요/.test(await text(q)) && /3월 8일/.test(await text(q)), '누르면 그 공지로, 언제까지인지'); await shot(q, 'd3-학부모 공지'); await end(q, '걷기 학부모');
+  let q = await open(o.srv, 'p', PHONE, '#home', mom); await q.waitForSelector('#hand'); check(/개인정보 활용 동의서/.test(await text(q, '#hand')) && /종이로 내기/.test(await text(q)), '안 낸 집 : [낼 것]과 새 소식 딱지'); await q.click('#hand a.row'); await q.waitForSelector('.notice-body'); check(/종이로 내 주세요/.test(await text(q)) && /3월 8일/.test(await text(q)), '누르면 그 공지로, 언제까지인지'); await shot(q, 'd3-학부모 공지'); await end(q, '걷기 학부모');
   q = await open(o.srv, 's', PHONE, '#home', st); await q.waitForSelector('.shome'); await q.waitForFunction(() => /개인정보/.test(document.querySelector('main').innerText)); check(!(await q.$('#hand')) && /냈음/.test(await text(q)), '낸 학생 : [낼 것]이 없고 냈음'); await end(q, '걷기 학생');
   // 앱에서 답 받는 공지도 함께 모인다
   const n2 = live(o, 't.noticeSave', { notice: { title: '체험학습 참가 여부', target: '전체', ack: '동의', due: '2027-03-09', important: false } }).notice; S(o.srv.call('answer', { id: n2.id, answer: '동의' }, mom));
@@ -164,7 +164,7 @@ if (!ONLY || ONLY === '걷기') {
   await p.goto(HH + 't/#collect/' + live(o, 't.collects').list.find((x) => x.nid).id); await p.waitForSelector('a:has-text("공지 보기")'); check(true, '걷을 것에서 [공지 보기 · 고치기]'); await p.click('button:has-text("끝내기")'); check(await until(() => live(o, 't.collects').list.find((x) => x.nid).closed), '끝내기'); await end(p, '걷기');
   // 예전에 옆 메뉴를 꾸며 둔 사람 · 기능을 끈 사람
   live(o, 't.settingsSave', { values: { '메뉴 칸': '대화, 걷을 것, 학급 달력' } }); p = await open(o.srv, 't', PC, '#collect', o.T); await p.waitForSelector('.colnew'); check(!!(await p.$('#side a[data-k="#n"]')), '예전 메뉴 설정의 [걷을 것]은 [공지 · 알림]으로'); await end(p, '걷기 메뉴');
-  live(o, 't.settingsSave', { values: { '메뉴 칸': '', '숨긴 기능': '걷을 것' } }); p = await open(o.srv, 't', PC, '#n', o.T); await p.waitForSelector('main form'); check(!(await p.$('.ntabs a[href="#collect"]')) && !/종이로 걷기/.test(await text(p)), '걷을 것을 숨기면 칸과 [종이로 걷기]도 없음'); await end(p, '걷기 숨김');
+  live(o, 't.settingsSave', { values: { '메뉴 칸': '', '숨긴 기능': '걷을 것' } }); p = await open(o.srv, 't', PC, '#n', o.T); await p.waitForSelector('main form'); check(!(await p.$('.subnav a[href="#collect"]')) && !/종이로 걷기/.test(await text(p)), '걷을 것을 숨기면 칸과 [종이로 걷기]도 없음'); await end(p, '걷기 숨김');
   // 폰
   live(o, 't.settingsSave', { values: { '숨긴 기능': '' } }); p = await open(o.srv, 't', PHONE, '#collect', o.T); await p.waitForSelector('.colnew'); await shot(p, 'd5-폰'); await end(p, '걷기 폰');
 }
@@ -174,14 +174,13 @@ if (!ONLY || ONLY === '학생홈') {
   const st = S(studentLogin(o.srv, '20301')).token, mom = S(o.srv.call('parent', { code: parentCode(o.srv, '20301') })).token;
   const titles = (p) => p.$$eval('.shome h2', (l) => l.map((x) => x.textContent));
   for (const [who, tk, size] of [['학생', st, PHONE], ['학부모', mom, PHONE], ['학생PC', st, PC], ['학생아이패드', st, IPAD]]) {
-    const p = await open(o.srv, 's', size, '#home', tk); await p.waitForSelector('.homecal .cell'); await p.waitForFunction(() => document.querySelector('.homecal .it.cls')); const t = await titles(p), want = ['바로 하기', '학급 달력', '새 소식 (공지 · 가정통신문)', ...(t.some((x) => /급식/.test(x)) ? [t.find((x) => /급식/.test(x))] : []), ...(who === '학부모' ? [] : ['수업'])];
+    const p = await open(o.srv, who === '학부모' ? 'p' : 's', size, '#home', tk); await p.waitForSelector('.homecal .cell'); await p.waitForFunction(() => document.querySelector('.homecal .it.cls')); const t = await titles(p), want = ['바로 하기', '학급 달력', '새 소식 (공지 · 가정통신문)', ...(t.some((x) => /급식/.test(x)) ? [t.find((x) => /급식/.test(x))] : []), ...(who === '학부모' ? [] : ['수업'])];
     check(t.filter((x) => want.includes(x)).join() === want.join(), who + ' 홈 차례 : ' + t.join(' → ')); if (who === '학부모') check(!t.some((x) => /^수업/.test(x)), '학부모에게는 수업이 없음');
     await p.click('.homecal .cell[data-day="' + pl + '"]'); check(/학급 회의/.test(await text(p, '.hcday')) && /3월 16일/.test(await text(p, '.hcday')), who + ' : 날을 누르면 그날 일정이 바로 아래'); await p.click('.hcday .linkbtn'); check(/다가오는 일정/.test(await text(p, '.hcday')), who + ' : 닫으면 다가오는 일정');
     await p.click('.homecal [data-mv="1"]'); await p.waitForFunction(() => /2027년 4월/.test(document.querySelector('.homecal').innerText)); check(true, who + ' : 다음 달'); await p.click('.homecal button:has-text("오늘")'); check(await until(async () => /2027년 3월/.test(await text(p, '.homecal'))), who + ' : [오늘]로 돌아오기');
     await shot(p, 'e-' + who, true); await p.click('.homecal a:has-text("크게 보기")'); await p.waitForSelector('.scal .cell'); check(true, who + ' : 크게 보기 → 캘린더'); await end(p, who + ' 홈');
   }
-  // 이름으로 들어온 학부모 : 바로 하기 · 낼 것 없이 달력과 소식만
-  const nm = S(o.srv.call('pname', { sid: '20301', name: '김하나' })).token; let p = await open(o.srv, 's', PHONE, '#home', nm); await p.waitForSelector('.homecal .cell'); const t = await titles(p); check(!t.includes('바로 하기') && !t.includes('낼 것') && t.includes('학급 달력'), '이름 학부모 : ' + t.join(' → ')); await end(p, '이름 학부모');
+  let p;
   // 학급 달력을 숨기면 : 학교 일정만 있는 [달력]
   live(o, 't.settingsSave', { values: { '숨긴 기능': '학급 달력' } }); p = await open(o.srv, 's', PHONE, '#home', st); await p.waitForSelector('.homecal .cell'); await p.waitForTimeout(400); check((await titles(p)).includes('달력') && !/학급 회의/.test(await text(p)), '학급 달력을 숨기면 학교 일정만'); await end(p, '달력 숨김');
 }

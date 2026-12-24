@@ -85,10 +85,3 @@ test('걷을 것을 꺼도 공지에 적어 둔 것은 그대로 (다시 켜면 
   ok(srv.call('t.noticeSave', { notice: { id: n.id, title: '안내장 (고침)', target: '전체', important: false } }, T));
   ok(srv.call('t.settingsSave', { values: { '숨긴 기능': '' } }, T)); assert.equal(ok(srv.call('t.collects', {}, T)).list.length, 1); assert.equal(ok(srv.call('home', {}, s1)).hand.length, 1);
 });
-test('학번 + 이름 학부모에게는 냈는지 알려 주지 않는다', () => {
-  const { srv, T } = setup();
-  const n = ok(srv.call('t.noticeSave', { notice: { title: '안내장', target: '전체', important: false, paper: true } }, T)).notice;
-  ok(srv.call('t.collectMark', { id: ok(srv.call('t.collects', {}, T)).list[0].id, marks: { 20301: 'O' } }, T));
-  const q = srv.call('pname', { sid: '20301', name: '김하나' }); if (!q.ok) return assert.fail(q.error);
-  assert.equal(ok(srv.call('notice', { id: n.id }, q.token)).notice.handed, false); assert.equal(ok(srv.call('home', {}, q.token)).hand, undefined);
-});

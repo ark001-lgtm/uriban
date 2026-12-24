@@ -245,11 +245,6 @@ table.t th { font-size: 13.5px; color: var(--sub); font-weight: 600; background:
 .pastbar .t { flex: 1 1 220px; min-width: 0; }
 .pastbar .t b, .pastbar .t .small { display: block; }
 .pastbar .btns { margin: 0; }
-.pasttabs { display: flex; gap: 6px; overflow-x: auto; margin: 0 0 14px; padding: 2px; scrollbar-width: none; }
-.pasttabs::-webkit-scrollbar { display: none; }
-.pasttabs a { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 8px 15px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--sub); text-decoration: none; font-weight: 600; font-size: 15px; white-space: nowrap; }
-.pasttabs a.on { background: var(--selected); border-color: transparent; color: var(--text); font-weight: 700; }
-.pasttabs .ic { width: 18px; height: 18px; }
 a.term { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; text-decoration: none; }
 a.term:hover { background: var(--highlight); }
 a.term .ic { width: 16px; height: 16px; }
@@ -309,9 +304,6 @@ body.fetching #top::after { top: auto; bottom: -2px; height: 3px; width: 34%; an
 .chip.gray { background: var(--soft); color: var(--sub); font-weight: 400; }
 .chip.bad { background: var(--bad-bg); color: var(--bad); }
 .nbquick { position: sticky; top: calc(var(--top-h) + 8px + env(safe-area-inset-top)); z-index: 5; }
-.nbseg { display: flex; gap: 6px; margin: 4px 0 12px; }
-.nbseg a { flex: 1; text-align: center; padding: 9px 6px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); min-height: 44px; display: flex; align-items: center; justify-content: center; color: var(--sub); text-decoration: none; font-weight: 600; font-size: 15.5px; }
-.nbseg a.on { border-color: transparent; background: var(--selected); color: var(--text); font-weight: 700; }
 .find input { width: 100%; }
 .find { margin-bottom: 10px; }
 .nbtools { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 10px; }
@@ -382,7 +374,6 @@ body.fetching #top::after { top: auto; bottom: -2px; height: 3px; width: 34%; an
 #top #bell { color: var(--text); }
 #viewbar { position: sticky; top: 0; z-index: 25; background: var(--brand); color: var(--on-brand); font-weight: 700; font-size: 14px; padding: 8px var(--pad); display: flex; align-items: center; gap: 6px; }
 #viewbar:not([hidden]) ~ #top { top: 38px; }
-.nbseg { flex-wrap: wrap; }
 
 /* 선생님 홈 : 12칸 (오늘의 업무 8 + 빠른 실행 4, 그 아래 4 · 4 · 4) */
 .bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: start; }
@@ -660,7 +651,6 @@ img { -webkit-touch-callout: none; }
 .rowbtns { flex: none; margin-top: 0; flex-wrap: nowrap; }
 .donebody { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .todo-gap { width: 22px; flex: none; }
-@media (max-width: 599px) { .nbseg a { font-size: 14px; padding: 8px 4px; } }
 
 /* 설정 : 기능 켜고 끄기 (스위치) · 홈 · 옆 메뉴 꾸미기 (차례 바꾸기) */
 .switch { position: relative; flex: none; width: 52px; height: 32px; border-radius: 999px; border: 0; padding: 0; background: var(--border); cursor: pointer; transition: background var(--t-btn); }
@@ -733,7 +723,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
 .star { color: var(--warn); margin-right: 4px; }
 .star .ic { width: 17px; height: 17px; vertical-align: -3px; }
 .star .ic path { fill: currentColor; }
-.qpill .icl .ic, .nbseg .icl .ic { width: 18px; height: 18px; }
+.qpill .icl .ic { width: 18px; height: 18px; }
 /* 달력 글씨 : 칸 너비에 맞게 (단추의 font: inherit 때문에 본문 크기로 커지던 것) */
 .cal7 button.it { font-size: 14.5px; line-height: 1.35; }
 .cal7 .itx { -webkit-line-clamp: 3; }
@@ -789,7 +779,6 @@ input[type=file]::file-selector-button { font: inherit; font-size: 15px; font-we
 }
 .setform { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 4px 24px; }
 @media (min-width: 768px) and (max-width: 1279px) { .clst td, .clst th { padding-left: 5px; padding-right: 5px; } .clst .btn.small { padding: 0 9px; font-size: 14px; } .clst td:nth-child(2) b, .clst td:nth-child(6), .clst td:nth-child(9) { white-space: nowrap; } }
-@media (max-width: 599px) { .nbseg .icl .ic { display: none; } }
 
 /* ───────── 1.7.0 (2026-12-22 선생님 요청) ───────── */
 /* 급식 : 메뉴 하나에 한 줄 */
@@ -849,6 +838,23 @@ ul.meal { list-style: none; margin: 2px 0 0; padding: 0; color: var(--text); lin
 .setback { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: -8px 0 4px; font-weight: 600; text-decoration: none; }
 @media (max-width: 767px) { .setnav a { min-height: 52px; font-size: 16px; } .setnav a .ic:last-child { display: block; } }
 @media (min-width: 768px) and (max-width: 1279px) { .setwrap { grid-template-columns: 208px minmax(0, 1fr); gap: 16px; } .setnav a { padding: 0 10px; font-size: 14.5px; } }
+/* 화면 안의 옆 메뉴 (공지 · 알림, 교무수첩, 상담, 지난 학기). 휴대폰은 자리가 좁아 위에 한 줄로 */
+.subwrap { grid-template-columns: 204px minmax(0, 1fr); }
+.setpane.subpane { max-width: none; container: subpane / inline-size; }
+.setnav.subnav a .ic:last-child, .setnav.subnav a .ic { display: block; width: 20px; height: 20px; color: var(--action); }
+@container subpane (max-width: 699px) { .teacher .subpane .cols { grid-template-columns: minmax(0, 1fr); } .subpane .nbbody > .agenda { columns: 1; } }
+@media (min-width: 768px) and (max-width: 1279px) { .subwrap { grid-template-columns: 196px minmax(0, 1fr); } .subnav a { white-space: nowrap; } }
+@media (max-width: 767px) {
+  .subwrap { display: block; }
+  .subwrap .setcard { position: static; padding: 0; margin: 0 0 12px; background: none; border: 0; box-shadow: none; }
+  .subnav { display: flex; gap: 6px; overflow-x: auto; padding: 2px; scrollbar-width: none; }
+  .subnav::-webkit-scrollbar { display: none; }
+  .subnav .sgrp { display: none; }
+  .setnav.subnav a { flex: 1 0 auto; justify-content: center; min-height: 44px; margin: 0; padding: 0 12px; border: 1px solid var(--border); background: var(--surface); color: var(--sub); font-size: 14.5px; font-weight: 600; white-space: nowrap; }
+  .setnav.subnav a.on { background: var(--selected); border-color: transparent; color: var(--text); font-weight: 700; }
+  .setnav.subnav a span { flex: none; }
+  .setnav.subnav a .ic, .setnav.subnav a .ic:last-child { display: none; }
+}
 .why { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
 .why h3 { margin: 14px 0 4px; font-size: 16px; }
 .why h3:first-child { margin-top: 0; }

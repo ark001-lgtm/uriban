@@ -106,6 +106,6 @@ async function tour(label, kind, size, token, touch, pages) {
   console.log(lines.join('\n'));
 }
 const jobs = { 선생님PC: () => tour('선생님PC', 't', PC, T, false, TP), 선생님아이패드: () => tour('선생님아이패드', 't', IPAD, T, true, TP), 선생님폰: () => tour('선생님폰', 't', PHONE, T, true, TP),
-  학생: () => tour('학생', 's', PHONE, kim, true, SP), 학부모: () => tour('학부모', 's', PHONE, mom, true, SP) };
+  학생: () => tour('학생', 's', PHONE, kim, true, SP), 학부모: () => tour('학부모', 'p', PHONE, mom, true, SP) };
 await Promise.all(Object.entries(jobs).filter(([k]) => !process.argv[3] || process.argv[3] === k).map(([, f]) => f()));
 await browser.close();

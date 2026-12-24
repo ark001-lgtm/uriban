@@ -1,4 +1,4 @@
-// 우리 반 : 학생 · 학부모 앱(s/)과 선생님 앱(t/)이 같이 쓰는 것 — 서버 부르기, 비밀번호 바꾸기, 알림 등록, 화면 도우미
+// 우리 반 : 학생 앱(s/) · 학부모 앱(p/) · 선생님 앱(t/)이 같이 쓰는 것 — 서버 부르기, 비밀번호 바꾸기, 알림 등록, 화면 도우미
 (function () {
   'use strict';
   var UB = self.UB = self.UB || {};
@@ -35,7 +35,10 @@
   UB.setToken = function (t) {
     var before = owner();
     try { if (t) TS.setItem(KEY, t); else TS.removeItem(KEY); } catch (e) { /* 사생활 보호 모드 */ }
-    if (!t || (before && before !== owner())) UB.forgetSaved();   // 로그아웃 · 다른 사람이 로그인 → 저장해 둔 화면 내용을 지운다
+    if (!t || (before && before !== owner())) {   // 로그아웃 · 다른 사람이 로그인 → 저장해 둔 화면 내용을 지운다
+      UB.forgetSaved();
+      try { sessionStorage.removeItem('uriban:synced'); } catch (e) { /* 다시 로그인하면 알림도 다시 등록하게 */ }
+    }
     if (UB.view || TEACHER) return;   // 선생님 로그인은 다른 곳(Cache)에 적어 두지 않는다
     // 서비스 워커도 알 수 있게 (알림 등록이 바뀔 때 다시 등록하려고). 로그인을 한 번 더 적어 두는 곳도 된다
     if ('caches' in self) caches.open(LOG).then(function (c) { return t ? c.put('token', new Response(t)) : c.delete('token'); }).catch(function () {});
@@ -505,6 +508,13 @@
   };
 
   /* ───────── 화면 도우미 ───────── */
+  /** 한 메뉴 안의 여러 칸을 고르는 옆 메뉴 (2026-12-24 선생님 요청 : 위쪽 단추 대신 설정처럼 옆에). list = [[주소, 아이콘, 이름]] */
+  UB.subnav = function (label, list, on) {
+    var h = UB.h;
+    return h('nav.setnav.subnav', { 'aria-label': label + ' 메뉴' }, h('div.sgrp', label), list.map(function (x) {
+      return h('a' + (on === x[0] ? '.on' : ''), { href: x[0], 'aria-current': on === x[0] ? 'page' : null }, UB.icon(x[1]), h('span', x[2]));
+    }));
+  };
   /** h('div.card', { onclick }, '글', h(...)) */
   UB.h = function (sel, attrs) {
     var m = String(sel).split(/(?=[.#])/);

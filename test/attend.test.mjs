@@ -8,8 +8,7 @@ const no = (r, re) => { assert.equal(r.ok, false, '막혀야 함'); if (re) asse
 const TODAY = '2027-03-02', TMR = '2027-03-03';
 function all() {
   const { srv, T } = readyClass(); const s1 = ok(studentLogin(srv, '20301')).token, s2 = ok(studentLogin(srv, '20302')).token, p1 = ok(srv.call('parent', { code: parentCode(srv, '20301') })).token;
-  const q1 = ok(srv.call('pname', { sid: '20301', name: '김하나' })).token;
-  return { srv, T, s1, s2, p1, q1, att: () => ok(srv.call('t.list', { tab: 'attendance' }, T)).list };
+  return { srv, T, s1, s2, p1, att: () => ok(srv.call('t.list', { tab: 'attendance' }, T)).list };
 }
 
 test('대화창 출결 알림 : 보낸 말에 이어지거나 새 카드로, 표에는 한 줄만', () => {
@@ -32,12 +31,11 @@ test('대화창 출결 알림 : 보낸 말에 이어지거나 새 카드로, 표
 });
 
 test('대화창 출결 알림 : 학생이 먼저 알린 것을 학부모가 또 알리면 학부모 확인이 된다', () => {
-  const { srv, T, s1, p1, q1, att } = all();
+  const { srv, T, s1, p1, att } = all();
   ok(srv.call('attReqSend', { date: TODAY, type: '결석', why: '아파서', text: '비밀이에요' }, s1));
   const r = ok(srv.call('attReqSend', { date: TODAY, type: '결석', why: '아파서', text: '열이 높습니다' }, p1)); assert.equal(r.both, true); assert.doesNotMatch(JSON.stringify(r), /비밀이에요/);
   assert.equal(att().length, 1); assert.equal(att()[0].check, '학부모 알림'); assert.equal(ok(srv.call('t.attReqs', {}, T)).list[0].check, '학부모 알림');
   const pc = ok(srv.call('chat', {}, p1)).list; assert.equal(pc.length, 1); assert.match(pc[0].text, /열이 높습니다/); assert.doesNotMatch(JSON.stringify(pc), /비밀이에요/);
-  no(srv.call('attReqSend', { date: TODAY, type: '지각', why: '아파서' }, q1), /./);
 });
 
 test('대화창 출결 알림 : 선생님이 이미 적어 둔 것은 지우거나 겹쳐 적지 않는다, 대화를 꺼도 기록은 된다', () => {
@@ -55,16 +53,16 @@ test('대화창 출결 알림 : 선생님이 이미 적어 둔 것은 지우거�
 });
 
 test('학부모 전화 : 선생님만, 번호 모양을 맞춰 두 개까지, 다른 요청에는 섞이지 않는다', () => {
-  const { srv, T, s1, s2, p1, q1 } = all();
+  const { srv, T, s1, s2, p1 } = all();
   no(srv.call('t.telSave', { list: [{ sid: '20301', tels: [{ who: '어머니', tel: '1234' }] }] }, T), /전화번호를 다시/);
   const r = ok(srv.call('t.telSave', { list: [{ sid: '20301', tels: [{ who: '어머니', tel: '01012345678' }, { who: '아버지', tel: '+82 10-8765-4321' }] }, { sid: '20302', tels: [{ who: '', tel: 1033334444 }] }, { sid: '없음', tels: [{ tel: '01000000000' }] }] }, T));
   assert.deepEqual(r.tels, { 20301: [{ who: '어머니', tel: '010-1234-5678' }, { who: '아버지', tel: '010-8765-4321' }], 20302: [{ who: '', tel: '010-3333-4444' }] });
   assert.equal(srv.run("[telFix_('0212345678'), telFix_('031-123-4567'), telFix_('050712345678'), telFix_('=1+1'), telFix_('')].join()"), '02-1234-5678,031-123-4567,0507-1234-5678,,');
   srv.cache.clear(); assert.deepEqual(ok(srv.call('t.tels', {}, T)).tels, r.tels, '시트에서 다시 읽어도 같다');
-  for (const t of [s1, s2, p1, q1]) { no(srv.call('t.tels', {}, t), /선생님만|학부모 링크/); no(srv.call('t.telSave', { list: [] }, t), /선생님만|학부모 링크/); }
+  for (const t of [s1, s2, p1]) { no(srv.call('t.tels', {}, t), /선생님만|학부모 링크/); no(srv.call('t.telSave', { list: [] }, t), /선생님만|학부모 링크/); }
   ok(srv.call('attReqSend', { date: TODAY, type: '결석', why: '아파서' }, s1));
   const leak = /1234-5678|8765-4321|3333-4444|01012345678/;
-  for (const [t, acts] of [[s1, ['me', 'home', 'chat', 'attendance', 'attReqs', 'contacts', 'board', 'calendar']], [p1, ['me', 'home', 'chat', 'attendance']], [q1, ['me', 'home']]]) for (const a of acts) assert.doesNotMatch(JSON.stringify(srv.call(a, {}, t)), leak, a);
+  for (const [t, acts] of [[s1, ['me', 'home', 'chat', 'attendance', 'attReqs', 'contacts', 'board', 'calendar']], [p1, ['me', 'home', 'chat', 'attendance']]]) for (const a of acts) assert.doesNotMatch(JSON.stringify(srv.call(a, {}, t)), leak, a);
   for (const a of ['t.home', 't.students', 't.attReqs', 't.rooms', 't.crecs', 'me']) assert.doesNotMatch(JSON.stringify(ok(srv.call(a, {}, T))), leak, a + ' : 기기에 저장되는 화면에는 넣지 않는다');
   assert.doesNotMatch(JSON.stringify(ok(srv.call('t.one', { sid: '20301' }, T))), leak);
   const v = ok(srv.call('t.viewAs', { sid: '20301', as: 's' }, T)); no(srv.call('t.tels', {}, v.viewToken), /./);

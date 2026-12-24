@@ -26,6 +26,7 @@ S(srv.call('t.settingsSave', { values: { '나이스 인증키': 'k' } }, T));
 const add = (o) => S(srv.call('t.save', { tab: 'events', row: o }, T)).row.id;
 const E1 = add({ date: '2027-03-04', title: '생기부 마감', target: '선생님' });
 const E2 = add({ date: '2027-03-09', end: '2027-03-11', title: '독서 주간', target: '모두' });
+add({ date: '2027-03-23', end: '2027-03-25', title: '과학 주간', target: '모두' });   // 학생 화면 시험용 : 다른 묶음이 끌어 옮기지 않는 일정
 S(srv.call('t.save', { tab: 'todos', row: { title: '조사서 걷기', due: '2027-03-16' } }, T));
 const kim = S(studentLogin(srv, '20301')).token;
 const ev = (id) => S(srv.call('t.list', { tab: 'events' }, T)).list.find((e) => e.id === id);
@@ -203,8 +204,8 @@ const jobs = {
     check(await st.locator('.cal7 .it:has-text("생기부 마감")').count() === 0, '학생 : 선생님만 보는 일정은 없음');
     check(/3월 남은 일정/.test(await st.innerText('.dayside')) && !/삼일절/.test(await st.innerText('.dayside')), '이달은 지난 일정을 뺀 남은 일정');
     await shot(st, 'c9-학생-캘린더-폰');
-    await st.click(cell('2027-03-10') + ' .n');   // 여러 날짜리 일정의 가운데 날
-    check(/3월 10일/.test(await st.innerText('.dayside')) && /독서 주간/.test(await st.innerText('.dayside')), '날을 누르면 그날 일정 (여러 날짜리도)');
+    await st.click(cell('2027-03-24') + ' .n');   // 여러 날짜리 일정의 가운데 날
+    check(/3월 24일/.test(await st.innerText('.dayside')) && /과학 주간/.test(await st.innerText('.dayside')), '날을 누르면 그날 일정 (여러 날짜리도)');
     check(await st.locator('.dayside .card').first().evaluate((e) => { const b = e.getBoundingClientRect(), n = document.getElementById('nav').getBoundingClientRect(); return b.top >= 0 && b.bottom <= n.top + 1; }), '폰 : 고른 날의 일정이 아래 메뉴에 가리지 않음');
     await shot(st, 'c10-학생-캘린더-고른날-폰');
     await st.click(cell('2027-03-01') + ' .hol');
@@ -216,9 +217,9 @@ const jobs = {
     check(await st.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '학생 폰 : 옆으로 넘치지 않음');
     check(st.errors.length === 0 && page.errors.length === 0, '폰 · 학생 오류 없음 ' + st.errors.concat(page.errors).join(' | '));
     await st.context().close();
-    // 학부모 (이름으로) · 넓은 화면 : 달력 옆에 일정
-    const pa = await open('s', { width: 1180, height: 820 }, S(srv.call('pname', { sid: '20301', name: S(srv.call('t.students', {}, T)).list.find((x) => x.sid === '20301').name })).token);
-    await pa.goto('https://app.test/uriban/s/#cal'); await pa.waitForSelector(cell('2027-03-01') + ' .hol');
+    // 학부모 · 넓은 화면 : 달력 옆에 일정
+    const pa = await open('p', { width: 1180, height: 820 }, S(srv.call('parent', { code: S(srv.call('t.students', {}, T)).list.find((x) => x.sid === '20301').parentLink.split('#p=')[1] })).token);
+    await pa.goto('https://app.test/uriban/p/#cal'); await pa.waitForSelector(cell('2027-03-01') + ' .hol');
     check(/캘린더/.test(await pa.innerText('#nav')), '학부모 메뉴에도 [캘린더]');
     check(await pa.evaluate(() => { const a = document.querySelector('.scal > .card').getBoundingClientRect(), b = document.querySelector('.dayside').getBoundingClientRect(); return b.left >= a.right && Math.abs(a.top - b.top) < 40; }), '아이패드 · PC : 달력 옆에 일정');
     await pa.click(cell('2027-03-13')); check(/개교기념일/.test(await pa.innerText('.dayside')), '학부모 : 날을 누르면 그날 일정');

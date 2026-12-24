@@ -172,15 +172,15 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
 
 // ② 학부모 : 링크 (#p=코드) → 홈 · 연락 보내기
 {
-  const page = await open('s', PHONE, { mobile: true });
-  await page.goto('https://app.test/uriban/#p=' + parentCode(srv, '20301'));
+  const page = await open('p', PHONE, { mobile: true });
+  await page.goto(S(srv.call('t.students', {}, T)).list.find((x) => x.sid === '20301').parentLink.replace('https://ark001-lgtm.github.io', 'https://app.test'));
   await page.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 15000 });
   check(/1번 김하나|김하나 학부모/.test(await page.innerText('#who')), '학부모 링크로 바로 들어옴');
   check(!/게시판/.test(await page.innerText('#nav')), '학부모에게는 게시판 메뉴 없음');
   await settle(page);
   await shot(page, '7-학부모-홈-폰');
   check(/대화/.test(await page.innerText('#nav')) && !/자리/.test(await page.innerText('#nav')), '학부모 메뉴 : 홈 · 가정통신문 · 캘린더 · 대화 · 설정');
-  await page.goto('https://app.test/uriban/s/#contacts'); await settle(page);
+  await page.goto('https://app.test/uriban/p/#contacts'); await settle(page);
   await page.waitForSelector('.chat .cin');
   await page.fill('.chat .cin', '내일 가족 행사로 조퇴하겠습니다.');
   await page.click('.chat .csend');
@@ -188,14 +188,14 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.waitForFunction(() => !/보내는 중/.test(document.querySelector('.msgs').innerText), null, { timeout: 8000 });
   check(S(srv.call('t.rooms', {}, T)).rooms.some((r) => r.sid === '20301' && r.who === 'p' && /가족 행사/.test(r.last.text)), '학부모 대화가 선생님께 (예전 [연락] 주소도 대화로)');
   await shot(page, '8-학부모-대화-폰');
-  await page.goto('https://app.test/uriban/s/');
+  await page.goto('https://app.test/uriban/p/');
   await page.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 15000 }).catch((e) => dump(page, e));
   check(true, '학부모 : 링크 없이 다시 열어도 들어가 있음');
-  await page.evaluate(async () => { localStorage.removeItem('uriban:s:token'); const c = await caches.open('uriban-s-log'); await c.delete('token'); });
+  await page.evaluate(async () => { localStorage.removeItem('uriban:p:token'); const c = await caches.open('uriban-p-log'); await c.delete('token'); });
   await page.reload();
   await page.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 15000 }).catch((e) => dump(page, e));
   check(true, '학부모 : 로그인이 모두 지워져도 저장된 코드로 다시 들어옴');
-  await page.goto('https://app.test/uriban/s/#more'); await settle(page);
+  await page.goto('https://app.test/uriban/p/#more'); await settle(page);
   await page.click('button:has-text("로그아웃")');
   await page.click('button:has-text("한 번 더 누르면 로그아웃")');
   await page.waitForSelector('text=학부모 링크');
@@ -206,26 +206,30 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.context().close();
 }
 
-// ②-2 학부모 : 링크가 없으면 학번 + 학생 이름 → 공지 · 가정통신문 · 일정만
+// ②-2 학부모와 학생은 주소가 다르다 : 학생 주소로는 학부모가 될 수 없고, 학부모 주소는 링크나 코드로만
 {
+  const code = parentCode(srv, '20304');
   const page = await open('s', PHONE, { mobile: true });
-  await page.goto('https://app.test/uriban/');
-  await page.waitForSelector('form input[inputmode=numeric]');
-  await page.click('.login .seg label:has-text("학부모")');
-  await page.waitForSelector('form.qform:not([hidden])');
-  await shot(page, '7b-학부모-이름로그인-폰');
-  await page.fill('form.qform input[inputmode=numeric]', '20304');
-  await page.fill('form.qform input:not([inputmode])', '최 네모');
-  await page.click('form.qform button[type=submit]');
-  await page.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 15000 }).catch((e) => dump(page, e));
-  const nav = await page.innerText('#nav');
-  check(/가정통신문/.test(nav) && !/대화/.test(nav), '이름으로 들어온 학부모 : 대화 · 출결 없이 공지 · 캘린더만 (' + nav.replace(/\s+/g, ' ') + ')');
-  await settle(page);
-  await shot(page, '7c-학부모-이름-홈-폰');
-  await page.goto('https://app.test/uriban/s/#chat'); await settle(page);
-  check(!(await page.$('.chat .cin')), '이름으로 들어온 학부모 : 대화 화면은 열리지 않음');
-  check(page.errors.length === 0, '이름 학부모 화면 오류 없음 ' + page.errors.join(' | '));
+  for (const u of ['', 's/', 's/#p=' + code]) {
+    await page.goto('about:blank'); await page.goto('https://app.test/uriban/' + u);
+    await page.waitForSelector('.login form input[type=password]'); await page.waitForTimeout(300);
+    check(!/학부모/.test(await page.innerText('body')) && (await page.$$('.login form')).length === 1, '학생 주소(/' + u.replace(code, '코드') + ') : 학번 · 비밀번호만, 학부모 이야기 없음');
+  }
+  check(page.errors.length === 0, '학생 로그인 화면 오류 없음 ' + page.errors.join(' | '));
   await page.context().close();
+  const q = await open('p', PHONE, { mobile: true });
+  await q.goto('https://app.test/uriban/p/'); await q.waitForSelector('.login form');
+  check(/학부모/.test(await q.innerText('.login')) && !(await q.$('input[type=password], input[inputmode=numeric]')), '학부모 주소만으로는 : 링크나 코드를 달라고 함 (학번 · 이름 · 비밀번호 칸 없음)');
+  await shot(q, '7b-학부모-로그인-폰');
+  await q.fill('.login input', '20304'); await q.click('.login button[type=submit]'); await q.waitForFunction(() => document.querySelector('.err').textContent);
+  check(!(await q.$('#nav:not([hidden])')), '학번을 넣어도 못 들어감 : ' + (await q.innerText('.err')));
+  await q.fill('.login input', code.toLowerCase()); await q.click('.login button[type=submit]'); await q.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 15000 }).catch((e) => dump(q, e));
+  check(/최네모 학부모/.test(await q.innerText('#who')), '코드를 넣으면 그 학생의 학부모로');
+  // 선생님이 새 링크를 만들면 예전 것은 끊기고, 열어 둔 채 새 링크를 넣어도 들어간다
+  S(srv.call('t.newParent', { sid: '20304' }, T)); await q.reload(); await q.waitForSelector('.login form', { timeout: 15000 }); check(true, '새 링크를 만들면 예전 기기는 풀림');
+  await q.goto('https://app.test/uriban/p/#p=' + parentCode(srv, '20304')); await q.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 15000 }).catch((e) => dump(q, e)); check(!/p=/.test(q.url()), '열어 둔 채 새 링크 → 들어가고 주소에 코드가 남지 않음');
+  check(q.errors.length === 0, '학부모 로그인 화면 오류 없음 ' + q.errors.join(' | '));
+  await q.context().close();
 }
 
 // ③ 학생 : 아이패드 가로
@@ -282,7 +286,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   // 교무수첩 [일정] : 한 줄로 넣기 (일정 · 메모 둘만, 할 일 구분 없음) → 바로 보이고 서버에도
   await page.goto('https://app.test/uriban/t/#todos'); await settle(page);
   await page.waitForSelector('text=학생 기초 조사서 걷기');
-  check(!(await page.$('.qpill:has-text("할 일")')) && /일정/.test(await page.innerText('.nbseg a.on')), '일정 · 할 일 구분 없음 (빠른 추가는 일정 · 메모만, 첫 탭은 일정)');
+  check(!(await page.$('.qpill:has-text("할 일")')) && /일정/.test(await page.innerText('.subnav a.on')), '일정 · 할 일 구분 없음 (빠른 추가는 일정 · 메모만, 첫 탭은 일정)');
   await page.fill('.nbquick .qinput', '내일 3시 학부모 상담');
   check(/오후 3시/.test(await page.innerText('.nbquick')) && /일정/.test(await page.innerText('.qpill.on')), '빠른 추가 : 시각을 알아보고 일정으로');
   await shot(page, '20-선생님-교무수첩-빠른추가-PC');
@@ -316,12 +320,12 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   check(!doneNow().includes('학생 기초 조사서 걷기'), '[되돌리기]를 누르면 다시 일정으로');
   await page.click('main .todo:has-text("생기부 진로 희망 입력") input[type=checkbox]');
   await page.waitForTimeout(800);
-  await page.click('.nbseg a:has-text("완료한 일")');
+  await page.click('.subnav a:has-text("완료한 일")');
   await page.waitForSelector('main li:has-text("생기부 진로 희망 입력") button:has-text("되돌리기")');
   check(true, '교무수첩 [완료한 일] : 완료한 것이 보임 (되돌리기 · 지우기)');
   await shot(page, '21d-선생님-완료한일-PC');
   // 달력 : 날을 누르면 넣는 창 (일정 · 할 일 고르는 칸 없음)
-  await page.click('.nbseg a:has-text("달력")');
+  await page.click('.subnav a:has-text("달력")');
   await page.waitForSelector('.cal7 .cell');
   check(/교무수첩/.test(await page.innerText('.calmode button.on')), '교무수첩 달력은 처음에 "교무수첩" 보기');
   await page.click('.cal7 .cell.today', { position: { x: 10, y: 10 } });
@@ -349,7 +353,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.waitForTimeout(800);
   check(!S(srv.call('t.list', { tab: 'events' }, T)).list.some((t) => t.title === '진로 상담 자료 준비') && !doneNow().includes('진로 상담 자료 준비'), '지우기 : 자료까지 지움 (완료한 일에도 없음)');
   await shot(page, '22-선생님-교무수첩-달력-PC');
-  await page.click('.nbseg a:has-text("메모")');
+  await page.click('.subnav a:has-text("메모")');
   await page.click('button:has-text("새 메모")');
   await page.waitForSelector('.note-title');
   await page.fill('.note-title', '1학기 학부모 상담 정리');
@@ -757,7 +761,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await pws[0].fill('k-pass-123'); await pws[1].fill('new-k-pass-9'); await pws[2].fill('new-k-pass-9');
   await k.click('form button[type=submit]');
   await k.waitForSelector('text=내 수업');
-  check(srv.run('schoolUser_("10101", true).hash') === require('node:crypto').createHash('sha256').update('new-k-pass-9').digest('hex'), '수업 학생 비밀번호를 바꾸면 계정 시트(교과 앱 비밀번호)가 바뀜');
+  check(srv.run('pwOk_(schoolUser_("10101", true).hash, "' + require('node:crypto').createHash('sha256').update('new-k-pass-9').digest('hex') + '")') === true, '수업 학생 비밀번호를 바꾸면 계정 시트(교과 앱 비밀번호)가 바뀜');
   await k.reload(); await k.waitForSelector('text=내 수업', { timeout: 15000 });
   check(true, '비밀번호를 바꾼 뒤에도 로그인 유지 (새 표)');
   check(k.errors.length === 0, '수업 학생 화면 오류 없음 ' + k.errors.join(' | '));

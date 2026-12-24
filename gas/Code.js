@@ -11,8 +11,9 @@
  *         Notify.js(휴대폰 알림) · Push.js(알림 서명) · Seats.js(자리 바꾸기) · Neis.js(나이스 학사일정 · 급식)
  *  주의 : Apps Script 는 0n 같은 BigInt 글자, ?. · ?? · ** 를 쓰지 않는다 (시험으로 막아 둠).
  */
-var VERSION = '1.13.0';
+var VERSION = '1.14.0';
 var SHELL_URL = 'https://ark001-lgtm.github.io/uriban/';
+var PARENT_URL = SHELL_URL + 'p/';   // 학부모 앱 (2026-12-24 선생님 요청 : 학생과 주소를 따로)
 var TZ = 'Asia/Seoul';
 
 /* ───────── 공통 ───────── */
@@ -104,7 +105,6 @@ function handle_(req) {
     if (act === 'many') return ok_(many_(req, who));
     if (who.ro && !MEMO_.past && VIEW_OK_.indexOf(act) < 0 && !(act === 'subject' && who.sid === DEMO_SID_)) fail_('미리 보기에서는 바꿀 수 없습니다. (보기만 됩니다)');
     if (who.r === 'k' && K_OK_.indexOf(act) < 0) fail_('우리 반 학생만 쓸 수 있는 기능입니다.');
-    if (who.r === 'q' && Q_OK_.indexOf(act) < 0) fail_('학부모 링크로 들어오면 쓸 수 있습니다. 선생님께 학부모 링크를 받아 주세요.');
     if (who.r !== 't' && FEAT_ACTS_[act] && !feat_(FEAT_ACTS_[act])) fail_('선생님이 지금 쓰지 않는 기능입니다.');
     var fn;
     if (act.indexOf('t.') === 0) {
@@ -167,11 +167,9 @@ var MANY_ = {
 var VIEW_OK_ = MANY_.s.concat(['notice', 'file']);
 /** 수업만 듣는 학생('k')이 할 수 있는 것 : 내 정보 · 교과 앱 열기 · 비밀번호 바꾸기 · 선생님과 대화 · 듣는 과목의 공지 · 그 알림 받기 (12-22) */
 var K_OK_ = ['me', 'subject', 'password', 'chat', 'chatSend', 'notices', 'notice', 'answer', 'file', 'subscribe', 'unsubscribe', 'pushTest'];
-/** 학번 + 이름으로 들어온 학부모('q')가 할 수 있는 것 : 공지 · 일정 보기와 알림 받기 (읽음은 남기지 않는다) */
-var Q_OK_ = ['me', 'past', 'home', 'notices', 'notice', 'file', 'calendar', 'subscribe', 'unsubscribe', 'pushTest'];
 function many_(req, who) {
   var calls = Object.prototype.toString.call(req.calls) === '[object Array]' ? req.calls.slice(0, 16) : [];
-  var allowed = who.r === 'k' ? ['me', 'chat', 'notices'] : who.r === 'q' ? ['me', 'home', 'notices', 'calendar'] : MANY_[who.r === 't' ? 't' : 's'];
+  var allowed = who.r === 'k' ? ['me', 'chat', 'notices'] : MANY_[who.r === 't' ? 't' : 's'];
   var results = calls.map(function (c) {
     var a = str_(c && c[0], 40);
     var body = c && c[1] && typeof c[1] === 'object' ? c[1] : {};
@@ -256,6 +254,7 @@ function tick() {
   };
   if (hm >= 19 * 60 && hm < 21 * 60 && on_(cfg['내일 일정 알림'])) once('tomorrow', tomorrowPush_);
   if (hm >= 7 * 60 + 30 && hm < 11 * 60 && on_(cfg['할 일 아침 알림'])) once('todos', todoPush_);
+  if (hm >= 4 * 60 && hm < 6 * 60) once('clean', function () { if (years_().length) withLock_(yearClean_); });   // 보관한 시트에 남은 보안 정보 (Year.js)
   if (hm >= 4 * 60 && hm < 6 * 60) once('neis', function () { neisClear_(); neisEvents_(day, addDays_(day, 40)); });
   // 빠르게 : 시트를 직접 고친 것을 알아채고, 앱이 쓸 내용을 미리 읽어 기억해 둔다
   try {

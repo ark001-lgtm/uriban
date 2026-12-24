@@ -2,7 +2,7 @@
   "id": "/uriban/s/",
   "name": "우리 반",
   "short_name": "우리 반",
-  "description": "우리 반 학생 · 학부모 앱 : 공지 · 가정통신문 · 일정 · 급식 · 출결 · 연락",
+  "description": "우리 반 학생 앱 : 공지 · 일정 · 급식 · 출결 · 대화 · 수업",
   "lang": "ko",
   "start_url": "./",
   "scope": "./",

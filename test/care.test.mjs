@@ -241,8 +241,7 @@ test('학생 골라서 : 우리 반이 아니라 수업만 듣는 학생도 고�
 test('공지 대상 고르기 : 고른 학생 · 학부모에게만 보이고, 누구를 골랐는지는 선생님만 안다', () => {
   const { srv, T, S, P } = all();
   const s1 = S('20301'), s2 = S('20302'), s3 = S('20303'), p1 = P('20301'), p2 = P('20302'), k = kLogin(srv, '10101', 'k-pass-123');
-  const q1 = ok(srv.call('pname', { sid: '20301', name: '김하나' })).token;
-  const d1 = sub(srv, s1), d3 = sub(srv, s3), dp = sub(srv, p1), dq = sub(srv, q1);
+  const d1 = sub(srv, s1), d3 = sub(srv, s3), dp = sub(srv, p1);
   no(srv.call('t.noticeSave', { notice: { title: 'x', pick: { who: 's', sids: [] } } }, T), /받을 학생/);
   no(srv.call('t.noticeSave', { notice: { title: 'x', pick: { who: 's', sids: ['99999'] } } }, T), /받을 학생/);
   no(srv.call('t.noticeSave', { notice: { title: 'x', pick: { who: 'p', sids: ['10101'] } } }, T), /받을 학생/);   // 수업 학생은 학부모 연결이 없다
@@ -252,10 +251,10 @@ test('공지 대상 고르기 : 고른 학생 · 학부모에게만 보이고, �
   ok(srv.call('t.noticeSave', { notice: { title: '두리 학부모', body: 'x', pick: { who: 'p', sids: ['20302'] } } }, T));
   const titles = (tok) => ok(srv.call('notices', {}, tok)).list.map((x) => x.title).sort().join();
   assert.equal(titles(s1), '둘만,하나네'); assert.equal(titles(s2), '둘만'); assert.equal(titles(s3), ''); assert.equal(titles(p1), '하나네'); assert.equal(titles(p2), '두리 학부모');
-  assert.equal(titles(q1), '', '학번과 이름으로 들어온 학부모에게는 안 보임'); assert.equal(titles(k), '');
+  assert.equal(titles(k), '');
   no(srv.call('notice', { id: n.id }, s3), /없거나/); no(srv.call('notice', { id: n.id }, p1), /없거나/); no(srv.call('answer', { id: n.id, answer: '확인' }, s3), /없거나/);
   for (const [a, b] of [['notices', {}], ['home', {}], ['notice', { id: n.id }]]) assert.doesNotMatch(JSON.stringify(ok(srv.call(a, b, s1))), /20302|고름 학생/, a + ' : 다른 학생의 학번이 없음');
-  assert.equal(inboxOf(srv, d1).length, 2); assert.deepEqual(inboxOf(srv, d3), []); assert.equal(inboxOf(srv, dp).length, 1); assert.deepEqual(inboxOf(srv, dq), []);
+  assert.equal(inboxOf(srv, d1).length, 2); assert.deepEqual(inboxOf(srv, d3), []); assert.equal(inboxOf(srv, dp).length, 1);
   const l = ok(srv.call('t.notices', {}, T)).list.find((x) => x.id === n.id); assert.deepEqual(l.pick, { who: 's', sids: ['20301', '20302'] }); assert.equal(l.students, 2);
   const st = ok(srv.call('t.noticeStatus', { id: n.id }, T)); assert.deepEqual(st.people.map((x) => x.sid), ['20301', '20302']); assert.equal(st.notice.roles, 's');
   ok(srv.call('answer', { id: n.id, answer: '확인' }, s1)); assert.equal(ok(srv.call('t.remind', { id: n.id }, T)).people, 1);

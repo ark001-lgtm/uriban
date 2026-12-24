@@ -15,7 +15,7 @@ function teacherActions_() {
     't.settings': tSettings_, 't.settingsSave': tSettingsSave_, 't.refresh': tRefresh_,
     't.viewAs': tViewAs_, 't.school': tSchool_, 't.schoolAll': tSchoolAll_, 't.done': tDone_, 't.doneList': tDoneList_, 't.neisFix': tNeisFix_,
     't.inbox': tInbox_, 't.inboxSet': tInboxSet_, 't.inboxPull': inboxPull_,
-    't.accounts': tAccounts_, 't.accountsSave': tAccountsSave_, 't.accountReset': tAccountReset_, 't.accountsDel': tAccountsDel_,
+    't.accounts': tAccounts_, 't.accountsSave': tAccountsSave_, 't.accountsReset': tAccountsReset_, 't.accountReset': tAccountReset_, 't.accountsDel': tAccountsDel_,
     't.rooms': tRooms_, 't.chat': tChat_, 't.chatSend': tChatSend_, 't.attReqs': tAttReqs_, 't.attReqDo': tAttReqDo_,
     't.counsel': tCounsel_, 't.counselOpen': tCounselOpen_, 't.counselDel': tCounselDel_, 't.counselMemo': tCounselMemo_, 't.counselStart': tCounselStart_, 't.counselUnwait': tCounselUnwait_, 't.calEditor': tCalEditor_,
     't.crecs': tCrecs_, 't.crecSave': tCrecSave_, 't.crecDel': tCrecDel_, 't.one': tOne_,
@@ -506,12 +506,12 @@ function tStudents_() {
   var dc = devCount_();
   var eds = calEditors_();
   return {
-    shell: SHELL_URL, left: left_(),
+    shell: SHELL_URL, parents: PARENT_URL, left: left_(),
     list: roster_().map(function (s) {
       var rec = MEMO_.past ? {} : pwRec_(s.sid);
       return {
         no: s.no, name: s.name, sid: s.sid, memo: s.memo, pw: rec.h ? '바꿈' : '처음 1234', calEdit: !!eds[s.sid],
-        parentLink: s.pcode && !MEMO_.past ? SHELL_URL + '#p=' + s.pcode : '', sDev: dc.s[s.sid] || 0, pDev: dc.p[s.sid] || 0,
+        parentLink: s.pcode && !MEMO_.past ? PARENT_URL + '#p=' + s.pcode : '', sDev: dc.s[s.sid] || 0, pDev: dc.p[s.sid] || 0,
       };
     }),
   };
@@ -673,7 +673,7 @@ function tNewParent_(req) {
   if (!st) fail_('없는 학생입니다.');
   var code = randCode_(8, PARENT_ALPHA_);
   withLock_(function () { update_('students', st.sid, { pcode: code }); delete MEMO_.roster; });
-  return { parentLink: SHELL_URL + '#p=' + code };
+  return { parentLink: PARENT_URL + '#p=' + code };
 }
 
 /* ───────── 설정 ───────── */
