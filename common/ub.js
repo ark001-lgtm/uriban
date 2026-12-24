@@ -791,6 +791,11 @@
   UB.addMonth = function (ym, n) { return new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7); };
   /** 한 달 칸 그리기 (홈 · 교무수첩 · 학급 달력 · 출결 · 상담이 함께 씀)
    *  o = { day(고른 날), people(이름이 들어가는 달력), pick(날), off(날) → 쉬는 날인지, items(날) → [{ label, cls, open, drag, title }], word(누르면 무엇을 하는지) } */
+  /** 하루 안의 차례 (2026-12-24 선생님 요청) : ids = 끌어서 정한 차례 [열쇠], keyOf = 것 → 열쇠. 정한 것 먼저, 나머지는 원래 차례대로 뒤에 */
+  UB.byOrd = function (ids, keyOf) {
+    var at = function (x) { var i = ids ? ids.indexOf(keyOf(x)) : -1; return i < 0 ? 1e6 : i; };
+    return function (a, b) { return at(a) - at(b); };
+  };
   UB.monthCells = function (ym, o) {
     var h = UB.h, MAX = 6, FEW = 3;   // 폰은 칸이 좁아 셋까지
     var y = +ym.slice(0, 4), m = +ym.slice(5, 7);
@@ -809,7 +814,7 @@
       }, h('span.nline', h('span.n', +day.slice(8, 10)), hol.length ? hol.map(function (x) {
         return h('button.hol', { type: 'button', tabindex: '-1', title: x.label, onclick: function (ev) { ev.stopPropagation(); x.open(); } }, x.label);
       }) : typeof off === 'string' && off ? h('span.hol', off) : null), items.slice(0, MAX).map(function (x) {
-        var b = h('button.it.' + x.cls + (x.drag ? '.mv' : ''), { type: 'button', tabindex: '-1', title: (x.title || x.label) + (x.drag ? ' (끌어서 날짜 옮기기)' : ''), onclick: function (ev) { ev.stopPropagation(); x.open(); } }, h('span.itx', x.label));
+        var b = h('button.it.' + x.cls + (x.drag ? '.mv' : ''), { type: 'button', tabindex: '-1', 'data-k': x.key || null, title: (x.title || x.label) + (x.drag ? ' (끌어서 날짜 · 차례 옮기기)' : ''), onclick: function (ev) { ev.stopPropagation(); x.open(); } }, h('span.itx', x.label));
         if (x.drag) b.addEventListener('pointerdown', function (ev) { x.drag(ev, b); });
         return b;
       }), items.length > MAX ? h('span.more.pc', '+' + (items.length - MAX) + '개 더') : null,

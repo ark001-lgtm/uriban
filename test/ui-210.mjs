@@ -87,7 +87,7 @@ if (!ONLY || ONLY === '공지') {
 if (!ONLY || ONLY === '홈') {
   const o = make(); for (let i = 1; i <= 9; i++) ev(o, '2027-03-' + String(i + 3).padStart(2, '0'), '일정 ' + i); ev(o, '2027-06-10', '먼 일정');
   const p = await open(o.srv, 't', PC, '#home', o.T); await p.waitForSelector('.soon li'); await p.waitForTimeout(600);
-  check((await home(p)).join() === 'cal,memo,meal,today,soon,quick,cls,notices,subj', 'PC 홈 칸 : 오늘의 업무 · 다가오는 일정이 따로 (' + (await home(p)).join() + ')');
+  check((await home(p)).join() === 'cal,memo,link,meal,today,soon,quick,cls,notices,subj', 'PC 홈 칸 : 오늘의 업무 · 다가오는 일정이 따로 (' + (await home(p)).join() + ')');
   check(!(await p.$('[data-hc=today] .soon')) && !/다가오는/.test(await text(p, '[data-hc=today]')), '오늘의 업무 칸에는 일정이 없음');
   const rows = () => p.$$eval('.soon li b', (l) => l.map((x) => x.textContent));
   check((await rows()).length === 7 && !(await rows()).some((x) => /개교기념일|재량휴업일/.test(x)) && (await rows())[0] === '진단평가', '처음 : 7개, 휴일은 빠짐 (' + (await rows()).join() + ')');
@@ -99,12 +99,12 @@ if (!ONLY || ONLY === '홈') {
   await p.click('#side a[href="#home"]'); await p.waitForSelector('main .bento:not(.pv) .soon li'); check((await rows()).length === 13 && (await rows()).includes('먼 일정') && (await rows()).includes('재량휴업일'), '진짜 홈도 15개까지 · 휴일도');
   // 예전에 정한 홈 : 새 칸은 저절로, 크기는 너비만
   live(o, 't.settingsSave', { values: { '홈 칸': '메모, 오늘의 업무, 달력', '홈 크기': '오늘의 업무:6x500, 메모:6', '다가오는 일정': '' } }); await p.evaluate(() => UB.stale('t.home')); await p.reload(); await p.waitForSelector('.soon li'); await p.waitForTimeout(500);
-  check(await until(async () => (await home(p)).join() === 'memo,today,soon,cal,subj'), '예전에 고른 칸 : 다가오는 일정은 오늘의 업무 뒤에 (' + (await home(p)).join() + ')');
+  check(await until(async () => (await home(p)).join() === 'memo,link,today,soon,cal,subj'), '예전에 고른 칸 : 다가오는 일정은 오늘의 업무 뒤에, 링크는 메모 뒤에 (' + (await home(p)).join() + ')');
   check(await p.evaluate(() => ['today', 'soon'].every((k) => { const c = document.querySelector('.bento [data-hc=' + k + ']'); return c.style.gridColumnEnd === 'span 6' && !c.style.height; })), '예전 크기 : 두 칸 모두 너비는 그대로, 높이는 내용만큼');
   // 뺀 칸은 되살아나지 않는다
   await p.goto(HH + 't/#settings/home'); await p.waitForSelector('.pv .calcard .cell'); await p.locator('#home .olist li', { hasText: '교과 업무' }).first().locator('input').uncheck(); await p.locator('#home .olist li', { hasText: '다가오는 일정' }).first().locator('input').uncheck(); check(await p.locator('#soonset').isHidden(), '다가오는 일정을 빼면 그 설정도 숨김');
   await p.click('button:has-text("홈 저장")'); check(await until(() => /-교과 업무/.test(val(o, '홈 칸')) && /-다가오는 일정/.test(val(o, '홈 칸'))), '뺀 칸을 적어 둠 (' + val(o, '홈 칸') + ')');
-  await p.reload(); await p.goto(HH + 't/#home'); await p.waitForSelector('main .bento:not(.pv) .calcard .cell'); check((await home(p)).join() === 'memo,today,cal', '다시 열어도 뺀 칸은 없음 (' + (await home(p)).join() + ')');
+  await p.reload(); await p.goto(HH + 't/#home'); await p.waitForSelector('main .bento:not(.pv) .calcard .cell'); check((await home(p)).join() === 'memo,link,today,cal', '다시 열어도 뺀 칸은 없음 (' + (await home(p)).join() + ')');
   // 오늘의 업무 높이를 새로 정해도 그대로
   await p.goto(HH + 't/#settings/home'); await p.waitForSelector('.pv .calcard .cell'); await p.waitForTimeout(400); await p.click('#home button:has-text("처음대로")'); await until(() => val(o, '홈 칸') === ''); await p.waitForTimeout(700);
   await p.locator('.pv [data-hc=today] .pvov').click({ position: { x: 20, y: 20 } }); for (let i = 0; i < 3; i++) await p.click('.pvbar button[aria-label="오늘의 업무 높이 늘리기"]'); await p.click('button:has-text("홈 저장")');
@@ -134,18 +134,18 @@ if (!ONLY || ONLY === '아이패드') {
 
 if (!ONLY || ONLY === '링크') {
   const o = make(); const p = await open(o.srv, 't', PC, '#home', o.T); await p.waitForSelector('.memocard');
-  await p.fill('.memopad', '메모 글'); await p.click('.memocard button:has-text("링크 저장")'); await p.waitForSelector('.modal');
+  await p.fill('.memopad', '메모 글'); await p.click('.linkcard button:has-text("링크 더하기")'); await p.waitForSelector('.modal');
   await p.fill('.modal input[inputmode=url]', 'javascript:alert(1)'); await p.click('.modal button[type=submit]'); check(await until(async () => /주소를 확인/.test(await text(p, '#toast'))) && live(o, 't.list', { tab: 'notes' }).list.every((n) => !n.url), '이상한 주소는 막힘');
-  await p.fill('.modal input[inputmode=url]', 'example.com/score?x=1'); await p.fill('.modal input[maxlength="100"]', '채점표'); await shot(p, 'd1-링크저장-PC'); await p.click('.modal button[type=submit]'); await p.waitForSelector('.memolinks .lnkgo');
-  const a = await p.$eval('.memolinks .lnkgo', (x) => [x.href, x.target, x.rel, x.querySelector('b').textContent].join('|')); check(a === 'https://example.com/score?x=1|_blank|noopener|채점표', '제목이 곧 링크 (' + a + ')');
-  const [pop] = await Promise.all([p.context().waitForEvent('page'), p.click('.memolinks .lnkgo b')]); await pop.waitForLoadState(); check(/example\.com\/score/.test(pop.url()), '제목을 누르면 바로 새 창으로 열림'); await pop.close();
+  await p.fill('.modal input[inputmode=url]', 'example.com/score?x=1'); await p.fill('.modal input[maxlength="100"]', '채점표'); await shot(p, 'd1-링크저장-PC'); await p.click('.modal button[type=submit]'); await p.waitForSelector('.lktile');
+  const a = await p.$eval('.lktile', (x) => [x.href, x.target, x.rel, x.querySelector('.t').textContent].join('|')); check(a === 'https://example.com/score?x=1|_blank|noopener|채점표', '제목이 곧 링크 (' + a + ')');
+  const [pop] = await Promise.all([p.context().waitForEvent('page'), p.click('.lktile .t')]); await pop.waitForLoadState(); check(/example\.com\/score/.test(pop.url()), '제목을 누르면 바로 새 창으로 열림'); await pop.close();
   check(await until(() => live(o, 't.list', { tab: 'notes' }).list.some((n) => n.title === '홈 메모' && n.body === '메모 글' && !n.url)), '홈 메모 글은 그대로 저장'); check(await p.inputValue('.memopad') === '메모 글', '적던 글도 그대로'); await shot(p, 'd2-홈-링크-PC');
   await p.click('#side a[href="#todos"]'); await p.waitForSelector('.nbseg'); await p.click('.nbseg a:has-text("메모")'); await p.waitForSelector('.linkgrid'); await p.click('.nbtools button:has-text("링크 저장")'); await p.fill('.modal input[inputmode=url]', 'https://www.example.org/very/long/path'); await p.click('.modal button[type=submit]');
   check(await until(async () => (await p.$$('.linkgrid .lnk')).length === 2) && /example\.org/.test(await text(p, '.linkgrid')), '제목을 비우면 사이트 이름'); check(!(await text(p, '.notes')).includes('채점표'), '글 메모 목록과는 따로'); await shot(p, 'd3-교무수첩-링크-PC');
   await p.click('.lnk:has-text("채점표") button'); await p.fill('.modal input[maxlength="100"]', '물리학 채점표'); await p.click('.modal button[type=submit]'); check(await until(async () => /물리학 채점표/.test(await text(p, '.linkgrid'))), '고치기');
   await p.click('.lnk:has-text("example.org") button'); await p.click('.modal button:has-text("지우기")'); await p.click('.modal button:has-text("정말")'); check(await until(() => live(o, 't.list', { tab: 'notes' }).list.filter((n) => n.url).length === 1), '지우기');
   await p.keyboard.press('Control+k'); await p.waitForSelector('#finder input'); await p.fill('#finder input', '채점'); check(await until(async () => /링크 · example\.com/.test(await text(p, '#finder'))), '찾기(Ctrl+K)에도'); await p.keyboard.press('Escape'); await end(p, '링크');
-  for (const [s, w] of [[IPAD, '아이패드'], [PHONE, '폰']]) { const q = await open(o.srv, 't', s, '#home', o.T); await q.waitForSelector('.memolinks .lnkgo'); await q.locator('.memocard').scrollIntoViewIfNeeded(); await shot(q, 'd4-홈-링크-' + w); check(await until(async () => await overlap(q, '.bento > .card') === 0), w + ' : 겹치는 칸 없음'); await end(q, '링크 ' + w); }
+  for (const [s, w] of [[IPAD, '아이패드'], [PHONE, '폰']]) { const q = await open(o.srv, 't', s, '#home', o.T); await q.waitForSelector('.lktile'); await q.locator('.linkcard').scrollIntoViewIfNeeded(); await shot(q, 'd4-홈-링크-' + w); check(await until(async () => await overlap(q, '.bento > .card') === 0), w + ' : 겹치는 칸 없음'); await end(q, '링크 ' + w); }
 }
 
 if (!ONLY || ONLY === '달력') {

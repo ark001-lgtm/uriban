@@ -7,7 +7,7 @@ function teacherActions_() {
     't.home': tHome_, 't.notices': function () { var o = tNotices_(); o.subjects = subjCounts_(); return o; }, 't.noticeSave': tNoticeSave_, 't.noticeState': tNoticeState_,
     't.noticeStatus': tNoticeStatus_, 't.remind': tRemind_, 't.upload': tUpload_,
     't.send': tSend_, 't.devices': tDevices_, 't.sends': tSends_,
-    't.list': tList_, 't.save': tSave_, 't.del': tDel_,
+    't.list': tList_, 't.save': tSave_, 't.del': tDel_, 't.order': tOrder_,
     't.contacts': tContacts_, 't.contactReply': tContactReply_,
     't.board': tBoard_, 't.postAnswer': tPostAnswer_, 't.postState': tPostState_, 't.commentState': tCommentState_,
     't.seatsShuffle': tSeatsShuffle_, 't.seatsApply': tSeatsApply_,
@@ -48,7 +48,9 @@ function tHome_(req, who) {
   var till = addDays_(day, 30);
   out.soonTodos = rows_('todos').filter(function (t) { return t.done !== 'O' && t.due > day && t.due <= till; }).sort(function (a, b) { return a.due < b.due ? -1 : 1; }).slice(0, 10).map(todoOut_);
   // 한 달 뒤 ~ 1년 안의 내 일정 (보일 개수를 늘려도 모자라지 않게. 학교 일정은 한 달까지만)
-  out.later = calendar_({ from: addDays_(till, 1), to: addDays_(day, 365), own: true }, who).events.filter(function (e) { return e.date > till; }).slice(0, 60);
+  var far = calendar_({ from: addDays_(till, 1), to: addDays_(day, 365), own: true }, who);
+  out.later = far.events.filter(function (e) { return e.date > till; }).slice(0, 60);
+  Object.keys(far.ord).forEach(function (d) { out.ord[d] = far.ord[d]; });
   out.notices = tNotices_().list.slice(0, 3);
   if (feat_('collect')) out.collects = collectSum_();
   out.students = roster.length;
@@ -87,6 +89,8 @@ function tNotices_() {
     o.pick = pickTarget_(x.target);
     o.roles = noticeRoles_(x).join('');
     o.students = !subjTarget_(x.target) && !o.pick ? n : by[x.target] !== undefined ? by[x.target] : (by[x.target] = noticePeople_(x).length);
+    var c = x.paper === 'O' ? paperOf_(x.id) : null;
+    if (c) { var ppl = noticePeople_(x), skip = marks_(c.skip); o.col = { id: c.id, all: ppl.filter(function (p) { return skip[p.sid] === undefined; }).length, left: collectLeft_(c, ppl).length, closed: c.state === '끝' }; }
     o.sRead = Object.keys(s.s).length; o.pRead = Object.keys(s.p).length;
     o.sAns = Object.keys(s.sa).length; o.pAns = Object.keys(s.pa).length;
     return o;
@@ -105,7 +109,7 @@ function tNoticeSave_(req, who) {
   var row = {
     kind: n.kind === '가정통신문' ? '가정통신문' : '공지', title: title, body: text_(n.body, 6000),
     target: noticeTarget_(n),
-    ack: ['확인', '동의'].indexOf(n.ack) >= 0 ? n.ack : '', important: n.important ? 'O' : '',
+    ack: ['확인', '동의'].indexOf(n.ack) >= 0 ? n.ack : '', due: isDay_(n.due) ? n.due : '', paper: feat_('collect') ? (n.paper && !n.ack ? 'O' : '') : undefined, important: n.important ? 'O' : '',
     publishAt: cleanStamp_(n.publishAt), updated: stamp_(),
     files: JSON.stringify((Array.isArray(n.files) ? n.files : []).slice(0, 5).filter(function (f) { return f && /^[A-Za-z0-9_-]{15,80}$/.test(String(f.id)); })
       .map(function (f) { return { id: String(f.id), name: str_(f.name, 100), size: +f.size || 0, type: str_(f.type, 80) }; })),
@@ -113,11 +117,17 @@ function tNoticeSave_(req, who) {
   var id = str_(n.id, 20);
   var saved = withLock_(function () {
     if (id) {
-      if (!find_('notices', id)) fail_('없는 공지입니다.');
-      return update_('notices', id, row);
+      var was = find_('notices', id);
+      if (!was) fail_('없는 공지입니다.');
+      was = was.paper;
+      var u = update_('notices', id, row);
+      paperSync_(u, was !== 'O');
+      return u;
     }
     row.state = SHOW_; row.created = stamp_(); row.pushed = '';
-    return insert_('notices', row);
+    var made = insert_('notices', row);
+    paperSync_(made, true);
+    return made;
   });
   var push = null;
   // 공지는 이미 올라갔다 : 알림을 못 보내도 오류로 하지 않는다 (다시 올려 같은 공지가 두 개가 되지 않게)
@@ -144,7 +154,11 @@ function publishDue_() {
 function tNoticeState_(req) {
   var st = [SHOW_, HIDE_, GONE_].indexOf(req.state) >= 0 ? req.state : null;
   if (!st) fail_('상태를 골라 주세요.');
-  var row = withLock_(function () { return update_('notices', str_(req.id, 20), { state: st, updated: stamp_() }); });
+  var row = withLock_(function () {
+    var u = update_('notices', str_(req.id, 20), { state: st, updated: stamp_() }), c = u && st === GONE_ ? paperOf_(u.id) : null;
+    if (c && c.state !== '끝') update_('collects', c.id, { state: '끝', doneAt: stamp_() });   // 공지를 지우면 걷기도 끝난다 (누가 냈는지는 남음)
+    return u;
+  });
   if (!row) fail_('없는 공지입니다.');
   return { notice: briefT_(row) };
 }
@@ -290,6 +304,21 @@ var CRUD_ = {
 };
 function crudKey_(tab) { if (!CRUD_[tab]) fail_('알 수 없는 목록입니다.'); return tab; }
 
+/** 끌어서 정한 차례 { 날짜 또는 'links' : [열쇠, …] } */
+function orders_() {
+  var out = {};
+  rows_('dayord').forEach(function (o) { if (o.id && o.ids) try { out[o.id] = JSON.parse(o.ids); } catch (e) { /* 잘못 적힌 줄은 없는 것으로 */ } });
+  return out;
+}
+/** { key : 날짜 · links, ids : [열쇠] } — 비우면 원래 차례(시각 차례)로 */
+function tOrder_(req) {
+  var key = str_(req.key, 12);
+  if (!isDay_(key) && key !== 'links') fail_('차례를 바꿀 곳을 알 수 없습니다.');
+  var ids = (Array.isArray(req.ids) ? req.ids : []).slice(0, 200).map(function (x) { return str_(x, 100); }).filter(String);
+  var text = ids.length ? JSON.stringify(ids) : '';
+  withLock_(function () { if (!update_('dayord', key, { ids: text })) insert_('dayord', { id: key, ids: text }); });
+  return {};
+}
 function tList_(req) {
   var tab = crudKey_(req.tab);
   var list = rows_(tab);
@@ -311,7 +340,7 @@ function tList_(req) {
       return (a.due || '9999') < (b.due || '9999') ? -1 : (a.due || '9999') > (b.due || '9999') ? 1 : (a.created < b.created ? 1 : -1);
     });
   }
-  return { list: list };
+  return tab === 'notes' ? { list: list, ord: orders_().links || [] } : { list: list };
 }
 function tSave_(req) {
   var tab = crudKey_(req.tab);
@@ -323,7 +352,7 @@ function tSave_(req) {
     if (id) { var u = update_(tab, id, row); if (!u) fail_('없는 줄입니다. 새로 고쳐 주세요.'); return u; }
     if (tab === 'attendance') row.created = stamp_();
     if (tab === 'todos') row.created = stamp_();
-    if (tab === 'notes') row.created = row.updated;
+    if (tab === 'notes') row.created = row.url ? stampSec_() : row.updated;   // 링크는 저장한 차례대로 보이므로 초까지
     if (tab === 'events') row.by = '선생님';
     return insert_(tab, row);
   });

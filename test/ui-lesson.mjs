@@ -68,7 +68,7 @@ if (!ONLY || ONLY === '선생님') {
   await p.click('.lsubs label:has-text("역학과 에너지")'); check(await until(async () => (await p.evaluate(() => location.hash)) === '#lessons/mechanics-energy'), '과목을 고르면 주소도 그 과목'); await shot(p, 'l1-선생님-목록-PC');
   await p.evaluate(() => scrollTo(0, 300)); const y0 = await p.evaluate(() => scrollY);
   await p.click('.lsn[data-id="2-3"] a.lgo'); let f = await inLesson(p); await p.waitForTimeout(700);
-  check(await p.$eval('.lclose', (x) => x.hidden), '수업 화면이 열리면 바깥 닫기 단추는 없음 (안에 [목록])'); check(await footOk(p), '아래 띠 : 도구 · 쪽 번호 · 제목이 겹치지 않음'); await shot(p, 'l2-선생님-수업화면-PC');
+  check(await until(() => p.$eval('.lclose', (x) => x.hidden)), '수업 화면이 열리면 바깥 닫기 단추는 없음 (안에 [목록])'); check(await footOk(p), '아래 띠 : 도구 · 쪽 번호 · 제목이 겹치지 않음'); await shot(p, 'l2-선생님-수업화면-PC');
   await f.click('[data-suup-list]'); check(await gone(p), '[목록] → 닫힘'); check((await p.evaluate(() => location.hash)) === '#lessons/mechanics-energy' && Math.abs((await p.evaluate(() => scrollY)) - y0) < 4, '보던 자리 그대로');
   await p.click('.lsn[data-id="2-3"] .lacts a'); f = await inLesson(p); check(/sim/.test(f.url()), '시뮬레이션도 같은 방법으로'); await p.waitForTimeout(700); await shot(p, 'l3-선생님-시뮬-PC');
   await p.goBack(); check(await gone(p), '뒤로 가기로도 닫힘');

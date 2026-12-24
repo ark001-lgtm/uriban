@@ -42,6 +42,8 @@ S(srv.call('chatSend', { text: '선생님, 두리가 열이 나서 오늘 병원
 
 /* 1.9.0 : 상담 기록 · 걷을 것 · 수업 공지 */
 const T9 = (a, b) => S(srv.call(a, b, T));
+[['나이스', 'neis.go.kr'], ['학교 홈페이지', 'school.example.kr'], ['구글 드라이브', 'drive.google.com'], ['수행평가 채점표', 'docs.google.com/spreadsheets'], ['에듀넷', 'edunet.net'], ['업무포털', 'eduptl.kr'], ['EBSi', 'ebsi.co.kr'], ['대입정보포털 어디가', 'adiga.kr'], ['커리어넷', 'career.go.kr'], ['물리 시뮬레이션', 'phet.colorado.edu'], ['학교 메신저', 'msg.example.kr'], ['급식 신청', 'meal.example.kr']].forEach(([title, u]) => save('notes', { title, url: 'https://' + u }));
+const pn = T9('t.noticeSave', { notice: { kind: '가정통신문', title: '개인정보 활용 동의서', target: '전체', paper: true, due: '2027-03-08', body: '나누어 드린 종이에 학부모 서명을 받아 3월 8일까지 내 주세요.' } }).notice;
 T9('t.crecSave', { row: { sid: '20301', date: '2027-02-25', time: '16:10', topic: '진로', text: '간호학과에 관심이 많다. 화학 성적을 걱정한다.\n다음 달에 모의고사 결과를 보고 다시 이야기하기로 함.' } });
 T9('t.crecSave', { row: { sid: '20301', date: '2027-02-10', topic: '건강', text: '무릎을 다쳐 체육 실기를 쉬어야 한다고 하심. 진단서는 다음 주에 보내 주시기로.', with: '학부모', way: '전화' } });
 T9('t.crecSave', { row: { sid: '20305', date: '2027-02-26', topic: '교우 관계', text: '새 반에 잘 적응하고 있다. 짝과 사이가 좋다.' } });
@@ -89,7 +91,7 @@ const audit = () => {
   return out;
 };
 const PC = { width: 1920, height: 1080 }, IPAD = { width: 1180, height: 820 }, PHONE = { width: 390, height: 844 };
-const TP = ['home', 'n', 'chat', 'att', 'counsel', 'cal', 'todos', 'students', 'view', 'push', 'settings', 'settings/feat', 'settings/claude', 'settings/alert', 'settings/home', 'settings/menu', 'settings/look', 'settings/class', 'settings/neis', 'settings/link', 'settings/device', 'settings/me', 'settings/year', 'counsel/rec', 'one', 'one/20301', 'collect', 'collect/docs', 'subj/essay', 'todos/cal', 'todos/notes'], SP = ['home', 'n', 'cal', 'cal/meal', 'att', 'chat', 'counsel', 'alerts', 'more', 'pw'];
+const TP = process.env.PAGES ? process.env.PAGES.split(',') : ['home', 'n', 'chat', 'att', 'counsel', 'cal', 'todos', 'students', 'view', 'push', 'settings', 'settings/feat', 'settings/claude', 'settings/alert', 'settings/home', 'settings/menu', 'settings/look', 'settings/class', 'settings/neis', 'settings/link', 'settings/device', 'settings/me', 'settings/year', 'counsel/rec', 'one', 'one/20301', 'collect', 'collect/docs', 'subj/essay', 'todos/cal', 'todos/notes'], SP = ['home', 'n', 'cal', 'cal/meal', 'att', 'chat', 'counsel', 'alerts', 'more', 'pw'];
 async function tour(label, kind, size, token, touch, pages) {
   const page = await open(kind, size, token, touch); const lines = [];
   for (const p of pages) {
@@ -98,7 +100,7 @@ async function tour(label, kind, size, token, touch, pages) {
     await page.waitForTimeout(250);
     if (p === 'students' && size.width < 500) { await page.locator('.clst .tgl button').nth(1).click(); await page.waitForTimeout(150); }
     const f = await page.evaluate(audit); lines.push('## ' + label + ' #' + p + '  높이 ' + await page.evaluate(() => document.documentElement.scrollHeight), ...f.map((x) => '  ' + x));
-    await page.screenshot({ path: path.join(OUT, label + '-' + p.replace('/', '_') + '.png'), fullPage: true });
+    await page.screenshot({ path: path.join(OUT, label + '-' + p.replace(/\//g, '_') + '.png'), fullPage: true });
   }
   if (page.errors.length) lines.push('!! 오류 ' + page.errors.join(' | '));
   console.log(lines.join('\n'));

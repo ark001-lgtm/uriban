@@ -104,8 +104,8 @@ export function makeServer(opt = {}) {
   const fmt = (d, tz, p) => {
     const t = new Date((d instanceof Date ? d.getTime() : +d) + 9 * 3600e3);
     const two = (n) => ('0' + n).slice(-2);
-    const map = { yyyy: t.getUTCFullYear(), MM: two(t.getUTCMonth() + 1), dd: two(t.getUTCDate()), HH: two(t.getUTCHours()), H: t.getUTCHours(), mm: two(t.getUTCMinutes()), m: t.getUTCMinutes() };
-    return p.replace(/yyyy|MM|dd|HH|H|mm|m/g, (k) => String(map[k]));
+    const map = { yyyy: t.getUTCFullYear(), MM: two(t.getUTCMonth() + 1), dd: two(t.getUTCDate()), HH: two(t.getUTCHours()), H: t.getUTCHours(), mm: two(t.getUTCMinutes()), m: t.getUTCMinutes(), ss: two(t.getUTCSeconds()) };
+    return p.replace(/yyyy|MM|dd|HH|H|mm|m|ss/g, (k) => String(map[k]));
   };
   const blob = (bytes, type, name) => ({ getBytes: () => bytes.slice(), getContentType: () => type, getName: () => name });
 

@@ -39,7 +39,7 @@ const overlap = (p, sel) => p.evaluate((s) => { const r = [...document.querySele
 if (!ONLY || ONLY === '홈') {
   const p = await open({ width: 1920, height: 1080 }, '#settings/home');
   await p.waitForSelector('.pv .calcard .cell'); await p.waitForTimeout(400);
-  check((await order(p)).join() === 'cal,memo,meal,today,soon,quick,cls,notices,subj', '미리보기 : 홈 칸이 차례대로 (' + (await order(p)).join() + ')');
+  check((await order(p)).join() === 'cal,memo,link,meal,today,soon,quick,cls,notices,subj', '미리보기 : 홈 칸이 차례대로 (' + (await order(p)).join() + ')');
   check(await p.locator('button:has-text("홈 저장")').isDisabled(), '바꾸기 전에는 [홈 저장]이 꺼져 있음');
   check(await p.evaluate(() => { const w = document.querySelector('.pvwrap').getBoundingClientRect(); return [...document.querySelectorAll('.pv > .card')].every((c) => { const r = c.getBoundingClientRect(); return r.right <= w.right + 1 && r.bottom <= w.bottom + 1; }); }), '미리보기 : 잘리는 칸 없음');
   // 오른쪽 손잡이로 너비

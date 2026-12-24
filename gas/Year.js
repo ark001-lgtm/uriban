@@ -79,6 +79,7 @@ function tYearStart_(req) {
       todos: req.notes === false ? [] : read('todos').filter(function (t) { return t.done !== 'O'; }),
       events: req.events === false ? [] : read('events').filter(function (e) { return isDay_(e.date) && (isDay_(e.end) && e.end > e.date ? e.end : e.date) >= day && e.done !== 'O'; })
         .map(function (e) { e.by = '선생님'; return e; }),
+      dayord: read('dayord').filter(function (o) { return o.id === 'links' ? req.notes !== false : req.events !== false && o.id >= day; }),
       neisfix: read('neisfix').filter(function (f) { return String(f.date || f.key).slice(0, 10) >= day; }),
     };
     var ss = null;

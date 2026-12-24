@@ -119,8 +119,39 @@ function groupPeople_(target) {
   var subs = subjTarget_(target);
   return subs ? subjPeople_(subs) : roster_().map(function (s) { return { sid: s.sid, no: s.no, name: s.name, k: false }; });
 }
+/* 공지와 이어진 것 (2026-12-24 선생님 요청) : 공지에서 [종이로 걷기]를 고르면 저절로 생긴다. 걷을 사람 = 그 공지를 받은 사람. nid = 공지 ID */
+function paperOf_(nid) { return rows_('collects').filter(function (c) { return c.nid === String(nid); })[0] || null; }
+function colPeople_(c) {
+  if (!c.nid) return groupPeople_(c.target || COLLECT_ALL_);
+  var n = find_('notices', c.nid);
+  return n ? noticePeople_(n) : [];
+}
+function colKey_(c) { return c.nid ? 'n:' + c.nid : c.target || COLLECT_ALL_; }
+/** 공지를 올리거나 고친 뒤 (잠금 안에서) : 걷을 것을 만들거나 맞춘다. 종이로 걷지 않게 바꾸면 표시가 없을 때만 지우고, 있으면 끝낸 것으로 남긴다 */
+function paperSync_(n, fresh) {   // fresh : 이번에 [종이로 걷기]를 켰다 (전에 끄면서 끝난 것이 있으면 다시 연다)
+  var c = paperOf_(n.id);
+  if (n.paper === 'O') {
+    if (c) update_('collects', c.id, fresh ? { title: n.title, due: n.due, state: '', doneAt: '' } : { title: n.title, due: n.due });
+    else insert_('collects', { title: n.title, due: n.due, note: '', share: 'O', target: '공지', done: '', skip: '', state: '', doneAt: '', created: stamp_(), nid: n.id });
+  } else if (c) {
+    if (c.done || c.skip) update_('collects', c.id, { state: '끝', doneAt: c.doneAt || stamp_(), nid: c.nid });
+    else remove_('collects', c.id);
+  }
+}
+/** 앱에서 답을 받는 공지 가운데 아직 답이 덜 온 것 (걷을 것 목록에 함께 보인다). 한 집에서 한 명이라도 답하면 온 것으로 센다 */
+function askRows_() {
+  var day = today_(), ans = {};
+  var list = rows_('notices').filter(function (n) { return n.ack && noticeLive_(n); });
+  if (list.length) rows_('reads').forEach(function (r) { if (r.answer && r.answer !== '읽음') (ans[r.nid] = ans[r.nid] || {})[r.sid] = 1; });
+  return list.map(function (n) {
+    var ppl = noticePeople_(n), a = ans[n.id] || {}, left = ppl.filter(function (p) { return !a[p.sid]; }).length;
+    return { nid: n.id, title: n.title, due: isDay_(n.due) ? n.due : '', ack: n.ack, to: targetWord_(n.target), all: ppl.length, left: left, at: String(noticeTime_(n)).slice(0, 10) };
+  }).filter(function (x) { return x.left && (x.due ? x.due >= addDays_(day, -14) : x.at >= addDays_(day, -30)); })
+    .sort(function (a, b) { return (a.due || '9999') < (b.due || '9999') ? -1 : 1; }).slice(0, 40);
+}
 function collectOut_(c) {
-  return { id: c.id, title: c.title, due: c.due, note: c.note, target: c.target || COLLECT_ALL_, share: c.share === 'O', closed: c.state === '끝', closedAt: c.doneAt, created: c.created, done: marks_(c.done), skip: marks_(c.skip) };
+  var n = c.nid ? find_('notices', c.nid) : null;
+  return { nid: n && n.state !== GONE_ ? c.nid : '', to: n ? targetWord_(n.target) : '', roles: n ? noticeRoles_(n).join('') : '', id: c.id, title: c.title, due: c.due, note: c.note, target: colKey_(c), share: c.share === 'O', closed: c.state === '끝', closedAt: c.doneAt, created: c.created, done: marks_(c.done), skip: marks_(c.skip) };
 }
 /** 아직 안 낸 사람 */
 function collectLeft_(c, people) {
@@ -137,10 +168,10 @@ function tCollects_() {
     if (a.closed) return (a.closedAt || '') < (b.closedAt || '') ? 1 : -1;
     return (a.due || '9999') !== (b.due || '9999') ? ((a.due || '9999') < (b.due || '9999') ? -1 : 1) : a.created < b.created ? 1 : -1;
   });
-  list.forEach(function (c) { if (!groups[c.target]) groups[c.target] = groupPeople_(c.target); });
+  list.forEach(function (c) { if (!groups[c.target]) groups[c.target] = colPeople_(find_('collects', c.id) || {}); });
   if (!groups[COLLECT_ALL_]) groups[COLLECT_ALL_] = groupPeople_(COLLECT_ALL_);
   return {
-    list: list, groups: groups, subjects: subjCounts_(),
+    list: list, groups: groups, subjects: subjCounts_(), asks: askRows_(),
     docs: feat_('att') ? docRows_().map(function (a) { var o = attOut_(a), st = student_(a.sid); o.sid = a.sid; o.no = st.no; o.name = st.name; return o; }) : [],
   };
 }
@@ -150,6 +181,7 @@ function tCollectSave_(req) {
   if (!title) fail_('무엇을 걷을지 적어 주세요.');
   var row = { title: title, due: isDay_(r.due) ? r.due : '', note: text_(r.note, 300), share: r.share ? 'O' : '', target: subjTarget_(r.target) ? cleanTarget_(r.target) : COLLECT_ALL_ };
   var saved = withLock_(function () {
+    if (id && (find_('collects', id) || {}).nid) fail_('공지와 함께 걷는 것입니다. 공지에서 고쳐 주세요.');
     if (id) { var u = update_('collects', id, row); if (!u) fail_('없는 것입니다. 새로 고쳐 주세요.'); return u; }
     row.done = ''; row.skip = ''; row.state = ''; row.doneAt = ''; row.created = stamp_();
     return insert_('collects', row);
@@ -181,7 +213,12 @@ function tCollectState_(req) {
   return { row: collectOut_(row) };
 }
 function tCollectDel_(req) {
-  if (!withLock_(function () { return remove_('collects', str_(req.id, 20)); })) fail_('없는 것입니다. 새로 고쳐 주세요.');
+  var ok = withLock_(function () {
+    var c = find_('collects', str_(req.id, 20));
+    if (c && c.nid) update_('notices', c.nid, { paper: '' });   // 공지는 남고 걷기만 없어진다
+    return remove_('collects', str_(req.id, 20));
+  });
+  if (!ok) fail_('없는 것입니다. 새로 고쳐 주세요.');
   return {};
 }
 /** 출결 기록의 서류 칸만 바꾸기 { id, doc } */
@@ -203,8 +240,11 @@ function tCollectRemind_(req) {
     var c = find_('collects', str_(req.id, 20));
     if (!c) fail_('없는 것입니다. 새로 고쳐 주세요.');
     roles = subjTarget_(c.target) || (req.who !== 'p' && req.who !== 'sp') ? ['s'] : req.who === 'p' ? ['p'] : ['s', 'p'];   // 수업에서 걷는 것은 학생에게만
-    people = collectLeft_(c, groupPeople_(c.target));
-    body = '아직 내지 않은 것이 있습니다 : ' + c.title + (c.due ? ' (' + mdS_(c.due) + '까지)' : ''); url = '#home'; what = c.title;
+    people = collectLeft_(c, colPeople_(c));
+    var from = c.nid ? find_('notices', c.nid) : null;
+    if (from) roles = noticeRoles_(from).filter(function (r) { return req.who === 'sp' || !req.who || r === req.who; });
+    if (from && !roles.length) roles = noticeRoles_(from);
+    body = '아직 내지 않은 것이 있습니다 : ' + c.title + (c.due ? ' (' + mdS_(c.due) + '까지)' : ''); url = from ? '#n/' + from.id : '#home'; what = c.title;
   }
   if (!people.length) fail_('모두 냈습니다. 알릴 사람이 없습니다.');
   return pushPairs_(pairs_(people, roles), body, url, '안 낸 사람 · ' + what.slice(0, 40));
@@ -213,10 +253,10 @@ function tCollectRemind_(req) {
 function collectSum_() {
   var by = {}, seen = {};
   var list = rows_('collects').filter(function (c) { return c.title && c.state !== '끝'; }).map(function (c) {
-    var k = c.target || COLLECT_ALL_;
-    if (!by[k]) by[k] = groupPeople_(k);
+    var k = colKey_(c);
+    if (!by[k]) by[k] = colPeople_(c);
     return { id: c.id, title: c.title, due: c.due, left: collectLeft_(c, by[k]).length };
-  }).filter(function (c) { return c.left; }).sort(function (a, b) { return (a.due || '9999') < (b.due || '9999') ? -1 : 1; });
+  }).filter(function (c) { return c.left; }).concat(askRows_().map(function (a) { return { id: '', nid: a.nid, title: a.title, due: a.due, left: a.left }; })).sort(function (a, b) { return (a.due || '9999') < (b.due || '9999') ? -1 : 1; });
   if (feat_('att')) docRows_().forEach(function (a) { seen[a.sid] = 1; });
   return { n: list.length, first: list[0] || null, docs: Object.keys(seen).length };
 }
@@ -250,6 +290,12 @@ function handOf_(who, all) {
   var out = [];
   if (feat_('collect')) rows_('collects').forEach(function (c) {
     if (c.state === '끝' || !c.title || (!all && c.share !== 'O')) return;
+    if (c.nid) {
+      var n = find_('notices', c.nid);
+      if (!n || !noticeLive_(n) || (all ? !noticePeople_(n).some(function (p) { return p.sid === who.sid; }) : !targetOk_(n, who))) return;
+      if (marks_(c.done)[who.sid] === undefined && marks_(c.skip)[who.sid] === undefined) out.push({ id: c.id, nid: n.id, title: c.title, due: c.due, note: '' });
+      return;
+    }
     var subs = subjTarget_(c.target);
     if (subs ? !hears_(who, subs) : who.r === 'k') return;
     if (marks_(c.done)[who.sid] !== undefined || marks_(c.skip)[who.sid] !== undefined) return;

@@ -151,8 +151,10 @@ function myReads_(who) {
   rows_('reads').forEach(function (r) { if (r.sid === who.sid && r.who === w) out[r.nid] = r; });
   return out;
 }
-function brief_(n, read) {
+function brief_(n, read, who) {
+  var c = n.paper === 'O' && who && who.sid && who.r !== 'q' ? paperOf_(n.id) : null;   // 냈는지는 본인 · 연결된 학부모에게만
   return {
+    due: isDay_(n.due) ? n.due : '', paper: n.paper === 'O', handed: !!c && (marks_(c.done)[who.sid] !== undefined || marks_(c.skip)[who.sid] !== undefined),
     id: n.id, kind: n.kind || '공지', title: n.title, at: noticeTime_(n), target: pickTarget_(n.target) ? '고름' : n.target || '전체', to: pickTarget_(n.target) ? '' : targetWord_(n.target),   // 고른 사람의 학번 · 몇 명인지는 선생님 기능에서만
     ack: n.ack || '',
     important: n.important === 'O', files: files_(n).length, read: !!read, answer: read && read.answer !== '읽음' ? read.answer : '',
@@ -162,7 +164,7 @@ function notices_(req, who) {
   var reads = myReads_(who);
   // 최근 30개는 내용까지 : 앱이 공지를 열 때 기다리지 않게 (열면 '읽음'은 따로 남긴다)
   return { list: visible_(who).slice(0, 150).map(function (n, i) {
-    var b = brief_(n, reads[n.id]);
+    var b = brief_(n, reads[n.id], who);
     if (i < 30) { b.body = n.body; b.fileList = fileList_(n); }
     return b;
   }) };
@@ -185,7 +187,7 @@ function notice_(req, who) {
       if (!e || !e.more || !e.more.busy) throw e;
     }
   }
-  var out = brief_(n, mine);
+  var out = brief_(n, mine, who);
   out.body = n.body;
   out.fileList = fileList_(n);
   return { notice: out };
@@ -258,6 +260,14 @@ function calendar_(req, who) {
     return (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0;
   });
   out.events = events;
+  var seen = {}, ord = orders_();   // 선생님이 끌어서 정한 하루 안의 차례. 학생 · 학부모에게는 보이는 일정의 것만
+  events.forEach(function (e) { if (e.id) seen['e:' + e.id] = 1; });
+  out.ord = {};
+  Object.keys(ord).forEach(function (d) {
+    if (!isDay_(d) || d < from || d > to) return;
+    var ids = who.r === 't' ? ord[d] : ord[d].filter(function (k) { return seen[k]; });
+    if (ids.length) out.ord[d] = ids;
+  });
   if (req.meal && on_(settings_()['급식 보이기']) && feat_('meal')) {
     try { out.meals = neisMeals_(from, addDays_(from, 13) < to ? addDays_(from, 13) : to); } catch (e) { out.mealError = String(e.message || e); }
   }
@@ -271,10 +281,11 @@ function home_(req, who) {
   var reads = myReads_(who);
   var list = visible_(who);
   var out = { me: meOf_(who), today: day };
-  out.notices = list.slice(0, 5).map(function (n) { return brief_(n, reads[n.id]); });
+  out.notices = list.slice(0, 5).map(function (n) { return brief_(n, reads[n.id], who); });
   out.unread = who.r === 't' || who.r === 'q' ? 0 : list.filter(function (n) { return !reads[n.id]; }).length;
   var cal = calendar_({ from: day, to: addDays_(day, 30), meal: true, home: true }, who);   // 다가오는 일정 : 한 달 (12-22 선생님 요청)
   out.week = cal.events;
+  if (who.r === 't') out.ord = cal.ord;
   out.meal = cal.meals ? cal.meals[day] || [] : null;
   if (cal.mealError) out.mealError = cal.mealError;
   // 오늘 급식이 없으면 (주말 · 방학) 다음에 급식이 있는 날

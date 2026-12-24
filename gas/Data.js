@@ -12,7 +12,8 @@ var TABS_ = {
     ['state', '학적'], ['stateAt', '학적 바뀐 날']] },
   notices: {
     title: '공지', cols: [['id', 'ID'], ['kind', '종류'], ['title', '제목'], ['body', '내용'], ['files', '첨부'], ['important', '알림'], ['target', '대상'],
-      ['ack', '확인 받기'], ['publishAt', '게시 시각'], ['pushed', '알림 보냄'], ['state', '상태'], ['created', '올린 시각'], ['updated', '고친 시각']],
+      ['ack', '확인 받기'], ['publishAt', '게시 시각'], ['pushed', '알림 보냄'], ['state', '상태'], ['created', '올린 시각'], ['updated', '고친 시각'],
+      ['due', '언제까지'], ['paper', '종이로 걷기']],
   },
   reads: { title: '공지 확인', cols: [['id', 'ID'], ['nid', '공지 ID'], ['sid', '학번'], ['name', '이름'], ['who', '누가'], ['answer', '답'], ['at', '시각']] },
   attendance: {
@@ -57,8 +58,10 @@ var TABS_ = {
   },
   collects: {
     title: '걷을 것', cols: [['id', 'ID'], ['title', '무엇'], ['due', '언제까지'], ['note', '설명'], ['target', '대상'], ['share', '학생 화면에 보임'], ['done', '낸 사람 (학번 날짜)'],
-      ['skip', '해당 없음 (학번)'], ['state', '상태'], ['doneAt', '끝낸 시각'], ['created', '만든 시각']],
+      ['skip', '해당 없음 (학번)'], ['state', '상태'], ['doneAt', '끝낸 시각'], ['created', '만든 시각'], ['nid', '공지 ID']],
   },
+  /* 끌어서 정한 차례 : ID = 날짜(그날 달력 안의 차례) 또는 links(저장한 링크) (2026-12-24 선생님 요청) */
+  dayord: { title: '차례', cols: [['id', '어디'], ['ids', '차례']] },
   sends: {
     title: '알림 기록', cols: [['id', 'ID'], ['at', '시각'], ['title', '제목'], ['body', '내용'], ['to', '받는 사람'], ['sent', '보냄'],
       ['failed', '못 보냄'], ['why', '못 보낸 까닭']],

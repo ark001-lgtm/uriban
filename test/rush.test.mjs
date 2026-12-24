@@ -229,7 +229,7 @@ test('긴 메모(한글 2만 자)도 두 번 저장되지 않고, 저장이 오�
   const o = klass(), rid = 'memomemomemo1234', body = '가'.repeat(20000);
   for (let i = 0; i < 4; i++) ok(o.srv.call('t.save', { tab: 'notes', row: { title: '긴 메모 ' + i, body }, rid: rid + i }, o.T));
   ok(o.srv.call('t.save', { tab: 'notes', row: { title: '긴 메모 0', body }, rid: rid + 0 }, o.T));
-  const list = ok(o.srv.call('t.list', { tab: 'notes' }, o.T)).list; assert.equal(list.length, 4); assert.equal(list[0].body.length, 20000);
+  o.srv.advance(1000); const list = ok(o.srv.call('t.list', { tab: 'notes' }, o.T)).list; assert.equal(list.length, 4); assert.equal(list[0].body.length, 20000);
   o.srv.advance(1000); const n = o.srv.reads; ok(o.srv.call('t.list', { tab: 'notes' }, o.T)); assert.equal(o.srv.reads, n, '큰 목록도 기억에서 읽는다');
   const words = '긴 답'.repeat(20000);   // 답이 100KB 를 넘으면 : 했다는 것만 기억
   o.srv.ctx.LONG = words; o.srv.run("var REAL_ = teacherActions_; teacherActions_ = function () { var a = REAL_(); a['t.send'] = function () { return { x: LONG }; }; return a; }");

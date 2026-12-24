@@ -365,9 +365,6 @@ table.t th { font-size: 13.5px; color: var(--sub); font-weight: 600; background:
 .dayadd { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 .dayadd .quick { margin: 0; }
 @media (min-width: 1024px) { .calcard .cal7 .cell { min-height: 92px; } }
-.tline { display: flex; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); }
-.tline:first-of-type { border-top: 0; }
-.tline > .small { flex: none; width: 52px; padding-top: 1px; }
 .totals.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 /* 위 막대 [앱 설치] : 설치할 수 있을 때만 보임 */
@@ -671,7 +668,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
 /* 홈 : 빈 구멍 없이 */
 .bento.pack { grid-auto-rows: 4px; row-gap: 0; }
 .bento.pack > .memocard { align-self: start; }
-.bento.pack > .memocard.fill { align-self: stretch; margin-bottom: 16px; }
+.bento.pack > .fill { align-self: stretch; margin-bottom: 16px; }
 .bento.pack > .memocard .memopad { min-height: 300px; }
 .tips { display: grid; gap: 16px; margin-top: 16px; }
 .tips:empty { display: none; }
@@ -716,7 +713,6 @@ input[type=file]::file-selector-button { font: inherit; font-size: 15px; font-we
 }
 .setform { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 4px 24px; }
 @media (min-width: 768px) and (max-width: 1279px) { .clst td, .clst th { padding-left: 5px; padding-right: 5px; } .clst .btn.small { padding: 0 9px; font-size: 14px; } .clst td:nth-child(2) b, .clst td:nth-child(6), .clst td:nth-child(9) { white-space: nowrap; } }
-.tline a { display: inline-block; padding: 10px 0; margin: -10px 0; }
 @media (max-width: 599px) { .nbseg .icl .ic { display: none; } }
 
 /* ───────── 1.7.0 (2026-12-22 선생님 요청) ───────── */
@@ -947,8 +943,6 @@ body.lessonopen { overflow: hidden; }
 .lnkgo b { display: block; overflow-wrap: anywhere; }
 .lnkgo:hover b { text-decoration: underline; }
 .lnkgo .small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.memofoot { align-items: center; justify-content: space-between; gap: 8px; }
-.memolinks { flex: none; max-height: 186px; overflow: auto; margin: -4px 0 8px; }
 .stilebox { container-type: inline-size; }
 .stiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @container (min-width: 640px) { .stiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }   /* 칸 너비에 맞게 한 줄 넷 또는 두 줄 둘씩 */
@@ -971,3 +965,37 @@ body.lessonopen { overflow: hidden; }
 @media (max-width: 767px) { .stiles { gap: 8px; } .stile { padding: 10px; gap: 8px; } .stile .small { display: none; } .stile b { font-size: 16px; } }
 /* 아이패드 · PC : 휴일 이름은 늘 날짜 '옆'에서 줄을 바꾼다 (칸이 아주 좁은 휴대폰만 아래로) */
 @media (min-width: 768px) { .cal7 .nline { flex-wrap: nowrap; } .cal7 .nline .n { flex: none; } .cal7 .hol { flex: 0 1 auto; } }
+
+/* 홈 [링크] 칸 : 많이 넣어도 한눈에 (2026-12-24 선생님 요청) */
+.lkhead { display: inline-flex; align-items: center; gap: 4px; }
+.lktiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 8px; }
+.lktile { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 10px; border-radius: var(--r-btn); background: var(--highlight); color: var(--text); text-decoration: none; font-weight: 600; font-size: 15px; line-height: 1.3; min-width: 0; }
+.lktile:hover { background: var(--selected); }
+.lkic { flex: none; width: 26px; height: 26px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--surface); color: var(--main); font-weight: 800; font-size: 14px; }
+.lktile .t { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.bento.pack > .linkcard { align-self: start; }
+.linkcard.fixh > div:last-child, .linkcard.fill > div:last-child { overflow: auto; }
+/* 끌어서 차례를 바꾸는 줄 (하루 일정 · 링크) */
+.slist > .srt { display: flex; align-items: center; padding: 0; }
+.slist > .srt > .row { flex: 1; min-width: 0; }
+.slist .grip { width: 34px; }
+.sorthint { display: flex; align-items: center; gap: 4px; margin: 2px 0 0; }
+.sorthint .ic { width: 16px; height: 16px; flex: none; }
+/* 달력 칸 안에서 끌 때 들어갈 자리 */
+.cal7 .it.ins-b { box-shadow: 0 -3px 0 0 var(--main); }
+.cal7 .it.ins-a { box-shadow: 0 3px 0 0 var(--main); }
+/* 공지 · 알림 안의 걷을 것 */
+.colnew { margin: 0 0 6px; }
+.colh { font-size: 14.5px; color: var(--sub); margin: 14px 0 2px; }
+.readbox { margin-top: 12px; }
+.row .small > .tag + .tag { margin-left: 4px; }
+.readbox > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+/* 학생 · 학부모 홈 (2026-12-24 선생님이 정한 차례) : 폰은 한 줄, 넓은 화면은 두 줄 */
+.homecal .cal7 .cell { min-height: 54px; }
+.hcday { margin-top: 12px; }
+@media (min-width: 1024px) {
+  main:has(> .shome) { max-width: 1180px; }
+  .shome { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+  .shome > .scol > .card:first-child { margin-top: 0; }
+  .homecal .cal7 .cell { min-height: 84px; }
+}
