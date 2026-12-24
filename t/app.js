@@ -748,12 +748,12 @@
     return b ? a + ' | ' + b : a;
   }
   /** 이 화면에서 홈을 어떻게 놓나 : pc(12칸) · mid(아이패드 가로, 12칸) · two(두 줄) · one(휴대폰 한 줄) */
-  function homeDev() { var w = innerWidth; return w < 768 ? 'one' : w < 1024 ? 'two' : w < 1280 ? 'mid' : 'pc'; }
+  function homeDev() { var w = innerWidth; return w < 768 ? 'one' : w < 1024 ? 'two' : UB.pad || w < 1280 ? 'mid' : 'pc'; }   // 13형 아이패드는 가로가 1366 이다
   /** 칸마다 { w, h }. 아이패드 크기를 따로 정하지 않았으면 PC 것을 좁은 화면에 맞게 바꿔 쓴다 */
   function homeSpans(ids, z, dev) {
     var pc = ids.map(function (id) { return z.pc[id] || { w: !id || id === 'subj' ? 12 : id === 'cal' ? 8 : 4, h: 0 }; });
     if (dev === 'pc') return pc;
-    if (dev === 'two') return pc.map(function (x) { return { w: x.w >= 7 ? 12 : 6, h: 0 }; });
+    if (dev === 'two') return (Object.keys(z.mid).length ? homeSpans(ids, z, 'mid') : pc).map(function (x) { return { w: x.w >= 7 ? 12 : 6, h: 0 }; });   // 세로로 들면 두 줄 (아이패드에서 정한 크기를 따른다)
     var mid = [], row = [];
     var close = function () {
       var sum = row.reduce(function (n, x) { return n + x.w; }, 0);
@@ -927,10 +927,23 @@
     var first = r.students || !tipOn('명단') ? null : h('div.card.primary.big#tipRoster', h('div.state', UB.icon('person'), h('div', h('b', '먼저 학생 명단을 넣어 주세요'), h('p', '명단이 있어야 학생이 로그인하고, 출결 · 상담 · 대화를 쓸 수 있습니다.'),
       h('div.btns', h('a.btn', { href: '#students', onclick: function () { tipSet('명단', false); } }, '학생 명단 넣기'), h('button.btn.ghost.nomore', { type: 'button', onclick: function () { tipClose('명단', first); } }, '다시 안 보기')))));
     page(first, bento, h('div.tips', myPushCard(), installTip()),
-      h('div.homefoot', cached ? h('p.small.sys', UB.icon('info'), ' 저장해 둔 내용 · 새 내용을 받는 중') : h('p.small.sys', UB.icon('ok'), ' 서버 연결 정상 · ' + new Date().toTimeString().slice(0, 5) + ' 확인'),
+      h('div.homefoot', cached ? h('p.small.sys', UB.icon('info'), ' 저장해 둔 내용 · 새 내용을 받는 중') : h('p.small.sys', UB.icon('ok'), ' 서버 연결 정상 · ' + new Date().toTimeString().slice(0, 5) + ' 확인'), verLink(),
       h('p.small.homeedit', h('a', { href: '#settings/home' }, UB.icon('set'), ' 홈 꾸미기'))));
     homeCal();
     pack(bento, homeSizes());
+  }
+  /** 이 기기의 화면 번호 · 새 버전 확인 (2026-12-24 선생님 요청 : 고친 것을 바로 볼 수 있게) */
+  function verLink() {
+    var num = h('span'), b = h('button.linkbtn', { type: 'button', onclick: function () {
+      b.disabled = true;
+      UB.swCheck().then(function (more) {
+        if (more) return UB.toast('새 버전을 받고 있습니다. 다 받으면 저절로 바뀝니다');
+        b.disabled = false;
+        UB.toast('지금이 가장 새 버전입니다');
+      }, function () { b.disabled = false; UB.toast('확인하지 못했습니다. 인터넷 연결을 봐 주세요', true); });
+    } }, '새 버전 확인');
+    UB.swVer().then(function (v) { if (v) num.textContent = '화면 ' + v + ' · '; });
+    return h('p.small.ver', num, b);
   }
   /** 다가오는 일정 (2026-12-22 선생님 요청) : 날이 지난 할 일 → 오늘 → 가까운 것부터. noOff : 휴일은 빼기 (2026-12-24) */
   function soonList(r, today, noOff) {
@@ -3809,7 +3822,7 @@
     quickBox.appendChild(h('h3.olh', '빠른 실행에 넣을 것'));
     quickBox.appendChild(orderList(quicks, function () { changed(); drawView(); }));
 
-    var devs = can ? h('div.calmode', { role: 'group', 'aria-label': '미리보기 화면' }, [['pc', 'PC'], ['mid', '아이패드 (가로)']].map(function (d) {
+    var devs = can ? h('div.calmode', { role: 'group', 'aria-label': '미리보기 화면' }, [['pc', 'PC'], ['mid', '아이패드']].map(function (d) {
       var b = h('button' + (view.dev === d[0] ? '.on' : ''), { type: 'button', 'aria-pressed': String(view.dev === d[0]), onclick: function () {
         view.dev = d[0];
         items = lists[view.dev]; sel = null;

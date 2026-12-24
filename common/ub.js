@@ -255,7 +255,7 @@
   };
   /**
    * 앱 파일 기억(서비스 워커)을 켠다. 새 판이 올라가면 :
-   *  · 탭을 오래 켜 두어도 30분마다 · 다시 볼 때마다 새 판이 있는지 묻고
+   *  · 앱을 켜 두어도 5분마다 · 다시 볼 때마다 · 인터넷이 돌아올 때마다 새 판이 있는지 묻고 ([새 버전 확인]을 누르면 바로)
    *  · 새 판이 깔리면 한 번 저절로 새로 고친다 (글을 쓰는 중이면 위에 띠를 보이고, 누르면 새로 고침)
    */
   UB.swStart = function () {
@@ -273,11 +273,49 @@
       bar.onclick = function () { location.reload(); };
     });
     sw.addEventListener('message', function (e) { if (e.data && e.data.go) location.hash = e.data.go.replace(/^[^#]*/, ''); });
-    sw.register('sw.js').then(function (reg) {
-      var check = function () { reg.update().catch(function () {}); };
-      setInterval(check, 30 * 60000);
-      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
+    setTimeout(heal, 60000);
+    sw.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+      var last = Date.now();
+      var check = function () {
+        if (document.visibilityState !== 'visible' || Date.now() - last < 15000) return;
+        last = Date.now();
+        reg.update().catch(function () {});
+      };
+      setInterval(check, 5 * 60000);
+      document.addEventListener('visibilitychange', check);
+      ['pageshow', 'focus', 'online'].forEach(function (n) { addEventListener(n, check); });
     }).catch(function () {});
+  };
+  /** 새 판이 깔리고 1분 뒤 한 번만 : 파일을 다시 견주어 본다 (올리는 바로 그 순간에 받아서 예전 파일이 섞였을 때를 위해) */
+  function heal() {
+    var K = 'uriban:' + UB.APP + ':heal';
+    UB.swVer().then(function (v) {
+      if (!v || localStorage.getItem(K) === String(v)) return null;
+      return caches.open('uriban-' + UB.APP + '-v' + v).then(function (c) {
+        return c.keys().then(function (l) {
+          return Promise.all(l.map(function (q) {
+            var u = new URL(q.url); u.search = '?fresh=1';
+            return fetch(u.href, { cache: 'no-cache' }).then(function (r) { return r.ok ? c.put(q, r) : null; });
+          }));
+        });
+      }).then(function () { localStorage.setItem(K, String(v)); });
+    }).catch(function () { /* 다음에 열 때 다시 */ });
+  }
+  /** 새 판이 있는지 바로 묻는다 → true : 받는 중 (다 받으면 저절로 새로 고친다) · false : 지금이 가장 새 판 */
+  UB.swCheck = function () {
+    if (!('serviceWorker' in navigator)) return Promise.resolve(false);
+    return navigator.serviceWorker.getRegistration().then(function (reg) {
+      if (!reg) return false;
+      return reg.update().then(function (r) { r = r || reg; return !!(r.installing || r.waiting); });
+    });
+  };
+  /** 이 기기에 깔린 화면 번호 (sw.js 의 cache 번호) */
+  UB.swVer = function () {
+    if (!self.caches) return Promise.resolve('');
+    return caches.keys().then(function (l) {
+      var n = l.map(function (k) { var m = new RegExp('^uriban-' + UB.APP + '-v(\\d+)$').exec(k); return m ? +m[1] : 0; });
+      return Math.max.apply(null, n.concat(0)) || '';
+    }).catch(function () { return ''; });
   };
   /** 새 내용이 왔는데 쓰는 중이면 : 위에 [새 내용 보기] 띠 */
   UB.newer = function (fn) {
@@ -468,6 +506,8 @@
   /** 지금 서울 시각 'YYYY-MM-DD HH:mm:ss' */
   UB.nowSec = function () { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 19).replace('T', ' '); };
   UB.coarse = !!(self.matchMedia && matchMedia('(pointer: coarse)').matches);
+  /** 아이패드 · 안드로이드 태블릿 (아이패드 사파리는 스스로를 맥이라고 한다). 손가락이 되는 윈도 노트북은 아니다 */
+  UB.pad = navigator.maxTouchPoints > 1 && (/iPad|Macintosh/.test(navigator.userAgent) || (/Android/.test(navigator.userAgent) && !/Mobile/.test(navigator.userAgent)));
   /* 글자 · 링크 · 그림을 끌지 않게 (2026-12-22 선생님 요청) : 글 칸 안에서는 그대로 */
   if (typeof document !== 'undefined') document.addEventListener('dragstart', function (e) {
     var t = e.target && e.target.nodeType === 3 ? e.target.parentNode : e.target;

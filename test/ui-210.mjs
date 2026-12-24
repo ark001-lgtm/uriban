@@ -124,7 +124,7 @@ if (!ONLY || ONLY === '아이패드') {
   await p.evaluate(() => { location.hash = '#home'; }); await p.waitForSelector('.stile'); await p.setViewportSize(TALL); await p.waitForTimeout(400); check((await home(p))[0] === 'subj' && await overlap(p, '.bento > .card') === 0, '세로로 돌려도'); await shot(p, 'c3-홈-아이패드세로');
   await p.setViewportSize(PC); check(await until(async () => (await home(p))[0] === 'cal'), '넓은 화면이 되면 PC 차례로'); await p.setViewportSize(IPAD); check(await until(async () => (await home(p))[0] === 'subj'), '다시 좁아지면 아이패드 차례로');
   // 아이패드 차례만 바꾸기
-  await p.goto(HH + 't/#settings/home'); await p.waitForSelector('.pv .calcard .cell'); check(await p.locator('.pvtop button.on').innerText() === '아이패드 (가로)', '아이패드에서는 아이패드 미리보기부터');
+  await p.goto(HH + 't/#settings/home'); await p.waitForSelector('.pv .calcard .cell'); check(await p.locator('.pvtop button.on').innerText() === '아이패드', '아이패드에서는 아이패드 미리보기부터');
   await p.locator('#home .olist li', { hasText: '최근 공지' }).first().locator('input').uncheck(); await p.click('button:has-text("홈 저장")'); check(await until(() => /-최근 공지/.test(val(o, '홈 칸 아이패드')) && !/-최근 공지/.test(val(o, '홈 칸'))), '아이패드 칸만 바뀜 (' + val(o, '홈 칸 아이패드') + ')'); await end(p, '아이패드 홈');
   p = await open(o.srv, 't', PC, '#home', o.T); await p.waitForSelector('.stile'); check((await home(p)).includes('notices') && (await home(p))[0] === 'cal', 'PC 홈은 그대로');
   // 기능을 끄면 바로가기도 없다

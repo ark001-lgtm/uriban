@@ -16,19 +16,22 @@ self.addEventListener('activate', function (e) {
 });
 
 // 앱 화면 파일(글자 · 버튼 · 모양)은 기기에 둔 것을 바로 쓴다 → 인터넷을 기다리지 않고 열린다.
-// 뒤에서 몰래 새것을 받아 두어, 바뀐 것은 다음에 열 때 보인다. (화면을 고치면 sw.js 의 cache 번호를 올려 한꺼번에 바꾼다)
+// 화면을 고치면 sw.js 의 cache 번호를 올려 한꺼번에 바꾼다. 여기서 파일을 뒤에서 다시 받지 않는다 :
+// 예전 판이 하던 일이 끝나야 새 판이 켜지므로, 뒤에서 받는 일이 있으면 그만큼 업데이트가 늦어진다. (제대로 받았는지는 ub.js 의 heal 이 한 번 본다 : ?fresh)
 self.addEventListener('fetch', function (e) {
   var url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (e.request.method !== 'GET' || url.origin !== self.location.origin || url.searchParams.has('fresh')) return;
   if (url.pathname.indexOf('/class/') === 0) return;   // 수업 자료 목록 : 늘 새것 (수업 화면은 /class/ 의 도우미가 맡는다)
   e.respondWith(caches.open(C.cache).then(function (c) {
     return c.match(e.request, { ignoreSearch: true }).then(function (hit) {
-      var net = fetch(e.request.url, { cache: 'no-cache' }).then(function (res) {
-        if (res.ok) c.put(e.request, res.clone());
-        return res;
-      });
-      if (hit) { e.waitUntil(net.catch(function () {})); return hit; }
-      return net.catch(function () { return caches.match(e.request, { ignoreSearch: true }); });
+      var net = function () {
+        return fetch(e.request.url, { cache: 'no-cache' }).then(function (res) {
+          if (res.ok) c.put(e.request, res.clone());
+          return res;
+        });
+      };
+      if (hit) return hit;
+      return net().catch(function () { return caches.match(e.request, { ignoreSearch: true }); });
     });
   }));
 });
