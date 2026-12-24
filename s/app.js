@@ -652,7 +652,7 @@
         left.appendChild(UB.monthCells(ym, { day: calDay, word: '눌러서 보기', pick: pick,
           off: function (d) { return (byDay[d] || []).some(function (e) { return e.off; }); },
           items: function (d) { return (byDay[d] || []).map(function (e) {
-            return { label: (e.time ? e.time.replace(/^0/, '') + ' ' : '') + e.title, cls: e.kind === '학교' ? 'sch' : e.kind === '상담' ? 'cns' : 'cls', open: function () { if (calDay !== d) pick(d); } };
+            return { off: e.off, label: (e.time ? e.time.replace(/^0/, '') + ' ' : '') + e.title, cls: e.kind === '학교' ? 'sch' : e.kind === '상담' ? 'cns' : 'cls', open: function () { if (calDay !== d) pick(d); } };
           }); } }));
         left.appendChild(h('p.small.legend', off('classcal') ? null : h('span.it.cls', '우리 반'), h('span.it.sch', '학교'),
           r.events.some(function (e) { return e.kind === '상담'; }) ? h('span.it.cns', '내 상담') : null, ' 날을 누르면 그날 일정이 보여요'));

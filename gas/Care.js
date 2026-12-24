@@ -96,6 +96,7 @@ function tOne_(req) {
   rows_('notices').filter(function (n) { return n.ack && noticeLive_(n); }).sort(byTimeDesc_).forEach(function (n) {
     noticeRoles_(n).forEach(function (r) {
       var w = r === 'p' ? '학부모' : '학생';
+      if (p.k && r === 'p') return;   // 수업 학생은 학부모 연결이 없다
       if (targetOk_(n, { r: p.k ? 'k' : r, sid: p.sid, ku: p.k ? ku : null }) && !ans[n.id + '|' + w]) out.asks.push({ id: n.id, title: n.title, who: w, ack: n.ack, at: noticeTime_(n) });
     });
   });

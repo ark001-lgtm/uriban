@@ -833,6 +833,10 @@ body.sizing, body.sizing * { -webkit-user-select: none !important; user-select: 
 .whobox .small { margin: 8px 0 0; }
 .pickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 0 4px; }
 .pickbar .seg { margin: 0; }
+.pgroups { margin: 8px 0 2px; background: var(--line); border-radius: 22px; }
+.pfind { flex: 1 1 180px; max-width: 280px; margin: 0; min-height: 40px; }
+.phead { margin: 10px 0 0; font-size: 13.5px; font-weight: 700; color: var(--muted); }
+.peoplep .qpills:first-child { margin-top: 8px; }
 .qpill .small { font-weight: 400; }
 a.qpill { text-decoration: none; display: inline-flex; align-items: center; }
 .subjp .qpill, .peoplep .qpill { min-height: 44px; border-radius: 22px; }
@@ -918,3 +922,44 @@ a.lgo:hover { background: var(--soft); }
 /* 휴대폰을 세로로 들면 수업 화면 안의 [목록]이 너무 작다 : 바깥 닫기 단추를 그대로 보인다 */
 @media (max-width: 700px) and (orientation: portrait) { #lessonbox .lclose[hidden] { display: inline-flex !important; } }
 body.lessonopen { overflow: hidden; }
+
+/* ───────── 2026-12-24 : 달력 굵게 · 휴일은 날짜 옆 · 링크 · 교과 업무 ───────── */
+.cal7 button.it { font-weight: 700; }
+.cal7 .cell .n { font-weight: 800; }
+.cal7 .nline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; min-width: 0; }
+.cal7 .hol { border: 0; background: none; padding: 0; margin: 0; font: inherit; font-size: 13.5px; line-height: 1.35; font-weight: 700; color: var(--bad); text-align: left; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.cal7 button.hol { cursor: pointer; }
+.cal7 button.hol:hover { text-decoration: underline; }
+@media (max-width: 1279px) { .cal7 .hol { font-size: 12.5px; letter-spacing: -.02em; } }
+@media (max-width: 767px) { .cal7 .hol { font-size: 11px; line-height: 1.25; letter-spacing: -.05em; } }
+.lnk { display: flex; align-items: center; gap: 4px; }
+.lnkgo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 48px; color: var(--text); text-decoration: none; }
+.lnkgo .ic { flex: none; width: 20px; height: 20px; color: var(--main); }
+.lnkgo .t { min-width: 0; display: block; }
+.lnkgo b { display: block; overflow-wrap: anywhere; }
+.lnkgo:hover b { text-decoration: underline; }
+.lnkgo .small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memofoot { align-items: center; justify-content: space-between; gap: 8px; }
+.memolinks { flex: none; max-height: 186px; overflow: auto; margin: -4px 0 8px; }
+.stilebox { container-type: inline-size; }
+.stiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@container (min-width: 640px) { .stiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }   /* 칸 너비에 맞게 한 줄 넷 또는 두 줄 둘씩 */
+.stile { display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 12px 14px; border-radius: var(--r-btn); background: var(--highlight); color: var(--text); text-decoration: none; }
+.stile:hover { background: var(--selected); }
+.stile .t { min-width: 0; }
+.stile b { display: block; font-size: 17px; }
+.stile .small { display: block; }
+.smore { margin-top: 12px; }
+.smore .qpills { margin: 0; }
+.smore .qpill { min-height: 44px; border-radius: 22px; padding: 5px 16px; }
+.srecent { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 16px; margin-top: 6px; }
+.srecent:empty { display: none; }
+.srecent .row { gap: 8px; min-height: 44px; color: inherit; text-decoration: none; }
+.srecent .row b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srecent .row .small { flex: none; }
+.soonn { flex-wrap: wrap; }
+.soonn .calmode { margin: 0; }
+@media (min-width: 1024px) { .linkgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; } .list.linkgrid > li { border-top: 0; } }
+@media (max-width: 767px) { .stiles { gap: 8px; } .stile { padding: 10px; gap: 8px; } .stile .small { display: none; } .stile b { font-size: 16px; } }
+/* 아이패드 · PC : 휴일 이름은 늘 날짜 '옆'에서 줄을 바꾼다 (칸이 아주 좁은 휴대폰만 아래로) */
+@media (min-width: 768px) { .cal7 .nline { flex-wrap: nowrap; } .cal7 .nline .n { flex: none; } .cal7 .hol { flex: 0 1 auto; } }

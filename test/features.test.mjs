@@ -140,3 +140,19 @@ test('교과 업무 미리 열기 : 세 앱 링크를 한 번에, 우리 반 모
   no(srv.call('t.schoolAll', {}, kim), /선생님만/);
   assert.deepEqual(srv.errors, []);
 });
+
+test('메모의 링크 (12-24) : 인터넷 주소만 저장, 글만 고치면 주소는 그대로, 선생님만', () => {
+  const { srv, T } = readyClass();
+  const n = ok(srv.call('t.save', { tab: 'notes', row: { title: '채점표', url: ' https://example.com/a?b=1 ' } }, T)).row;
+  assert.equal(n.url, 'https://example.com/a?b=1'); assert.equal(n.title, '채점표');
+  assert.equal(ok(srv.call('t.save', { tab: 'notes', row: { id: n.id, title: '새 이름' } }, T)).row.url, 'https://example.com/a?b=1', '주소를 안 보내면 그대로');
+  assert.equal(ok(srv.call('t.save', { tab: 'notes', row: { title: '그냥 메모', body: 'x' } }, T)).row.url, '');
+  for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'example.com', 'https://a b', 'https://a"onclick', 'file:///c:/x', 'https://' + 'a'.repeat(2100)]) no(srv.call('t.save', { tab: 'notes', row: { title: 'x', url: bad } }, T));
+  assert.equal(ok(srv.call('t.list', { tab: 'notes' }, T)).list.length, 2, '잘못된 주소는 하나도 저장되지 않음');
+  // 예전 시트(링크 칸이 없던 메모 표)에도 칸이 저절로 생긴다
+  const o = readyClass(), sh = o.srv.book().getSheetByName('메모');
+  sh.data = [sh.data[0].filter((x) => x !== '링크'), ...sh.data.slice(1)];
+  const m = ok(o.srv.call('t.save', { tab: 'notes', row: { title: '옛 시트', url: 'https://example.org' } }, o.T)).row;
+  assert.equal(ok(o.srv.call('t.list', { tab: 'notes' }, o.T)).list.find((x) => x.id === m.id).url, 'https://example.org');
+  assert.equal(o.srv.book().getSheetByName('메모').data[0].includes('링크'), true);
+});

@@ -347,7 +347,7 @@ function meOf_(who) {
   if (who.r !== 't') me.chatNew = chatNew_(who);
   me.meal = on_(c['급식 보이기']) && feat_('meal');
   me.off = featOff_();
-  if (who.r === 't') { me.homeCards = str_(c['홈 칸'], 300); me.homeSize = str_(c['홈 크기'], 400); me.quick = str_(c['빠른 실행'], 400); me.menuItems = str_(c['메뉴 칸'], 400); me.inbox = inboxOn_(); me.tipsOff = str_(c['닫은 홈 안내'], 100); me.acadOff = acadOff_(); }
+  if (who.r === 't') { me.homeCards = str_(c['홈 칸'], 300); me.homePad = str_(c['홈 칸 아이패드'], 300); me.soon = str_(c['다가오는 일정'], 40); me.homeSize = str_(c['홈 크기'], 400); me.quick = str_(c['빠른 실행'], 400); me.menuItems = str_(c['메뉴 칸'], 400); me.inbox = inboxOn_(); me.tipsOff = str_(c['닫은 홈 안내'], 100); me.acadOff = acadOff_(); }
   return me;
 }
 

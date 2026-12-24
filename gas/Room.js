@@ -37,11 +37,29 @@ function targetWord_(t) {
   var s = subjTarget_(t), k = pickTarget_(t);
   return k ? '고른 ' + PICK_WORD_[k.who].replace('·', ' · ') + ' ' + k.sids.length + '명' : s ? s.join(' · ') + ' 수업' : t || '전체';
 }
+/** 골라서 보낼 수 있는 학생 : 우리 반 명단, 없으면 수업을 듣는 학생(교과 앱 계정, k). 전출 · 자퇴한 학생은 null (2026-12-24 : 우리 반만 고를 수 있던 것) */
+function anyOne_(sid) {
+  var st = student_(sid), u = null;
+  if (st) return { sid: st.sid, no: st.no, name: st.name, k: false };
+  if (person_(sid) || !schoolOn_()) return null;
+  try { u = schoolUser_(sid); } catch (e) { console.error('수업 학생 찾기', e); }
+  return u ? { sid: u.sid, no: 0, name: u.name, k: true } : null;
+}
+/** 학번 목록 → 고를 수 있는 학생만 (겹치면 한 번). 우리 반 번호 차례, 그다음 학번 차례 */
+function anyPeople_(sids) {
+  var seen = {}, out = [];
+  (Array.isArray(sids) ? sids : []).slice(0, 500).forEach(function (x) {
+    x = str_(x, 20);
+    var p = seen[x] ? null : anyOne_(x);
+    seen[x] = 1;
+    if (p) out.push(p);
+  });
+  return out.sort(function (a, b) { return a.k !== b.k ? (a.k ? 1 : -1) : a.k ? (a.sid < b.sid ? -1 : 1) : a.no - b.no; });
+}
 /** 선생님이 보낸 공지 대상 { target, pick : { who, sids } } → 시트에 적을 말 */
 function noticeTarget_(n) {
   if (n.pick) {
-    var seen = {};
-    var sids = (Array.isArray(n.pick.sids) ? n.pick.sids : []).map(function (x) { return str_(x, 20); }).filter(function (x) { if (seen[x] || !student_(x)) return false; seen[x] = 1; return true; });
+    var sids = anyPeople_(n.pick.sids).filter(function (p) { return !(p.k && n.pick.who === 'p'); }).map(function (p) { return p.sid; });   // 수업 학생은 학부모 연결이 없다
     if (!sids.length) fail_('공지를 받을 학생을 골라 주세요.');
     return '고름 ' + (PICK_WORD_[n.pick.who] || PICK_WORD_.s) + ':' + sids.join(',');
   }
@@ -97,7 +115,7 @@ function subjPeople_(subs) {
 /** 그 공지를 받는 학생들 */
 function noticePeople_(n) {
   var subs = subjTarget_(n.target), pick = pickTarget_(n.target);
-  if (pick) return roster_().filter(function (s) { return pick.sids.indexOf(s.sid) >= 0; }).map(function (s) { return { sid: s.sid, no: s.no, name: s.name, k: false }; });
+  if (pick) return anyPeople_(pick.sids);
   return subs ? subjPeople_(subs) : roster_().map(function (s) { return { sid: s.sid, no: s.no, name: s.name, k: false }; });
 }
 /** 그 공지를 받는 쪽 : 학생(s) · 학부모(p) */
@@ -111,7 +129,7 @@ function targetOk_(n, who) {
   var r = who.r;
   if (r === 't') return true;
   var t = n.target || '전체', subs = subjTarget_(t), pick = pickTarget_(t);
-  if (pick) return pick.who.indexOf(r) >= 0 && pick.sids.indexOf(who.sid) >= 0;   // 학번 + 이름으로 들어온 학부모('q')에게는 보이지 않는다
+  if (pick) return pick.who.indexOf(r === 'k' ? 's' : r) >= 0 && pick.sids.indexOf(who.sid) >= 0;   // 학번 + 이름으로 들어온 학부모('q')에게는 보이지 않는다
   if (subs) return hears_(who, subs);
   if (r === 'k') return false;   // 수업만 듣는 학생은 과목별 공지만
   if (t === '학생') return r === 's';
@@ -206,7 +224,9 @@ function calendar_(req, who) {
   var from = isDay_(req.from) ? req.from : today_();
   var to = isDay_(req.to) ? req.to : addDays_(from, 30);
   if (to < from) to = from;
-  if (addDays_(from, 62) < to) to = addDays_(from, 62);
+  var own = who.r === 't' && req.own === true;   // 교무수첩 [일정] : 학교 일정 없이 내 것만, 1년 앞까지 (먼 날짜에 넣은 것도 보이게)
+  var far = addDays_(from, own ? 400 : 62);
+  if (far < to) to = far;
   var classOn = feat_('classcal');
   var events = rows_('events').filter(function (e) {
     if (!isDay_(e.date) || e.done === 'O') return false;   // 완료한 일정은 달력에서 빠진다 (교무수첩 [완료]에 남음)
@@ -224,7 +244,7 @@ function calendar_(req, who) {
   if (who.r === 't' && feat_('counsel')) events = events.concat(counselEvents_(from, to));
   if ((who.r === 's' || who.r === 'p') && !req.home && feat_('counsel')) events = events.concat(myCounselEvents_(who, from, to));   // 홈에는 [상담 예약] 칸이 따로 있다
   var out = { from: from, to: to };
-  try {
+  if (!own) try {
     neisEvents_(from, to).forEach(function (e) { 
       var o = { date: e.date, title: e.title, body: e.body, kind: '학교', off: e.off };
       if (who.r === 't') { o.nk = e.nk; if (e.fixed) o.fixed = true; }

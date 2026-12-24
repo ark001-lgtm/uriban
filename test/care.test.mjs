@@ -217,6 +217,27 @@ test('과목별 공지 : 그 과목을 듣는 학생(우리 반 · 수업만)에
   assert.deepEqual(srv.errors, []);
 });
 
+test('학생 골라서 : 우리 반이 아니라 수업만 듣는 학생도 고를 수 있다 (공지 · 알림 · 읽음 표 · 다시 알림)', () => {
+  const { srv, T, S, P } = all();
+  const s1 = S('20301'), p1 = P('20301'), k = kLogin(srv, '10101', 'k-pass-123'), k2 = kLogin(srv, '10102', '1234');
+  const dk = sub(srv, k), d1 = sub(srv, s1);
+  const n = ok(srv.call('t.noticeSave', { notice: { title: '보충 안내', body: '내용', pick: { who: 'sp', sids: ['10101', '20301', '77777'] }, important: true, ack: '확인' } }, T)).notice;
+  assert.equal(n.to, '고른 학생 · 학부모 2명');
+  const titles = (tok) => ok(srv.call('notices', {}, tok)).list.map((x) => x.title).join();
+  assert.equal(titles(k), '보충 안내'); assert.equal(titles(s1), '보충 안내'); assert.equal(titles(p1), '보충 안내'); assert.equal(titles(k2), '', '고르지 않은 수업 학생에게는 안 보임');
+  no(srv.call('notice', { id: n.id }, k2), /없거나/);
+  assert.equal(inboxOf(srv, dk).length, 1); assert.equal(inboxOf(srv, d1).length, 1);
+  assert.doesNotMatch(JSON.stringify(ok(srv.call('notice', { id: n.id }, k))), /20301|고름 학생/, '다른 학생의 학번이 없음');
+  ok(srv.call('answer', { id: n.id, answer: '확인' }, k));
+  const st = ok(srv.call('t.noticeStatus', { id: n.id }, T)); assert.deepEqual(st.people.map((x) => [x.sid, x.k]), [['20301', false], ['10101', true]]); assert.equal(st.people[1].s.answer, '확인'); assert.equal(st.people[1].sDev, 1);
+  assert.equal(ok(srv.call('t.remind', { id: n.id }, T)).people, 2, '수업 학생은 답했고, 하나와 하나 학부모만 남음');
+  // 알림만 보내기
+  const r = ok(srv.call('t.send', { to: 'pick', sids: ['10101', '10102', '20301'], who: 'sp', body: '교무실로' }, T));
+  assert.equal(r.sent, 2); assert.match(inboxOf(srv, dk)[0], /교무실로/); assert.equal(r.noDevice.length, 2); assert.ok(r.noDevice.some((x) => /하나 학부모/.test(x)));
+  no(srv.call('t.send', { to: 'pick', sids: ['10101'], who: 'p', body: 'x' }, T), /학부모 연결이 없습니다/);
+  assert.deepEqual(ok(srv.call('t.one', { sid: '10101' }, T)).asks, []); assert.deepEqual(srv.errors, []);
+});
+
 test('공지 대상 고르기 : 고른 학생 · 학부모에게만 보이고, 누구를 골랐는지는 선생님만 안다', () => {
   const { srv, T, S, P } = all();
   const s1 = S('20301'), s2 = S('20302'), s3 = S('20303'), p1 = P('20301'), p2 = P('20302'), k = kLogin(srv, '10101', 'k-pass-123');
@@ -224,6 +245,7 @@ test('공지 대상 고르기 : 고른 학생 · 학부모에게만 보이고, �
   const d1 = sub(srv, s1), d3 = sub(srv, s3), dp = sub(srv, p1), dq = sub(srv, q1);
   no(srv.call('t.noticeSave', { notice: { title: 'x', pick: { who: 's', sids: [] } } }, T), /받을 학생/);
   no(srv.call('t.noticeSave', { notice: { title: 'x', pick: { who: 's', sids: ['99999'] } } }, T), /받을 학생/);
+  no(srv.call('t.noticeSave', { notice: { title: 'x', pick: { who: 'p', sids: ['10101'] } } }, T), /받을 학생/);   // 수업 학생은 학부모 연결이 없다
   const n = ok(srv.call('t.noticeSave', { notice: { title: '둘만', body: '내용', pick: { who: 's', sids: ['20301', '20302', '20301', '99999'] }, important: true, ack: '확인' } }, T)).notice;
   assert.equal(n.to, '고른 학생 2명');
   ok(srv.call('t.noticeSave', { notice: { title: '하나네', body: '상담 안내', pick: { who: 'sp', sids: ['20301'] }, important: true } }, T));

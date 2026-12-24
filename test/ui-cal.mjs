@@ -63,7 +63,7 @@ async function open(kind, size, token, touch) {
 const shot = (page, n) => page.screenshot({ path: path.join(OUT, n + '.png') });
 const cell = (d) => `.cell[data-day="${d}"]`;
 const mid = async (page, sel) => { let b = null; for (let i = 0; i < 20 && !b; i++) { b = await page.locator(sel).first().boundingBox(); if (!b) await page.waitForTimeout(50); } /* 다시 그려지는 순간이면 한 번 더 */ return [b.x + b.width / 2, b.y + b.height / 2]; };
-const has = (page, d, t) => page.locator(cell(d) + ' .it', { hasText: t }).count();
+const has = (page, d, t) => page.locator(cell(d) + ' :is(.it, .hol)', { hasText: t }).count();
 async function mouseDrag(page, from, to, stop) {
   const [x, y] = await mid(page, from), [a, b] = await mid(page, to);
   await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 10, y + 4); await page.mouse.move((x + a) / 2, (y + b) / 2, { steps: 4 }); await page.mouse.move(a, b, { steps: 4 });
@@ -82,7 +82,7 @@ const jobs = {
     check(await color(page, cell('2027-03-01') + ' .n') === RED, '쉬는 날(삼일절) 날짜가 빨간색');
     check(await color(page, cell('2027-03-07') + ' .n') === RED && await color(page, cell('2027-03-06') + ' .n') === BLUE, '일요일 빨간색 · 토요일 파란색');
     check(await color(page, cell('2027-03-13') + ' .n') === RED, '토요일과 겹친 쉬는 날(개교기념일)도 빨간색');
-    check(await page.locator(cell('2027-03-01') + ' .it').count() === 1, '삼일절은 하나만');
+    check(await page.locator(cell('2027-03-01') + ' .hol').count() === 1 && await page.locator(cell('2027-03-01') + ' .it:has-text("삼일절")').count() === 0, '삼일절은 하나만, 날짜 옆에');
     check(await has(page, '2027-03-24', '봄방학 시작') === 1 && await page.locator('.cell .it:has-text("봄방학")').count() === 1, '방학은 시작 날에만 (3월)');
     check(await color(page, cell('2027-03-25') + ' .n') !== RED, '방학 평일은 빨갛지 않음');
     await shot(page, 'c1-홈-달력-PC');
@@ -147,9 +147,9 @@ const jobs = {
     check(await until(async () => await has(page, '2027-03-03', '하루 늦춤') === 1 && await has(page, '2027-03-02', '개학식') === 0), '나이스 일정 고치기 : 다른 날 · 이름');
     check(await until(async () => await color(page, cell('2027-03-03') + ' .n') === RED), '쉬는 날로 바꾸면 날짜가 빨간색');
     check(await until(() => S(srv.call('calendar', { from: '2027-03-01', to: '2027-03-31' }, kim)).events.some((e) => e.title === '개학식 (하루 늦춤)' && e.off)), '학생 달력에도 고친 대로');
-    await page.click(cell('2027-03-03') + ' .it:has-text("하루 늦춤")'); await page.click('.modal button:has-text("원래대로")');
+    await page.click(cell('2027-03-03') + ' .hol:has-text("하루 늦춤")'); await page.click('.modal button:has-text("원래대로")');
     check(await until(async () => await has(page, '2027-03-02', '개학식') === 1 && await has(page, '2027-03-03', '하루 늦춤') === 0), '[원래대로]');
-    await page.click(cell('2027-03-13') + ' .it:has-text("개교기념일")'); await page.click('.modal button:has-text("달력에서 빼기")');
+    await page.click(cell('2027-03-13') + ' .hol:has-text("개교기념일")'); await page.click('.modal button:has-text("달력에서 빼기")');
     check(await until(async () => await has(page, '2027-03-13', '개교기념일') === 0 && !S(srv.call('calendar', { from: '2027-03-01', to: '2027-03-31' }, kim)).events.some((e) => e.title === '개교기념일')), '[달력에서 빼기] : 학생에게도 빠짐');
     await page.goto('https://app.test/uriban/t/#todos/done'); await page.waitForSelector('text=개교기념일');
     await shot(page, 'c6-완료한일-PC');
@@ -190,15 +190,15 @@ const jobs = {
   },
   async 폰과학생() {
     const page = await open('t', { width: 390, height: 844 }, T, true);
-    await page.goto('https://app.test/uriban/t/#home'); await page.waitForSelector(cell('2027-03-01') + ' .it');
+    await page.goto('https://app.test/uriban/t/#home'); await page.waitForSelector(cell('2027-03-01') + ' .hol');
     await shot(page, 'c8-홈-폰');
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '폰 : 옆으로 넘치지 않음');
     await page.context().close();
     const st = await open('s', { width: 390, height: 844 }, kim, true);
-    await st.goto('https://app.test/uriban/s/#cal'); await st.waitForSelector(cell('2027-03-01') + ' .it:has-text("삼일절")');
+    await st.goto('https://app.test/uriban/s/#cal'); await st.waitForSelector(cell('2027-03-01') + ' .hol:has-text("삼일절")');
     check(/캘린더/.test(await st.innerText('#nav')) && !/일정/.test(await st.innerText('#nav')), '학생 메뉴 : [일정] 대신 [캘린더]');
     check(await st.locator('.cal7 .cell[data-day]').count() === 31, '학생 캘린더 : 한 달 칸 (3월 31칸)');
-    check(await st.locator('.cal7 .it:has-text("삼일절")').count() === 1, '학생 : 삼일절 하나만');
+    check(await st.locator('.cal7 .hol:has-text("삼일절")').count() === 1, '학생 : 삼일절 하나만 (날짜 옆)');
     check(await st.locator(cell('2027-03-01') + ' .n').evaluate((e) => getComputedStyle(e).color) === RED, '학생 : 쉬는 날 날짜가 빨간색');
     check(await st.locator('.cal7 .it:has-text("생기부 마감")').count() === 0, '학생 : 선생님만 보는 일정은 없음');
     check(/3월 남은 일정/.test(await st.innerText('.dayside')) && !/삼일절/.test(await st.innerText('.dayside')), '이달은 지난 일정을 뺀 남은 일정');
@@ -207,18 +207,18 @@ const jobs = {
     check(/3월 10일/.test(await st.innerText('.dayside')) && /독서 주간/.test(await st.innerText('.dayside')), '날을 누르면 그날 일정 (여러 날짜리도)');
     check(await st.locator('.dayside .card').first().evaluate((e) => { const b = e.getBoundingClientRect(), n = document.getElementById('nav').getBoundingClientRect(); return b.top >= 0 && b.bottom <= n.top + 1; }), '폰 : 고른 날의 일정이 아래 메뉴에 가리지 않음');
     await shot(st, 'c10-학생-캘린더-고른날-폰');
-    await st.click(cell('2027-03-01') + ' .it');
+    await st.click(cell('2027-03-01') + ' .hol');
     check(/삼일절/.test(await st.innerText('.dayside')) && /쉬는 날/.test(await st.innerText('.dayside')), '일정을 눌러도 그날 일정이 보임');
     await st.click('text=이달 전체'); check(/남은 일정/.test(await st.innerText('.dayside')), '[이달 전체]로 돌아감');
     await st.click('.calhead [data-mv="1"]'); await st.waitForSelector(cell('2027-04-09') + ' .it');
     check(/4월 일정/.test(await st.innerText('.dayside')) && await st.locator('.cal7 .cell[data-day]').count() === 30, '다음 달로');
-    await st.click('.calhead button:has-text("오늘")'); await st.waitForSelector(cell('2027-03-01') + ' .it');
+    await st.click('.calhead button:has-text("오늘")'); await st.waitForSelector(cell('2027-03-01') + ' .hol');
     check(await st.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '학생 폰 : 옆으로 넘치지 않음');
     check(st.errors.length === 0 && page.errors.length === 0, '폰 · 학생 오류 없음 ' + st.errors.concat(page.errors).join(' | '));
     await st.context().close();
     // 학부모 (이름으로) · 넓은 화면 : 달력 옆에 일정
     const pa = await open('s', { width: 1180, height: 820 }, S(srv.call('pname', { sid: '20301', name: S(srv.call('t.students', {}, T)).list.find((x) => x.sid === '20301').name })).token);
-    await pa.goto('https://app.test/uriban/s/#cal'); await pa.waitForSelector(cell('2027-03-01') + ' .it');
+    await pa.goto('https://app.test/uriban/s/#cal'); await pa.waitForSelector(cell('2027-03-01') + ' .hol');
     check(/캘린더/.test(await pa.innerText('#nav')), '학부모 메뉴에도 [캘린더]');
     check(await pa.evaluate(() => { const a = document.querySelector('.scal > .card').getBoundingClientRect(), b = document.querySelector('.dayside').getBoundingClientRect(); return b.left >= a.right && Math.abs(a.top - b.top) < 40; }), '아이패드 · PC : 달력 옆에 일정');
     await pa.click(cell('2027-03-13')); check(/개교기념일/.test(await pa.innerText('.dayside')), '학부모 : 날을 누르면 그날 일정');
@@ -263,7 +263,7 @@ if (!only || only === '일정함') await (async () => {
   await page.locator('#claude').scrollIntoViewIfNeeded(); await shot(page, 'c10-설정-Claude-PC');
   srv.ctx.SpreadsheetApp.openById(srv.props.get('inbox')).getSheetByName('넣기').data.push(['2027-03-23', '15:00', '클로드가 넣은 상담', '', '', '']);
   await page.click('#claude button:has-text("지금 가져오기")');
-  check(await until(() => page.locator('#toast:has-text("1개가 들어왔습니다")').count()), '[지금 가져오기]');
+  check(await until(() => page.locator('#toast:has-text("1개가 교무수첩에 들어왔습니다")').count()), '[지금 가져오기]');
   await page.goto('https://app.test/uriban/t/#home');
   check(await until(() => has(page, '2027-03-23', '클로드가 넣은 상담')), '달력에 보임');
   srv.ctx.SpreadsheetApp.openById(srv.props.get('inbox')).getSheetByName('넣기').data.push(['2027-03-26', '', '열 때 들어온 일정', '', '', '']);

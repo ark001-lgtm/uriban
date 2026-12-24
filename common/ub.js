@@ -759,14 +759,16 @@
     var lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
     for (var i = 0; i < lead; i++) grid.appendChild(h('div.cell.empty'));
     var dayCell = function (day) {
-      var items = o.items(day);
+      var all = o.items(day), items = all.filter(function (x) { return !x.off; }), hol = all.filter(function (x) { return x.off; });   // 휴일은 날짜 옆에 (2026-12-24 선생님 요청)
       var dw = new Date(Date.UTC(y, m - 1, +day.slice(8, 10))).getUTCDay();
       var off = o.off(day);
       var cell = h('div.cell' + (day === today ? '.today' : '') + (day === o.day ? '.sel' : '') + (dw === 0 || off ? '.sun' : dw === 6 ? '.sat' : ''), {
-        role: 'button', tabindex: '0', 'data-day': day, 'aria-label': UB.dayLabel(day) + (off ? ' · 쉬는 날' : '') + (items.length ? ' · ' + items.length + '개' : '') + ' · ' + (o.word || '눌러서 넣기'),
+        role: 'button', tabindex: '0', 'data-day': day, 'aria-label': UB.dayLabel(day) + (off ? ' · 쉬는 날' + (hol.length ? ' ' + hol.map(function (x) { return x.label; }).join(', ') : typeof off === 'string' ? ' ' + off : '') : '') + (items.length ? ' · ' + items.length + '개' : '') + ' · ' + (o.word || '눌러서 넣기'),
         onclick: function () { o.pick(day); },
         onkeydown: function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === cell) { ev.preventDefault(); o.pick(day); } },
-      }, h('span.n', +day.slice(8, 10)), items.slice(0, MAX).map(function (x) {
+      }, h('span.nline', h('span.n', +day.slice(8, 10)), hol.length ? hol.map(function (x) {
+        return h('button.hol', { type: 'button', tabindex: '-1', title: x.label, onclick: function (ev) { ev.stopPropagation(); x.open(); } }, x.label);
+      }) : typeof off === 'string' && off ? h('span.hol', off) : null), items.slice(0, MAX).map(function (x) {
         var b = h('button.it.' + x.cls + (x.drag ? '.mv' : ''), { type: 'button', tabindex: '-1', title: (x.title || x.label) + (x.drag ? ' (끌어서 날짜 옮기기)' : ''), onclick: function (ev) { ev.stopPropagation(); x.open(); } }, h('span.itx', x.label));
         if (x.drag) b.addEventListener('pointerdown', function (ev) { x.drag(ev, b); });
         return b;

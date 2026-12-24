@@ -252,7 +252,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await shot(page, '12-선생님-공지현황-PC');
   await page.goto('https://app.test/uriban/t/#push'); await settle(page);
   await page.click('text=골라서');
-  await page.check('label.check:has-text("3번 박세나") input');
+  await page.click('.peoplep .qpill:has-text("3번 박세나")');
   await page.click('label:has-text("학생 + 학부모")');
   await page.fill('textarea', '박세나 학생 · 학부모님 내일 상담 시간 확인해 주세요');
   await page.click('form button[type=submit]');
@@ -799,7 +799,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await tpop.close(); await tp.bringToFront();
   await tp.goto('https://app.test/uriban/t/#home'); await settle(tp);
   await tp.waitForSelector('.calcard');
-  check(!(await tp.$('main a[href="#subj/academic"]')), '홈에 옆 메뉴와 겹치는 교과 업무 칸이 없음');
+  check((await tp.$$('main .stile')).length === 4 && !!(await tp.$('main .stile[href="#subj/academic"]')), '홈 [교과 업무] : 수업 자료 · 학업 관리 · 에세이 · 실험 바로가기');
   check(tp.errors.length === 0, '선생님 교과 업무 오류 없음 ' + tp.errors.join(' | '));
 
   // 학생 명단 · 계정 : 한 화면에서 우리 반 명단 + 교과 계정 (수강 과목 · 1234 · 더하기 · 지우기)

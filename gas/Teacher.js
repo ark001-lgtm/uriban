@@ -47,6 +47,8 @@ function tHome_(req, who) {
     .sort(function (a, b) { return a.due < b.due ? -1 : 1; }).slice(0, 10).map(todoOut_);
   var till = addDays_(day, 30);
   out.soonTodos = rows_('todos').filter(function (t) { return t.done !== 'O' && t.due > day && t.due <= till; }).sort(function (a, b) { return a.due < b.due ? -1 : 1; }).slice(0, 10).map(todoOut_);
+  // 한 달 뒤 ~ 1년 안의 내 일정 (보일 개수를 늘려도 모자라지 않게. 학교 일정은 한 달까지만)
+  out.later = calendar_({ from: addDays_(till, 1), to: addDays_(day, 365), own: true }, who).events.filter(function (e) { return e.date > till; }).slice(0, 60);
   out.notices = tNotices_().list.slice(0, 3);
   if (feat_('collect')) out.collects = collectSum_();
   out.students = roster.length;
@@ -203,12 +205,16 @@ function tSend_(req) {
   else if (req.to === 'parents') { spec = { roles: ['p'] }; toText = '학부모 모두'; }
   else if (req.to === 'pick') {
     if (!Array.isArray(req.sids) || !req.sids.length) fail_('받을 학생을 골라 주세요.');
-    var sids = req.sids.map(function (x) { return str_(x, 20); }).filter(function (x) { return !!student_(x); });
-    if (!sids.length) fail_('고른 학생이 명단에 없습니다. 새로 고쳐 주세요.');
-    var roles = req.who === 'p' ? ['p'] : req.who === 'sp' ? ['s', 'p'] : ['s'];
-    spec = { roles: roles, sids: sids };
-    toText = sids.map(function (x) { return label_(student_(x)); }).slice(0, 8).join(', ') + (sids.length > 8 ? ' 외 ' + (sids.length - 8) + '명' : '') +
+    var ppl = anyPeople_(req.sids);
+    if (!ppl.length) fail_('고른 학생이 명단에 없습니다. 새로 고쳐 주세요.');
+    var pairs = pairs_(ppl, req.who === 'p' ? ['p'] : req.who === 'sp' ? ['s', 'p'] : ['s']);
+    if (!pairs.length) fail_('수업 학생에게는 [학생]으로만 보낼 수 있습니다 (학부모 연결이 없습니다).');
+    toText = ppl.slice(0, 8).map(label_).join(', ') + (ppl.length > 8 ? ' 외 ' + (ppl.length - 8) + '명' : '') +
       ' (' + (req.who === 'p' ? '학부모' : req.who === 'sp' ? '학생 · 학부모' : '학생') + ')';
+    var one = pushTo_(pairMatch_(pairs), title, body, str_(req.url, 100) || '#home'), had = devCount_(), sum = summary_(one);
+    logSend_(title, body, toText, one);
+    sum.noDevice = pairs.filter(function (x) { return !had[x.p.k ? 'k' : x.r][x.p.sid]; }).map(function (x) { return label_(x.p) + (x.r === 'p' ? ' 학부모' : ''); });
+    return sum;
   } else fail_('받을 사람을 골라 주세요.');
   var res = pushTo_(match_(spec), title, body, str_(req.url, 100) || '#home');
   logSend_(title, body, toText, res);
@@ -240,7 +246,14 @@ function tSends_() {
 
 var ATT_TYPES_ = ['결석', '지각', '조퇴', '결과'];
 var ATT_REASONS_ = ['질병', '미인정', '기타', '출석인정'];
-function noteOut_(n) { return { id: n.id, title: n.title, body: n.body, tag: n.tag, pinned: n.pinned === 'O', created: n.created, updated: n.updated }; }
+function noteOut_(n) { return { id: n.id, title: n.title, body: n.body, tag: n.tag, pinned: n.pinned === 'O', url: n.url || '', created: n.created, updated: n.updated }; }
+/** 메모에 저장하는 링크 : 인터넷 주소만 (누르면 바로 열리므로 다른 모양은 받지 않는다) */
+function link_(v) {
+  var s = String(v === null || v === undefined ? '' : v).trim();
+  if (!s) return '';
+  if (s.length > 2000 || !/^https?:\/\/[^\s<>"]+$/i.test(s)) fail_('링크 주소를 확인해 주세요. https:// 로 시작하는 인터넷 주소만 저장할 수 있습니다.');
+  return s;
+}
 function todoOut_(t) { return { id: t.id, title: t.title, memo: t.memo, due: t.due, tag: t.tag, important: t.important === 'O', done: t.done === 'O', doneAt: t.doneAt, created: t.created }; }
 
 var CRUD_ = {
@@ -262,7 +275,9 @@ var CRUD_ = {
     return { date: r.date, end: isDay_(r.end) && r.end > r.date ? r.end : '', title: title, body: text_(r.body, 3000), target: r.target === '선생님' ? '선생님' : '모두', time: time };
   },
   notes: function (r) {
-    return { title: str_(r.title, 100) || '제목 없음', body: text_(r.body, 20000), tag: str_(r.tag, 20), pinned: r.pinned ? 'O' : '' };
+    var o = { title: str_(r.title, 100) || '제목 없음', body: text_(r.body, 20000), tag: str_(r.tag, 20), pinned: r.pinned ? 'O' : '' };
+    if (r.url !== undefined) o.url = link_(r.url);   // 안 보내면 그대로 둔다
+    return o;
   },
   todos: function (r) {
     var title = str_(r.title, 100);

@@ -35,11 +35,17 @@ function tInboxSet_(req) {
   return tInbox_();
 }
 
-/** '2026-12-23' · '2026. 12. 23' · '2026년 12월 23일' → 'YYYY-MM-DD' (없는 날이면 '') */
+/** '2026-12-23' · '2026. 12. 23' · '2026년 12월 23일' → 'YYYY-MM-DD' (없는 날이면 ''). 해를 안 적으면('12/24' · '12월 24일') 올해, 두 달 넘게 지났으면 내년 */
 function inboxDay_(v) {
-  var m = /(\d{4})\D+(\d{1,2})\D+(\d{1,2})/.exec(cell_(v));
+  var s = cell_(v), m = /(\d{4})\D+(\d{1,2})\D+(\d{1,2})/.exec(s);
+  if (m) return inboxReal_(m[1], m[2], m[3]);
+  m = /^\D*(\d{1,2})\s*[월\/.\-]\s*(\d{1,2})(?!\d)/.exec(s);
   if (!m) return '';
-  var s = m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+  var today = today_(), y = +today.slice(0, 4), d = inboxReal_(y, m[1], m[2]);
+  return d && d < addDays_(today, -60) ? inboxReal_(y + 1, m[1], m[2]) : d;
+}
+function inboxReal_(y, m, n) {
+  var s = y + '-' + ('0' + m).slice(-2) + '-' + ('0' + n).slice(-2);
   var d = new Date(s + 'T00:00:00Z');
   return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? s : '';
 }
@@ -55,26 +61,37 @@ function inboxTime_(v) {
   return h < 24 && n < 60 ? ('0' + h).slice(-2) + ':' + ('0' + n).slice(-2) : null;
 }
 
-/** 일정함의 새 줄(처리 칸이 빈 줄)을 일정으로 옮기고, 처리 칸에 결과를 적는다 → { n: 넣은 수, bad: 못 넣은 수 } */
+/**
+ * 일정함의 새 줄(처리 칸이 빈 줄)을 교무수첩으로 옮기고, 처리 칸에 결과를 적는다 → { n: 넣은 수, ask: 그 가운데 선생님이 볼 것 }
+ * 적힌 것은 하나도 버리지 않는다 (2026-12-24 선생님 요청 : 무조건 교무수첩에) :
+ *  · 날짜를 못 읽으면 교무수첩 [날짜 없음]에 · 시각이나 끝나는 날을 못 읽으면 그날 종일로 · 못 읽은 글은 '자세히'에 그대로 남긴다
+ */
 function inboxPull_() {
-  if (!inboxOn_()) return { n: 0, bad: 0, off: true };
+  if (!inboxOn_()) return { n: 0, ask: 0, off: true };
   var ss;
   try { ss = SpreadsheetApp.openById(props_().getProperty('inbox')); } catch (e) { fail_('일정함 시트를 열지 못했습니다. 드라이브에서 지웠다면 [설정 → Claude로 일정 넣기]를 껐다 켜 주세요.'); }
   var sh = ss.getSheetByName(INBOX_.tab);
   if (!sh) fail_('일정함 시트에 [' + INBOX_.tab + '] 탭이 없습니다. [설정 → Claude로 일정 넣기]를 껐다 켜 주세요.');
-  if (!inboxNew_(sh).rows.length) return { n: 0, bad: 0 };
+  if (!inboxNew_(sh).rows.length) return { n: 0, ask: 0 };
   return withLock_(function () {
-    var got = inboxNew_(sh), n = 0, bad = 0;   // 잠근 뒤 다시 읽는다 (두 번 넣지 않게)
+    var got = inboxNew_(sh), n = 0, ask = 0;   // 잠근 뒤 다시 읽는다 (두 번 넣지 않게)
     got.rows.slice(0, INBOX_.max).forEach(function (r) {
-      var day = inboxDay_(r.v[0]), time = inboxTime_(r.v[1]), title = str_(cell_(r.v[2]), 60), end = cell_(r.v[4]) ? inboxDay_(r.v[4]) : '';
-      var why = !day ? '날짜를 읽지 못함 (예 : 2026-12-23)' : time === null ? '시각을 읽지 못함 (예 : 15:00)' : !title ? '제목이 없음' : cell_(r.v[4]) && (!end || end < day) ? '끝나는 날을 읽지 못함' : '';
+      var raw = r.v.map(cell_), day = inboxDay_(r.v[0]), time = inboxTime_(r.v[1]), end = inboxDay_(r.v[4]);
+      var title = str_(raw[2] || raw[3].split('\n')[0], 60) || '제목 없는 일정', left = [], look = [];
+      if (raw[2].length > 60) left.push('제목 : ' + raw[2]);
+      if (!raw[2]) look.push('제목');
+      if (!day) { look.push('날짜'); if (raw[0]) left.push('적힌 날짜 : ' + raw[0]); }
+      if (time === null || (!day && time)) { if (time === null) look.push('시각'); left.push('적힌 시각 : ' + raw[1]); }
+      if (raw[4] && (!day || !end || end < day)) { look.push('끝나는 날'); left.push('적힌 끝나는 날 : ' + raw[4]); }
+      var body = text_([raw[3]].concat(left).filter(String).join('\n'), day ? 3000 : 2000);
       // 적어 두고 넣는다 : 넣다가 멈춰도 같은 줄을 두 번 넣지 않게
-      sh.getRange(r.i, got.done + 1, 1, 1).setValues([[why ? '못 넣음 : ' + why : '넣음 ' + stamp_()]]);
-      if (why) { bad++; return; }
-      insert_('events', { date: day, end: end > day ? end : '', title: title, body: text_(cell_(r.v[3]), 3000), target: '선생님', time: time, by: '선생님' });
+      sh.getRange(r.i, got.done + 1, 1, 1).setValues([['넣음 ' + stamp_() + (look.length ? ' · 확인 : ' + look.join(', ') + (day ? '' : ' (교무수첩 [날짜 없음]에 있음)') : '')]]);
+      if (day) insert_('events', { date: day, end: end > day ? end : '', title: title, body: body, target: '선생님', time: time || '', by: '선생님' });
+      else insert_('todos', { title: title, memo: body, due: '', tag: '', important: '', done: '', doneAt: '', created: stamp_() });
       n++;
+      if (look.length) ask++;
     });
-    return { n: n, bad: bad, more: got.rows.length > INBOX_.max };
+    return { n: n, ask: ask, more: got.rows.length > INBOX_.max };
   });
 }
 /** 아직 처리하지 않은 줄 { rows: [{ i: 시트 줄 번호, v: [날짜, 시각, 제목, 자세히, 끝나는 날] }], done: 처리 칸 자리 } */

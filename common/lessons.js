@@ -7,7 +7,7 @@
  */
 (function () {
   'use strict';
-  var UB = self.UB, h = UB.h, BASE = '/class/', LAST = 'uriban:lessons:subj';
+  var UB = self.UB, h = UB.h, BASE = '/class/', LAST = 'uriban:lessons:subj', SEEN = 'uriban:lessons:seen';
   var box = null, frame = null, at = '', viaList = false, query = '';
 
   /** 목록 : 기기에 둔 것을 먼저 그리고, 새것이 오면 바꾼다 */
@@ -111,6 +111,7 @@
       if (!url) { if (!d) return; UB.toast('없는 수업 화면입니다', true); location.replace('#lessons'); return; }
       close();
       at = key;
+      remember(subId + '/' + id);
       // 화면 밝기는 앱에서 고른 것을 따른다 (같은 기기 저장소를 쓴다)
       try { var t = UB.theme.get(); if (t === 'system') localStorage.removeItem('suup-theme'); else localStorage.setItem('suup-theme', t); } catch (e) { /* 기기 밝기대로 */ }
       var x = h('button.lclose', { type: 'button', onclick: leave }, UB.icon('x'), '닫기');
@@ -141,6 +142,15 @@
   self.addEventListener('hashchange', function () { if (box && !/^#lessons\/[^/]+\/./.test(location.hash)) close(); });
   document.addEventListener('keydown', function (e) { if (box && e.key === 'Escape') { e.preventDefault(); leave(); } });
 
+  /** 최근에 연 수업 : 어느 소단원인지만 이 기기에 적어 둔다 (열 개까지) */
+  function seen() { try { var l = JSON.parse(localStorage.getItem(SEEN) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+  function remember(k) { try { localStorage.setItem(SEEN, JSON.stringify([k].concat(seen().filter(function (x) { return x !== k; })).slice(0, 10))); } catch (e) { /* 없어도 된다 */ } }
+  function recent(d, n) {
+    var by = {};
+    d.subjects.forEach(function (sub) { sub.units.forEach(function (u) { u.lessons.forEach(function (l) { by[sub.id + '/' + l.id] = { no: l.no, title: l.title, sub: sub.name, href: href(sub, l) }; }); }); });
+    return seen().map(function (k) { return by[k]; }).filter(Boolean).slice(0, n);
+  }
+
   /** 찾기(Ctrl+K)에 넣을 것 */
   function find(hit) {
     var s = UB.saved('lessons'), out = [];
@@ -148,7 +158,7 @@
     return out;
   }
   UB.lessons = {
-    view: view, find: find, load: load,
+    view: view, find: find, load: load, recent: recent,
     isOpen: function () { return !!box; },
     /** 목록 ↔ 수업 화면을 오갈 때는 화면 자리를 그대로 둔다 */
     keep: function () { return /^#lessons/.test(location.hash) && !!document.querySelector('#main .lessons') && (viaList || /^#lessons\/[^/]+\/./.test(location.hash)); },
