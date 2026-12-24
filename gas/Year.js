@@ -1,8 +1,11 @@
 /**
- * Year.js — 새 학년 준비 (2026-12-22 선생님 요청)
+ * Year.js — 새 학기 · 새 학년 준비 (2026-12-22 · 12-24 선생님 요청)
  *  지난 기록을 지우거나 옮기지 않는다. 지금 쓰던 시트를 통째로 '보관'으로 두고, 새 시트를 만들어 앱이 그쪽을 보게 바꾼다.
- *  → 지난 기록은 선생님 드라이브에 그대로 남고, 잘못 눌렀으면 가리키는 시트만 되돌리면 된다 ([이 학년으로 되돌리기]).
+ *  → 지난 기록은 선생님 드라이브에 그대로 남고, 잘못 눌렀으면 가리키는 시트만 되돌리면 된다 ([되돌리기]).
+ *  바꾸기 전에 그때까지의 시트를 복사해 '사본'도 만든다 : 앱의 [지난 학기]는 이 사본을 읽기만 한다 (Past.js) → 저장한 날짜가 그대로 남는다.
  *
+ *  새 학기 : 학생이 그대로다. 학년 표시(yr)도 그대로 두어 비밀번호 · 로그인 · 학부모 링크 · 알림 기기가 모두 이어진다.
+ *  새 학년 : 학생이 바뀐다. 아래는 모두 새 학년 이야기.
  *  학번은 해마다 다시 쓰인다 (올해 20301 과 내년 20301 은 다른 학생). 그래서
  *   · 학생 비밀번호 · 읽은 곳(대화)은 학년 표시(yr)를 붙여 따로 둔다 → 새 학생은 처음 비밀번호(1234)부터, 되돌리면 예전 비밀번호 그대로
  *   · 로그인 표의 판(v)이 학년마다 다르게 시작한다 → 지난 학생의 로그인은 모두 풀린다
@@ -18,26 +21,145 @@ function yr_() {
 }
 /** 로그인을 확인한 뒤 학년이 바뀌었으면 멈춘다 (잠금을 얻은 뒤 부른다) */
 function yearSame_() {
+  if (MEMO_.past) fail_('지난 학기는 보기만 됩니다.');
   if (MEMO_.yr !== undefined && (props_().getProperty('yr') || '') !== MEMO_.yr) fail_('방금 새 학년으로 바뀌었습니다. 앱을 새로 고쳐 주세요.');
+  if (!bookSame_()) fail_('방금 새 학기로 바뀌었습니다. 앱을 새로 고쳐 주세요.');   // 학기만 바뀌면 학년 표시는 그대로다
 }
 /** 읽은 시트가 아직 지금 시트인지 (예전 시트의 내용을 기억해 두지 않게) */
-function bookSame_() { return !MEMO_.book || props_().getProperty('sheet') === MEMO_.book.getId(); }
+function bookSame_() { return !!MEMO_.past || !MEMO_.book || props_().getProperty('sheet') === MEMO_.book.getId(); }
 
 function years_() { try { var l = JSON.parse(props_().getProperty('years') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
-/** 보관할 때 붙일 이름 : 1~4월에 누르면 지난 학년도 */
+/** 보관할 때 붙일 이름 : 1~4월에 누르면 지난 학년도. 그해에 학기를 나눠 두었으면 '2학기'를 붙인다 */
 function yearLabel_() {
-  var d = today_(), y = +d.slice(0, 4), m = +d.slice(5, 7);
-  return (m <= 4 ? y - 1 : y) + '학년도 ' + (hello_().cls || '우리 반');
+  var d = today_(), y = +d.slice(0, 4), m = +d.slice(5, 7), yr = yr_();
+  var split = years_().some(function (x) { return x.yr === yr && x.kind === '학기'; });
+  return (m <= 4 ? y - 1 : y) + '학년도 ' + (split ? '2학기 ' : '') + (hello_().cls || '우리 반');
 }
+/** 끝나는 학기의 이름 : 6~11월에 누르면 그해 1학기, 12~5월에 누르면 2학기 */
+function termLabel_() {
+  var d = today_(), y = +d.slice(0, 4), m = +d.slice(5, 7);
+  return (m <= 5 ? y - 1 : y) + '학년도 ' + (m >= 6 && m <= 11 ? 1 : 2) + '학기 ' + (hello_().cls || '우리 반');
+}
+function cleanLabel_(v) { return str_(v, 40).replace(/[\\\/:*?"<>|]/g, ' ').trim(); }
 function sheetUrl_(id) { return 'https://docs.google.com/spreadsheets/d/' + id + '/edit'; }
-function tYear_() {
+function bookCounts_() {
   var n = function (k) { return rows_(k).length; };
+  return [['학생', roster_().length + left_().length], ['출결', n('attendance')], ['상담 기록', tCrecs_().total], ['대화', n('chat')], ['공지', n('notices')], ['걷을 것', n('collects')]];
+}
+function tYear_() {
   return {
-    label: yearLabel_(), cls: hello_().cls, students: roster_().length, url: book_().getUrl(),
-    counts: [['학생', roster_().length + left_().length], ['출결', n('attendance')], ['상담 기록', tCrecs_().total], ['대화', n('chat')], ['공지', n('notices')], ['걷을 것', n('collects')]],
-    years: years_().slice().reverse().map(function (y) { return { id: y.id, name: y.name, at: y.at, students: y.n, url: sheetUrl_(y.id) }; }),
+    label: yearLabel_(), term: termLabel_(), cls: hello_().cls, students: roster_().length, url: book_().getUrl(), counts: bookCounts_(),
+    years: years_().slice().reverse().map(function (y) {
+      return { id: y.id, k: pastKey_(y), name: y.name, at: y.at, saved: pastSaved_(y), students: y.n, kind: y.kind || '학년', copy: !!y.copy, url: sheetUrl_(y.copy || y.id) };
+    }),
   };
 }
+
+/* ───────── 사본 ───────── */
+
+/** 사본을 두는 드라이브 폴더 (없거나 지웠으면 새로) */
+function keepFolder_() {
+  var id = props_().getProperty('keepFolder');
+  if (id) try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* 새로 만든다 */ }
+  var made = DriveApp.createFolder('우리 반 지난 학기');
+  props_().setProperty('keepFolder', made.getId());
+  return made;
+}
+/** 시트 안의 모든 글 (사본이 똑같은지 견주려고) */
+function bookText_(ss) { return ss.getSheets().map(function (s) { return s.getName() + JSON.stringify(s.getDataRange().getValues()); }); }
+/**
+ * 지금 시트의 사본을 만들고 한 칸도 다르지 않은지 확인한다 (잠금 안에서) → 사본의 ID. 안 되면 멈춘다 (그러면 아무것도 바뀌지 않는다)
+ * 앱은 사본에 쓰지 않는다. 드라이브에서 실수로 고치지 않게 '고치기 전에 묻기'도 켠다.
+ */
+function keepCopy_(ss, label, now) {
+  var id = '';
+  try {
+    SpreadsheetApp.flush();
+    var folder = keepFolder_(), text = bookText_(ss).join('\n'), copy;
+    for (var again = 0; ; again++) {
+      id = DriveApp.getFileById(ss.getId()).makeCopy(label + ' 사본 (' + now.slice(0, 10) + ' 저장)', folder).getId();
+      copy = SpreadsheetApp.openById(id);
+      if (bookText_(copy).join('\n') === text) break;
+      if (again) throw new Error('사본이 다름');
+      trash_(id); id = ''; Utilities.sleep(1500);   // 방금 고친 것이 아직 덜 옮겨졌을 때 : 한 번만 더
+    }
+    try { copy.getSheets().forEach(function (s) { s.protect().setDescription('지난 학기 사본').setWarningOnly(true); }); } catch (e) { console.error('사본 보호', e); }
+    return id;
+  } catch (e) {
+    trash_(id);
+    console.error('사본 만들기', (e && e.stack) || e);
+    fail_('사본을 만들지 못했습니다. 지금 기록은 그대로이고, 바뀐 것이 없습니다. 잠시 뒤 다시 해 주세요.');
+  }
+}
+/** 만들다 만 시트를 휴지통으로 */
+function trash_(id) { if (id) try { DriveApp.getFileById(id).setTrashed(true); } catch (x) { console.error('만들던 시트 치우기', x); } }
+/** 새 시트를 만들어 채우고 확인한다 (잠금 안에서). 앱이 가리키는 시트는 아직 예전 것. 안 되면 만들던 것과 사본을 치우고 멈춘다 */
+function newBook_(data, old, copy, seats) {
+  var ss = null;
+  try {
+    ss = SpreadsheetApp.create('우리 반 데이터');
+    MEMO_.book = ss;   // 새 시트를 만드는 동안만
+    Object.keys(TABS_).forEach(function (k) { fillTab_(k, data[k] || []); });
+    var seat = ss.insertSheet(SEAT_TAB_);
+    if (seats && seats.length) seat.getRange(1, 1, seats.length, seats[0].length).setValues(seats);
+    var first = ss.getSheets()[0];
+    if (first.getName() !== TABS_.settings.title && first.getLastRow() === 0) ss.deleteSheet(first);
+    SpreadsheetApp.flush();
+    Object.keys(data).forEach(function (k) {
+      if (toObjs_(k, readSheet_(k)).length !== data[k].filter(function (o) { return TABS_[k].cols.some(function (c) { return o[c[0]]; }); }).length) throw new Error('새 시트 확인 : ' + k);
+    });
+    return ss;
+  } catch (e) {
+    MEMO_.book = old;
+    if (ss) trash_(ss.getId());
+    trash_(copy);
+    console.error('새 시트 만들기', (e && e.stack) || e);
+    fail_('새 시트를 만들지 못했습니다. 지금 기록은 그대로이고, 바뀐 것이 없습니다. 잠시 뒤 다시 해 주세요.');
+  }
+}
+
+/* ───────── 새 학기 (학생은 그대로) ───────── */
+
+/**
+ * 새 학기 시작 { label : 끝나는 학기 이름, chat · recs · att : 대화 · 상담 기록 · 출결도 새 학기로 가져갈지 }
+ *  늘 가져가는 것 : 명단 · 설정 · 메모와 링크 · 안 끝난 일(예약해 둔 공지, 아직 걷는 것, 앞으로의 일정과 상담 예약, 확인 기다리는 출결).
+ */
+function tTermStart_(req) {
+  var label = cleanLabel_(req.label) || termLabel_(), now = stamp_();
+  yr_(); book_();
+  withLock_(function () {
+    var old = book_(), n = roster_().length, copy = keepCopy_(old, label, now);
+    var ss = newBook_(termData_(req, today_()), old, copy, seatValues_(old));
+    yearTurn_(ss, yr_(), {}, years_().concat([{ id: old.getId(), yr: yr_(), name: label, at: now.slice(0, 10), n: n, kind: '학기', copy: copy, saved: now }]));
+    yearNames_(ss, old, label);
+    console.log('새 학기 시작 : ' + label + ' 보관');
+  });
+  return { year: tYear_(), students: tStudents_() };
+}
+function seatValues_(ss) { var sh = ss.getSheetByName(SEAT_TAB_); return sh && sh.getLastRow() ? sh.getDataRange().getValues() : []; }
+/** 새 학기로 가져갈 것 (시트에서 새로 읽는다) */
+function termData_(req, day) {
+  var read = function (k) { return toObjs_(k, readSheet_(k)); }, has = function (l) { var o = {}; l.forEach(function (x) { if (x) o[x] = 1; }); return o; };
+  var collects = read('collects').filter(function (c) { return c.state !== '끝'; });
+  var linked = has(collects.map(function (c) { return c.nid; }));
+  var notices = read('notices').filter(function (x) {   // 예약해 둔 것 · 아직 걷고 있는 것 · 기한이 남은 것
+    return x.state !== GONE_ && (linked[x.id] || (x.state === SHOW_ && (!noticeLive_(x) || (isDay_(x.due) && x.due >= day))));
+  });
+  var nids = has(notices.map(function (x) { return x.id; }));
+  var reqs = read('attreq').filter(function (a) { return (a.state || '신청') === '신청'; }), atts = has(reqs.map(function (a) { return a.attId; }));
+  return {
+    settings: read('settings'), students: read('students'), notes: read('notes'), neisfix: read('neisfix'), seatlog: read('seatlog'),
+    todos: read('todos').filter(function (t) { return t.done !== 'O'; }),
+    events: read('events').filter(function (e) { return isDay_(e.date) && (isDay_(e.end) && e.end > e.date ? e.end : e.date) >= day && e.done !== 'O'; }),
+    dayord: read('dayord').filter(function (o) { return o.id === 'links' || o.id >= day; }),
+    notices: notices, reads: read('reads').filter(function (r) { return nids[r.nid]; }), collects: collects,
+    attreq: reqs, attendance: read('attendance').filter(function (a) { return req.att === true || atts[a.id]; }),
+    counsel: read('counsel').filter(function (c) { return slotComing_(c) || (req.recs !== false && c.sid && c.memo); }), cwait: read('cwait'),
+    crecs: req.recs === false ? [] : read('crecs'), chat: req.chat === false ? [] : read('chat'),
+  };
+}
+
+/* ───────── 새 학년 (학생이 바뀜) ───────── */
 
 /** 새 시트에 탭 하나를 채운다 (기억에는 아무것도 적지 않는다) */
 function fillTab_(key, objs) {
@@ -56,16 +178,17 @@ var YEAR_BLANK_ = ['학급 달력 지정인', '자리 고정', '자리 앞쪽', 
  *  ① 새 시트를 다 만들고 확인한 다음에 ② 앱이 가리키는 시트를 바꾼다. ①에서 멈추면 아무것도 바뀌지 않는다.
  */
 function tYearStart_(req) {
-  var label = str_(req.label, 40).replace(/[\\\/:*?"<>|]/g, ' ') || yearLabel_();
-  var grade = parseInt(req.grade, 10), cls = parseInt(req.cls, 10), day = today_();
+  var label = cleanLabel_(req.label) || yearLabel_();
+  var grade = parseInt(req.grade, 10), cls = parseInt(req.cls, 10), day = today_(), now = stamp_();
   if (!(grade >= 1 && grade <= 6) || !(cls >= 1 && cls <= 30)) fail_('새 학년과 반을 숫자로 적어 주세요.');
   var ros = rosterLines_(req.text), seen = {};
   if (str_(req.text) && !ros.list.length) fail_('새 명단을 읽지 못했습니다. 한 줄에 "번호 이름 학번" 으로 넣어 주세요.');
   if (ros.skipped.length) fail_('읽지 못한 줄이 있습니다 : ' + ros.skipped.slice(0, 5).join(' / '));
   ros.list.forEach(function (p) { if (seen[p.sid]) fail_('학번이 두 번 들어 있습니다 : ' + p.sid); seen[p.sid] = 1; });
-  yr_();
+  yr_(); book_();
   withLock_(function () {
     var old = book_(), oldYr = yr_(), n = roster_().length;
+    var copy = keepCopy_(old, label, now);
     var read = function (k) { return toObjs_(k, readSheet_(k)); };
     var data = {
       settings: read('settings').map(function (r) {
@@ -82,26 +205,9 @@ function tYearStart_(req) {
       dayord: read('dayord').filter(function (o) { return o.id === 'links' ? req.notes !== false : req.events !== false && o.id >= day; }),
       neisfix: read('neisfix').filter(function (f) { return String(f.date || f.key).slice(0, 10) >= day; }),
     };
-    var ss = null;
-    try {
-      ss = SpreadsheetApp.create('우리 반 데이터');
-      MEMO_.book = ss;   // 새 시트를 만드는 동안만. 앱이 가리키는 시트(속성)는 아직 예전 것
-      Object.keys(TABS_).forEach(function (k) { fillTab_(k, data[k] || []); });
-      ss.insertSheet(SEAT_TAB_);
-      var first = ss.getSheets()[0];
-      if (first.getName() !== TABS_.settings.title && first.getLastRow() === 0) ss.deleteSheet(first);
-      SpreadsheetApp.flush();
-      ['settings', 'students', 'notes', 'todos', 'events'].forEach(function (k) {
-        if (toObjs_(k, readSheet_(k)).length !== (data[k] || []).filter(function (o) { return TABS_[k].cols.some(function (c) { return o[c[0]]; }); }).length) throw new Error('새 시트 확인 : ' + k);
-      });
-    } catch (e) {
-      MEMO_.book = old;
-      if (ss) try { DriveApp.getFileById(ss.getId()).setTrashed(true); } catch (x) { console.error('새 시트 치우기', x); }
-      console.error('새 학년 만들기', (e && e.stack) || e);
-      fail_('새 시트를 만들지 못했습니다. 지금 기록은 그대로이고, 바뀐 것이 없습니다. 잠시 뒤 다시 해 주세요.');
-    }
+    var ss = newBook_(data, old, copy, null);
     var no = (+props_().getProperty('yrn') || 1) + 1;
-    yearTurn_(ss, String(no), { yrn: String(no) }, years_().concat([{ id: old.getId(), yr: oldYr, name: label, at: day, n: n }]));
+    yearTurn_(ss, String(no), { yrn: String(no) }, years_().concat([{ id: old.getId(), yr: oldYr, name: label, at: day, n: n, kind: '학년', copy: copy, saved: now }]));
     yearNames_(ss, old, label);
     // 두 해보다 오래된 비밀번호 · 읽은 곳은 지운다
     Object.keys(props_().getProperties()).forEach(function (k) {
@@ -112,35 +218,36 @@ function tYearStart_(req) {
   });
   return { year: tYear_(), students: tStudents_(), added: ros.list.length };
 }
-/** 보관한 학년으로 되돌리기 { id } : 지금 시트는 보관 목록으로 가고, 그 학년의 기록 · 비밀번호가 그대로 돌아온다 */
+/** 보관한 학기 · 학년으로 되돌리기 { id } : 지금 시트는 보관 목록으로 가고, 그때의 기록 · 비밀번호가 그대로 돌아온다 (사본이 아니라 원래 시트로) */
 function tYearBack_(req) {
   var id = str_(req.id, 100);
-  yr_();
+  yr_(); book_();
   withLock_(function () {
     var e = years_().filter(function (y) { return y.id === id; })[0];
-    if (!e) fail_('보관한 학년을 찾지 못했습니다.');
-    var ss, now = book_(), label = yearLabel_();
+    if (!e) fail_('보관한 학기를 찾지 못했습니다.');
+    var term = e.yr === yr_(), ss, now = book_(), label = term ? termLabel_() : yearLabel_();
+    if (e.name === label) label = label.slice(0, 34) + ' (되돌림)';
     try { ss = SpreadsheetApp.openById(id); if (!ss.getSheetByName(TABS_.students.title)) throw new Error('학생 탭 없음'); }
     catch (x) { fail_('보관한 시트를 열 수 없습니다. 드라이브 휴지통에 있는지 봐 주세요.'); }
-    var cur = { id: now.getId(), yr: yr_(), name: label, at: today_(), n: roster_().length };
+    var cur = { id: now.getId(), yr: yr_(), name: label, at: today_(), n: roster_().length, kind: term ? '학기' : '학년', saved: stamp_() };
     yearTurn_(ss, e.yr, {}, years_().filter(function (y) { return y.id !== id; }).concat([cur]));
     yearNames_(ss, now, label);
-    console.log('학년 되돌림 : ' + e.name);
+    console.log('되돌림 : ' + e.name);
   });
   return { year: tYear_(), students: tStudents_() };
 }
-/** 앱이 가리키는 시트와 학년 표시를 바꾼다 (잠금 안에서) */
+/** 앱이 가리키는 시트와 학년 표시를 바꾼다 (잠금 안에서). 학년이 그대로면(새 학기) 학생 · 학부모의 알림 기기도 그대로 둔다 */
 function yearTurn_(ss, yr, more, years) {
-  var p = { sheet: ss.getId(), yr: yr, years: JSON.stringify(years) };
+  var term = yr === yr_(), p = { sheet: ss.getId(), yr: yr, years: JSON.stringify(years) };
   Object.keys(more).forEach(function (k) { p[k] = more[k]; });
   props_().setProperties(p);
-  MEMO_ = { yr: yr, book: ss };
+  MEMO_ = { yr: yr, book: ss, held: true };
   wrote_(); forgetAll_();
-  devices_().forEach(function (d) { if (d.r === 's' || d.r === 'p' || d.r === 'q') props_().deleteProperty(DEV_ + d.id); });
+  if (!term) devices_().forEach(function (d) { if (d.r === 's' || d.r === 'p' || d.r === 'q') props_().deleteProperty(DEV_ + d.id); });
   props_().deleteProperty('sheetSeen');
   try { installSheetTriggers_(true); props_().setProperty('sheetTrig', VERSION); }
   catch (e) { console.error('시트 트리거', e); props_().setProperty('sheetTrig', 'redo'); }   // 15분 안에 tick 이 다시
-  try { neisClear_(); } catch (e) { console.error('나이스 기억', e); }   // 학년이 바뀌면 학사일정도 다르다
+  if (!term) try { neisClear_(); } catch (e) { console.error('나이스 기억', e); }   // 학년이 바뀌면 학사일정도 다르다
   wrote_(); forgetAll_();
 }
 /** 드라이브에서 알아보기 쉽게 이름을 바꾼다 (안 되어도 앱은 그대로) */

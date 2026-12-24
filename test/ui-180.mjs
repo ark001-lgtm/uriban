@@ -193,11 +193,11 @@ if (!ONLY || ONLY === '학생') {
   check(!!(await p.$('.primary:has-text("알림을 켜 주세요")')), '알림 안내'); await shot(p, 'f1-학생-홈-폰');
   await p.click('.nomore'); await until(async () => !(await p.$('.primary:has-text("알림을 켜 주세요")'))); await p.reload(); await p.waitForSelector('.dotile'); await p.waitForTimeout(500);
   check(!(await p.$('.primary:has-text("알림을 켜 주세요")')), '[다음부터 안 보기] : 다시 열어도 안 뜸');
-  await p.click('.dotile:has-text("출결 신청")'); await p.waitForSelector('.dopanel .bigseg');
+  await p.click('.dotile:has-text("출결 알리기")'); await p.waitForSelector('.dopanel .bigseg');
   await p.click('.dopanel label:has-text("지각")'); await p.click('.dopanel label:has-text("아파서")'); await p.fill('.dopanel input[maxlength="300"]', '병원에 들렀다 가요');
   await p.locator('#docard').evaluate((e) => e.scrollIntoView()); await shot(p, 'f2-학생-출결신청-폰');
   await p.click('.dopanel button[type=submit]');
-  check(await until(async () => /신청한 것/.test(await text(p, '.dopanel')) && /확인 기다리는 신청 1건/.test(await text(p, '.dotile'))), '홈에서 바로 신청 → 아래에 신청한 것, 단추에 1건');
+  check(await until(async () => /알린 것/.test(await text(p, '.dopanel')) && /선생님 확인 전 1건/.test(await text(p, '.dotile'))), '홈에서 바로 신청 → 아래에 신청한 것, 단추에 1건');
   check(S(o.srv.call('t.attReqs', {}, o.T)).list[0].text === '병원에 들렀다 가요', '서버에도');
   await p.click('.dotile:has-text("상담 예약")'); await p.waitForSelector('.dopanel .slots .btn');
   await p.click('.dopanel .slots .btn >> nth=0'); await p.waitForSelector('.dopanel form'); await shot(p, 'f3-학생-상담예약-폰');
@@ -211,11 +211,11 @@ if (!ONLY || ONLY === '학부모') {
   const o = make(); const par = S(o.srv.call('parent', { code: parentCode(o.srv, '20301') })).token;
   S(o.srv.call('t.counselOpen', { date: '2027-03-04', time: '16:30', len: 20, count: 2 }, o.T));
   const p = await open(o.srv, 's', PHONE, '#home', par); await p.waitForSelector('.dotile'); await shot(p, 'g1-학부모-홈-폰');
-  await p.click('.dotile:has-text("출결 신청")'); await p.waitForSelector('.dopanel .bigseg'); await p.click('.dopanel label:has-text("결석")'); await p.click('.dopanel label:has-text("집안 사정")'); await p.click('.dopanel button[type=submit]');
+  await p.click('.dotile:has-text("출결 알리기")'); await p.waitForSelector('.dopanel .bigseg'); await p.click('.dopanel label:has-text("결석")'); await p.click('.dopanel label:has-text("집안 사정")'); await p.click('.dopanel button[type=submit]');
   check(await until(() => S(o.srv.call('t.attReqs', {}, o.T)).list.some((a) => a.by === '학부모' && a.type === '결석')), '학부모도 홈에서 출결 신청');
   await p.click('.dotile:has-text("상담 예약")'); await p.click('.dopanel .slots .btn >> nth=1'); await p.click('.dopanel form button[type=submit]');
   check(await until(() => S(o.srv.call('t.counsel', {}, o.T)).list.some((c) => c.by === '학부모')), '학부모도 상담 예약');
-  await p.goto('https://app.test/uriban/s/#more'); check(await until(async () => /출결 신청 · 우리 아이 출결/.test(await text(p)) && /상담 예약/.test(await text(p))), '설정에도 출결 신청 · 상담 예약');
+  await p.goto('https://app.test/uriban/s/#more'); check(await until(async () => /출결 알리기 · 우리 아이 출결/.test(await text(p)) && /상담 예약/.test(await text(p))), '설정에도 출결 신청 · 상담 예약');
   await end(p, '학부모 폰');
   const t = await open(o.srv, 't', PC, '#att', o.T); await t.waitForSelector('.req'); check(/김하나 학부모/.test(await text(t, '.req')), '선생님 출결 : 학부모가 신청한 것으로 보임');
   await t.goto('https://app.test/uriban/t/#counsel'); await t.waitForSelector('.slot.booked'); check(/김하나 학부모/.test(await text(t, '.slot.booked')), '선생님 상담 : 학부모 예약'); await end(t, '선생님 상담');

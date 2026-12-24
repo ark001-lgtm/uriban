@@ -52,6 +52,7 @@ class Sheet {
   getDataRange() { sheetReads++; return new Range(this, 1, 1, Math.max(this.getLastRow(), 1), Math.max(this.getLastColumn(), 1)); }
   getRange(r, c, nr = 1, nc = 1) { return new Range(this, r, c, nr, nc); }
   setFrozenRows() { return this; }
+  protect() { const s = this; const p = { setDescription() { return p; }, setWarningOnly(v) { s.warn = v; return p; } }; return p; }
   deleteRow(i) { dirty = true; this.data.splice(i - 1, 1); }
   clear() { this.data = []; return this; }
 }
@@ -77,6 +78,7 @@ export function makeServer(opt = {}) {
   const books = new Map();
   const files = new Map();
   const trash = new Set();
+  const folders = new Map();
   const triggers = [];
   const logs = [];
   const errors = [];
@@ -163,12 +165,19 @@ export function makeServer(opt = {}) {
       openById: (id) => { if (!books.has(id) || trash.has(id)) throw new Error('시트 없음'); return books.get(id); },
     },
     DriveApp: {
-      createFolder: (name) => ({ getId: () => 'folder1', name }),
-      getFolderById: () => ({
+      createFolder: (name) => { const id = 'folder' + (folders.size + 1); folders.set(id, name); return { getId: () => id, name, isTrashed: () => trash.has(id) }; },
+      getFolderById: (fid) => ({
+        getId: () => fid, isTrashed: () => trash.has(fid),
         createFile: (b) => { const id = 'file' + crypto.randomBytes(10).toString('hex'); files.set(id, b); return { getId: () => id }; },
       }),
       getFileById: (id) => {
-        if (books.has(id)) return { getLastUpdated: () => new FakeDate(sheetUpdated), setTrashed: (v) => { if (v) trash.add(id); else trash.delete(id); } };
+        if (books.has(id)) return { makeCopy: (name, folder) => {
+          if (dirty) throw new Error('다 쓰기 전에(flush) 사본을 만듦');
+          if (opt.copy) opt.copy(name);
+          const cid = 'copy' + crypto.randomBytes(8).toString('hex'), b = new Book(cid, name), from = books.get(id);
+          b.sheets = from.sheets.map((s) => { const n = new Sheet(s.name); n.data = s.data.map((r) => (r || []).slice()); n.max = s.max; return n; });
+          b.folder = folder && folders.get(folder.getId()); books.set(cid, b); return { getId: () => cid };
+        }, getLastUpdated: () => new FakeDate(sheetUpdated), setTrashed: (v) => { if (v) trash.add(id); else trash.delete(id); } };
         if (!files.has(id)) throw new Error('파일 없음');
         return { getBlob: () => files.get(id) };
       },

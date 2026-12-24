@@ -146,17 +146,17 @@ test('학부모(링크)도 출결 신청 · 상담 예약 : 저마다 하나, �
   // 출결 신청
   const a = ok(srv.call('attReqSend', { date: TODAY, type: '결석', why: '아파서', text: '열이 납니다' }, par)).req;
   assert.equal(a.by, '학부모');
-  no(srv.call('attReqSend', { date: TODAY, type: '결석', why: '아파서' }, kim), /학부모님이 같은 신청/);
+  no(srv.call('attReqSend', { date: TODAY, type: '결석', why: '아파서' }, kim), /학부모님이 같은 알림/);
   const seen = ok(srv.call('attReqs', {}, kim)).list;
   assert.equal(seen.length, 1); assert.equal(seen[0].mine, false); assert.equal(seen[0].text, '', '학부모가 적은 말은 학생에게 안 보인다');
   assert.equal(ok(srv.call('attReqs', {}, par)).list[0].text, '열이 납니다');
   assert.equal(ok(srv.call('attReqs', {}, lee)).list.length, 0);
-  no(srv.call('attReqCancel', { id: a.id }, kim), /내 신청만/);
+  no(srv.call('attReqCancel', { id: a.id }, kim), /내 알림만/);
   assert.equal(ok(srv.call('t.attReqs', {}, T)).list[0].by, '학부모');
   assert.equal(ok(srv.call('home', {}, par)).attWait, 1);
   ok(srv.call('t.attReqDo', { id: a.id, ok: true, reply: '쾌유를 빕니다', att: { reason: '질병' } }, T));
   assert.match(inboxOf(srv, subP).join(), /확인했습니다/); assert.deepEqual(inboxOf(srv, subS), []);
-  assert.equal(ok(srv.call('t.list', { tab: 'attendance' }, T)).list[0].memo, '학부모 신청 : 열이 납니다');
+  assert.equal(ok(srv.call('t.list', { tab: 'attendance' }, T)).list[0].memo, '학부모 알림 · 아파서 : 열이 납니다');
   // 상담 : 학생과 학부모가 따로 하나씩
   ok(srv.call('t.counselOpen', { date: TMR, time: '15:00', len: 20, count: 3 }, T));
   const list = ok(srv.call('counsel', {}, par)).list;

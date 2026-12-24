@@ -9,11 +9,14 @@
 <style>
 html, body { margin: 0; height: 100%; background: #F8F7FC; font: 16px/1.6 system-ui, sans-serif; color: #716C80; }
 iframe { display: block; border: 0; width: 100%; height: 100vh; height: 100dvh; background: #fff; }
-p { margin: 0; padding: 24px; }
+#msg { min-height: 100vh; min-height: 100dvh; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; font-weight: 600; color: #292535; }
+#msg.wait::before { content: ""; width: 44px; height: 44px; box-sizing: border-box; border-radius: 50%; border: 5px solid #E8E4F0; border-top-color: #6B4BA6; animation: r .9s linear infinite; }
+@keyframes r { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #msg.wait::before { animation-duration: 3s; } }
 </style>
 </head>
 <body>
-<p id="msg">여는 중…</p>
+<div id="msg" class="wait" role="status">여는 중…</div>
 <script>
 // 교과 앱을 새 창으로 볼 때 쓰는 빈 창. 우리 반 앱이 연 창에서만 주소를 받는다 (주소 줄 · 기기 저장소에 남기지 않음).
 // 구글 로그인 정보를 보내지 않는 틀에 띄운다 : 구글 계정이 여러 개여도 "현재 파일을 열 수 없습니다"가 나오지 않게.
@@ -31,8 +34,9 @@ window.ubShow = function (url, name) {
   document.body.appendChild(f);
   window.opener = null;
 };
-if (!window.opener) document.getElementById('msg').textContent = '이 창은 우리 반 앱의 [교과 업무]에서 [새 창]이나 [테스트 학생]을 눌러 엽니다.';
-else setTimeout(function () { if (!got) document.getElementById('msg').textContent = '열지 못했습니다. 이 창을 닫고 우리 반 앱에서 다시 눌러 주세요.'; }, 25000);
+function say(t) { var m = document.getElementById('msg'); m.className = ''; m.textContent = t; }
+if (!window.opener) say( '이 창은 우리 반 앱의 [교과 업무]에서 [새 창]이나 [테스트 학생]을 눌러 엽니다.');
+else setTimeout(function () { if (!got) say('열지 못했습니다. 이 창을 닫고 우리 반 앱에서 다시 눌러 주세요.'); }, 25000);
 </script>
 </body>
 </html>

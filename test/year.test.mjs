@@ -101,12 +101,12 @@ test('새 학년 되돌리기 : 지난 기록 · 비밀번호 · 읽은 곳이 �
 
 test('새 학년 : 만들다가 막히면 아무것도 바뀌지 않는다', () => {
   let bad = false; const o = lived({ create: () => { if (bad) throw new Error('드라이브 꽉 참'); } }); const { srv, T, s1, oldId } = o;
-  const keep = JSON.stringify([...srv.props].filter(([k]) => !/^daily|^neis/.test(k)));
+  const keep = JSON.stringify([...srv.props].filter(([k]) => !/^daily|^neis|^keepFolder/.test(k)));
   bad = true; no(srv.call('t.yearStart', START, T), /바뀐 것이 없습니다/); bad = false;
-  assert.equal(srv.props.get('sheet'), oldId); assert.equal(JSON.stringify([...srv.props].filter(([k]) => !/^daily|^neis/.test(k))), keep); ok(srv.call('me', {}, s1));
+  assert.equal(srv.props.get('sheet'), oldId); assert.equal(JSON.stringify([...srv.props].filter(([k]) => !/^daily|^neis|^keepFolder/.test(k))), keep); ok(srv.call('me', {}, s1));
   // 새 시트를 채우다가 막힌 때 : 만들던 시트는 휴지통으로, 앱은 예전 시트 그대로
   srv.run("var realFill = fillTab_; fillTab_ = function (k, o) { if (k === 'events') throw new Error('쓰기 실패'); realFill(k, o); }");
-  no(srv.call('t.yearStart', START, T), /바뀐 것이 없습니다/); assert.equal(srv.trash.size, 1); assert.equal(srv.props.get('sheet'), oldId);
+  no(srv.call('t.yearStart', START, T), /바뀐 것이 없습니다/); assert.equal(srv.trash.size, 3, '만들던 시트와 사본 두 개 (앞의 것 하나, 이번 것 하나)'); assert.equal(srv.props.get('sheet'), oldId);
   srv.run('fillTab_ = realFill'); ok(srv.call('chatSend', { text: '계속 씀' }, s1)); assert.equal(srv.books.get(oldId).getSheetByName('대화').data.length, 4);
   assert.equal(ok(srv.call('t.home', {}, T)).students, 4); ok(srv.call('t.yearStart', START, T));
 });

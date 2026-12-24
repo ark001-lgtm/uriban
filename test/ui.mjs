@@ -130,13 +130,13 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await shot(page, '4-학생-일정급식-폰');
   check(!/자리|게시판/.test(await page.innerText('#nav')), '학생 메뉴에 자리 · 게시판 없음');
   await page.goto('https://app.test/uriban/s/#att'); await settle(page);
-  await page.waitForSelector('text=선생님께 신청하기');
+  await page.waitForSelector('text=선생님께 알리기');
   await page.click('.bigseg label:has-text("지각")');
   await page.click('.bigseg label:has-text("아파서")');
   await page.fill('input[inputmode=numeric]', '1');
   await shot(page, '5-학생-출결신청-폰');
-  await page.click('button:has-text("선생님께 신청하기")');
-  await page.waitForFunction(() => /확인 기다림|신청함|신청/.test(document.body.innerText) && !/보내는 중/.test(document.body.innerText), null, { timeout: 8000 });
+  await page.click('button:has-text("선생님께 알리기")');
+  await page.waitForFunction(() => /선생님 확인 전/.test(document.body.innerText) && !/보내는 중/.test(document.body.innerText), null, { timeout: 8000 });
   await page.waitForTimeout(500);
   check(S(srv.call('t.attReqs', {}, T)).list.some((a) => a.sid === '20305' && a.type === '지각' && a.state === '신청'), '출결 신청 : 큰 단추로 고르고 보내면 선생님께');
   await page.goto('https://app.test/uriban/s/#chat'); await settle(page);
@@ -472,8 +472,8 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.waitForSelector('text=출결 적기');
   await page.waitForSelector('.req:has-text("박세나")');
   await shot(page, '16-선생님-출결-노트북');
-  await page.click('.req:has-text("박세나") button:has-text("확인")');
-  await page.waitForFunction(() => /출결 기록에 적었습니다/.test(document.getElementById('toast').innerText), null, { timeout: 8000 });
+  await page.click('.req:has-text("박세나") button:has-text("그냥 확인")');
+  await page.waitForFunction(() => /확인했습니다/.test(document.getElementById('toast').innerText), null, { timeout: 8000 });
   check(S(srv.call('t.list', { tab: 'attendance', from: '2027-03-01', to: '2027-03-31' }, T)).list.some((a) => a.sid === '20303' && a.type === '결석'), '출결 신청 [확인] → 출결 기록에 바로');
   await page.waitForSelector('main table:has-text("박세나")');
   await page.click('details.neis summary');
@@ -481,7 +481,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.click('details.neis button:has-text("맞춰 보기")');
   await page.waitForSelector('details.neis b:has-text("앱에만 있음")');
   const nv = await page.innerText('details.neis');
-  check(/앱에만 있음 \(나이스에 넣을 것\) 1/.test(nv) && /3번 박세나/.test(nv) && /나이스에만 있음.*1/.test(nv) && /권하늘/.test(nv), '나이스와 맞춰 보기 : 앱에만 · 나이스에만 있는 것');
+  check(/앱에만 있음 \(나이스에 넣을 것\) 2/.test(nv) && /3번 박세나/.test(nv) && /지각 확인 전/.test(nv) && /나이스에만 있음.*1/.test(nv) && /권하늘/.test(nv), '나이스와 맞춰 보기 : 앱에만 · 나이스에만 있는 것');
   await shot(page, '16b-선생님-나이스비교-노트북');
   await page.goto('https://app.test/uriban/t/#cal'); await settle(page);
   await page.waitForSelector('.ccal .cal7 .cell');

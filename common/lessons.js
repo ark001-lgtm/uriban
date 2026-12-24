@@ -120,7 +120,7 @@
         // 다 열렸으면 닫기 단추는 치운다 (수업 화면 안에 [목록]이 있다). 못 열었으면 남겨 둔다
         try { x.hidden = !!frame.contentDocument.querySelector('[data-suup-list]'); frame.contentWindow.focus(); } catch (e) { x.hidden = false; }
       });
-      box = h('div#lessonbox', { role: 'dialog', 'aria-modal': 'true', 'aria-label': l.title }, h('p.lwait', '여는 중…'), frame, x);
+      box = h('div#lessonbox', { role: 'dialog', 'aria-modal': 'true', 'aria-label': l.title }, h('p.lwait', UB.spin(), '여는 중…'), frame, x);
       document.body.appendChild(box);
       document.body.classList.add('lessonopen');
     });

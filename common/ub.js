@@ -179,6 +179,7 @@
       for (var i = LS.length - 1; i >= 0; i--) { var k = LS.key(i); if (k && k.indexOf(SKEY) === 0) LS.removeItem(k); }
     } catch (e) { /* 없어도 된다 */ }
   };
+  function same(p) { return p; }
   /**
    * 읽기 : 저장해 둔 것이 있으면 바로 draw(내용, true). 서버에서 새것이 오면 다를 때만 draw(내용, false).
    * opt.fresh(ms) 안에 받아 둔 것이면 서버에 묻지 않는다 (기본 30초). opt.always : 언제나 묻는다.
@@ -190,7 +191,7 @@
     var gen = UB.gen;
     if (s) draw(s.data, true);
     if (s && !opt.always && Date.now() - s.at < (opt.fresh || 30000)) return Promise.resolve(s.data);
-    return UB.api(action, body).then(function (j) {
+    return (s ? barred : same)(UB.api(action, body)).then(function (j) {
       var data = UB.save(key, j);
       if (gen !== UB.gen) return data;   // 그 사이 다른 화면으로 옮김
       if (s && JSON.stringify(s.data) === JSON.stringify(data)) return data;
@@ -213,7 +214,7 @@
     var old = all ? saved.map(function (s) { return s.data; }) : null;
     if (all) draw(old, true);
     if (all && !opt.always && saved.every(function (s) { return Date.now() - s.at < (opt.fresh || 30000); })) return Promise.resolve(old);
-    return UB.api('many', { calls: calls }).then(function (j) {
+    return (all ? barred : same)(UB.api('many', { calls: calls })).then(function (j) {
       var datas = keys.map(function (k, i) {
         var r = j.results && j.results[i];
         if (!r || !r.ok) throw new Error((r && r.error) || '불러오지 못했습니다');
@@ -331,8 +332,52 @@
     var bar = document.getElementById('newer');
     if (bar) bar.hidden = true;
   };
-  /** 처음 받는 동안 보이는 빈 틀 */
-  UB.skeleton = function () { return UB.h('div', { 'aria-busy': 'true' }, UB.h('div.card.skel'), UB.h('div.card.skel'), UB.h('div.card.skel.short')); };
+  /* ───────── 로딩 화면 (2026-12-24 선생님 요청) ─────────
+   *  · 앱을 열 때 : index.html 의 첫 화면 (.splash)
+   *  · 처음 여는 화면 : 가운데 로딩 카드 + 빈 틀 (UB.skeleton)
+   *  · 저장 · 보내기처럼 누른 일이 0.4초 넘게 걸릴 때 : 가운데 로딩창 (UB.load, UB.busy 가 저절로 띄움)
+   *  · 저장해 둔 내용을 보이면서 새것을 받을 때 : 맨 위 줄 아래의 가는 막대 (body.fetching). 내용은 이미 보이므로 가리지 않는다 */
+  UB.spin = function () { return UB.h('span.spin', { 'aria-hidden': 'true' }); };
+  /** 카드 안의 작은 자리에 쓰는 '불러오는 중' */
+  UB.wait = function () { return UB.h('p.empty.wait', UB.spin(), '불러오는 중…'); };
+  var loads = [];
+  function loadPaint() {
+    var on = loads.filter(function (x) { return x.on; }), last = on[on.length - 1], box = document.getElementById('loading');
+    if (!last) { if (box) box.hidden = true; return; }
+    if (!box) box = document.body.appendChild(UB.h('div#loading', { role: 'status', 'aria-live': 'polite' }));
+    box.textContent = '';
+    box.appendChild(UB.h('div.ldbox', UB.spin(), UB.h('b', last.text), last.sub ? UB.h('span.small', last.sub) : null));
+    box.className = last.block ? 'block' : '';
+    box.hidden = false;
+  }
+  /** 로딩창을 띄운다 → 끝났을 때 부를 함수. opt : { wait(ms, 이보다 빨리 끝나면 안 보임), sub(작은 글), block(끝날 때까지 다른 것을 못 누르게) } */
+  UB.load = function (text, opt) {
+    opt = opt || {};
+    var it = { text: text || '처리하는 중…', sub: opt.sub || '', block: !!opt.block, on: false };
+    loads.push(it);
+    var t1 = setTimeout(function () { it.on = true; loadPaint(); }, opt.wait === undefined ? 400 : opt.wait);
+    var t2 = setTimeout(function () { if (!it.sub) { it.sub = '조금 오래 걸리고 있습니다. 이 화면을 그대로 두세요.'; loadPaint(); } }, 8000);
+    return function () { clearTimeout(t1); clearTimeout(t2); loads = loads.filter(function (x) { return x !== it; }); loadPaint(); };
+  };
+  function loadWord(label) {
+    return /지우|삭제|빼기|취소/.test(label) ? '지우는 중…' : /보내|알리기|신청/.test(label) ? '보내는 중…' : /로그인|들어가/.test(label) ? '들어가는 중…'
+      : /저장|넣기|추가|올리|만들|적기|바꾸/.test(label) ? '저장하는 중…' : /열기|보기|열어/.test(label) ? '여는 중…' : '처리하는 중…';
+  }
+  var fetching = 0, fetchTimer = 0;
+  function fetchBar(d) {
+    fetching = Math.max(0, fetching + d);
+    clearTimeout(fetchTimer);
+    if (!fetching) { document.body.classList.remove('fetching'); return; }
+    fetchTimer = setTimeout(function () { document.body.classList.add('fetching'); }, 500);
+  }
+  /** 새것을 받는 동안 위에 가는 막대 */
+  function barred(p) { fetchBar(1); return p.then(function (v) { fetchBar(-1); return v; }, function (e) { fetchBar(-1); throw e; }); }
+  /** 처음 받는 동안 보이는 것 : 로딩 카드와 빈 틀 */
+  UB.skeleton = function (text) {
+    return UB.h('div', { 'aria-busy': 'true' },
+      UB.h('div.ldcard', { role: 'status' }, UB.spin(), UB.h('b', text || '불러오는 중…'), UB.h('span.small.late', '조금만 기다려 주세요. 곧 나옵니다.')),
+      UB.h('div.card.skel'), UB.h('div.card.skel.short'));
+  };
 
   /* ───────── 비밀번호 (기기에서 PBKDF2 20만 번 → 서버에는 비밀번호 글자가 가지 않는다) ───────── */
   var te = new TextEncoder();
@@ -371,11 +416,15 @@
    * 다른 앱(교과 앱)을 새 창으로 : 누르자마자 빈 창을 열어 두고(창 막힘을 피하려고) 링크가 오면 그 창을 옮긴다.
    * get() → 링크 주소(Promise). 창을 못 열었으면(막힘 · 아이폰 홈 화면 앱) 눌러서 여는 [열기] 링크를 돌려준다.
    */
+  /** 새 창이 열리는 동안 보일 것 (그 창에는 우리 모양 파일이 없다) */
+  UB.LOADING_HTML = '<style>@keyframes r{to{transform:rotate(360deg)}}body{margin:0;background:#F8F7FC}@media (prefers-reduced-motion:reduce){i{animation-duration:3s!important}}</style>'
+    + '<div role="status" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;font:600 18px system-ui,sans-serif;color:#292535">'
+    + '<i style="width:44px;height:44px;box-sizing:border-box;border-radius:50%;border:5px solid #E8E4F0;border-top-color:#6B4BA6;animation:r .9s linear infinite"></i>여는 중…</div>';
   UB.openLink = function (get, label) {
     var w = null;
     if (!(UB.isIOS && UB.standalone)) {
       try { w = window.open('', '_blank'); } catch (e) { w = null; }
-      if (w) { try { w.opener = null; w.document.title = '여는 중…'; w.document.body.innerHTML = '<p style="font:16px sans-serif;padding:24px;color:#555">여는 중…</p>'; } catch (e) { /* 그래도 옮길 수는 있다 */ } }
+      if (w) { try { w.opener = null; w.document.title = '여는 중…'; w.document.body.innerHTML = UB.LOADING_HTML; } catch (e) { /* 그래도 옮길 수는 있다 */ } }
     }
     return Promise.resolve().then(get).then(function (url) {
       if (w && !w.closed) { w.location.replace(url); return null; }
@@ -517,7 +566,8 @@
   /**
    * 카톡방처럼 주고받는 대화 화면 (선생님 · 학생 · 학부모가 같이 씀)
    *  o = { teacher(선생님 쪽이면 true), list, read(상대가 읽은 곳), send(text) → Promise<msg>, load() → Promise<{list, read}>,
-   *        placeholder, empty, off(못 보냄), offText, every(ms) }
+   *        placeholder, empty, off(못 보냄), offText, every(ms),
+   *        attActs(m) → 출결 알림 카드 아래에 붙일 단추들, extra(m) → 말 아래에 붙일 것, tools : 보내는 칸 위에 둘 것 }
    *  내 말은 오른쪽, 상대 말은 왼쪽. 상대가 아직 안 읽은 내 말 옆에는 1. 열려 있는 동안 every 마다 새 말을 묻는다 (화면을 숨기면 쉰다).
    */
   UB.chatView = function (o) {
@@ -543,7 +593,9 @@
         if (m.failed) meta = h('button.cretry', { type: 'button', onclick: function () { pending = pending.filter(function (x) { return x !== m; }); input.value = m.text; send(m.rid); } }, '못 보냄 · 다시');
         else if (m.sending) meta = h('span', '보내는 중');
         else meta = h('span', me && m.at > st.read ? h('b.one', { title: '아직 안 읽음' }, '1') : null, String(m.at).slice(11, 16));
-        msgs.appendChild(h('div.msg' + (me ? '.me' : ''), h('div.bub', UB.para(m.text)), h('div.cmeta', meta)));
+        // 출결 알림 (2026-12-24) : 단추로 알린 것은 카드만, 말로 보내고 [네]를 누른 것은 그 말 아래에 카드
+        var only = m.att && /^\[출결 알림\]/.test(m.text), acts = m.att && o.attActs ? o.attActs(m) : null, more = !m.att && !m.sending && !m.failed && o.extra ? o.extra(m) : null;
+        msgs.appendChild(h('div.msg' + (me ? '.me' : '') + (m.att ? '.hasatt' : ''), h('div.mcol', only ? null : h('div.bub', UB.para(m.text)), m.att ? UB.attCard(m.att, o.teacher, acts) : null, more), h('div.cmeta', meta)));
       });
       if (first || toEnd || near) msgs.scrollTop = msgs.scrollHeight;
       first = false;
@@ -567,15 +619,23 @@
     input.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !UB.coarse) { e.preventDefault(); send(); }   // PC : Enter 보내기 · Shift+Enter 줄바꿈
     });
-    var box = h('div.chat', msgs, h('form.cbar', { onsubmit: function (e) { e.preventDefault(); send(); } }, input, btn),
+    var box = h('div.chat' + (o.tools ? '.tooled' : ''), msgs, o.tools || null, h('form.cbar', { onsubmit: function (e) { e.preventDefault(); send(); } }, input, btn),
       o.off ? h('p.small.coff', o.offText || '') : h('p.small.chint', UB.coarse ? '' : 'Enter 보내기 · Shift+Enter 줄바꿈'));
-    var sig = function (r) { var l = r.list || []; return l.length + '|' + (l.length ? l[l.length - 1].id : '') + '|' + (r.read || ''); };
+    var sig = function (r) { var l = r.list || []; return l.length + '|' + (l.length ? l[l.length - 1].id : '') + '|' + (r.read || '') + '|' + l.filter(function (m) { return m.att; }).map(function (m) { return m.id + m.att.state + m.att.reply; }).join(); };
     box.update = function (r) {
       if (sig(r) === sig(st)) return;
       st = { list: (r.list || []).slice(), read: r.read || '' };
       pending = pending.filter(function (p) { return !st.list.some(function (x) { return x.text === p.text && x.t === p.t && !p.failed; }); });
       draw();
     };
+    /** 말 하나를 넣거나 바꾼다 (출결을 알리거나 확인한 바로 뒤, 서버를 다시 기다리지 않게) */
+    box.put = function (m, toEnd) {
+      var at = st.list.map(function (x) { return x.id; }).indexOf(m.id);
+      if (at < 0) st.list.push(m); else st.list[at] = Object.assign({}, st.list[at], m);
+      draw(toEnd);
+    };
+    box.redraw = function () { draw(); };
+    box.list = function () { return st.list; };
     var busy = false;
     var timer = setInterval(function () {
       if (!document.body.contains(box)) { clearInterval(timer); return; }
@@ -587,6 +647,29 @@
     draw();
     return box;
   };
+  /* ───────── 출결 알림 (2026-12-24 선생님 요청) : 대화창에서 알리면 출결 표에 저절로 적힌다 ───────── */
+  UB.ATT_ST = { '신청': ['.red', '확인 전'], '확인': ['.green', '확인함'], '반려': ['.gray', '돌려보냄'], '취소': ['.gray', '취소됨'] };
+  /** 대화 속의 출결 카드. teacher : 선생님 화면인지 · acts : 아래에 붙일 단추들 */
+  UB.attCard = function (a, teacher, acts) {
+    var h = UB.h, s = UB.ATT_ST[a.state] || UB.ATT_ST['신청'], word = a.state === '신청' && !teacher ? '선생님 확인 전' : a.state === '반려' && !teacher ? '돌려받음' : s[1];
+    return h('div.attcard' + (a.state === '반려' || a.state === '취소' ? '.out' : ''), h('div.ah', UB.icon('att'), h('b', UB.md(a.date) + ' ' + a.type + (a.period ? ' ' + a.period + '교시' : '')), h('span.tag' + (a.state === '신청' && !teacher ? '.yel' : s[0]), word)),
+      h('div', a.why, a.text ? ' : ' + a.text : ''), a.reply ? h('div', h('b', '선생님 : '), a.reply) : null,
+      a.state === '신청' ? h('div.small', '출결 표에 적혔습니다') : null, acts && acts.length ? h('div.aacts', acts) : null);
+  };
+  /** 결석 · 지각 이야기인지 짐작한다 → { date, type, why, period } 또는 null. 저절로 적지 않고 [적을까요?]를 물을 때만 쓴다 */
+  UB.attGuess = function (text, day) {
+    var t = String(text || '').replace(/\s+/g, ' ');
+    if (t.length > 300 || /어제|그제|지난|모레|다음 ?(주|달)|(결석|지각|조퇴) ?(안|않)|안 ?늦/.test(t)) return null;
+    var p = /([1-7]) ?교시/.exec(t), type = '';
+    if (/조퇴|일찍 ?(가|갈|집)/.test(t)) type = '조퇴';
+    else if (/결석|못 ?(가|갈|나가|나갈|와|올)|(학교|등교).{0,8}(쉬|쉴|빠지|못)|쉬어야|쉬겠|쉴게/.test(t) && !(p && /빠지|못/.test(t) && !/결석/.test(t))) type = '결석';
+    else if (/지각|늦/.test(t) && !/(과제|숙제|제출|보고서|수행|신청서|동의서|서류|답장|답변|연락|확인|말씀).{0,12}늦|늦.{0,12}(과제|숙제|제출|보고서|내도|답장|답변|연락|말씀|죄송합니다)/.test(t)) type = '지각';
+    else if (p && /빠지|못 ?(들|가)/.test(t)) type = '결과';
+    if (!type) return null;
+    var why = /아프|아파|아픈|열이|열 ?나|발열|감기|독감|두통|복통|배탈|병원|장염|코로나|몸살|몸이|다쳐|다쳤|생리통|토했|토하/.test(t) ? '아파서' : /집안|가족|할머니|할아버지|장례|부고|결혼식|집에 일/.test(t) ? '집안 사정' : '기타';
+    return { date: /내일/.test(t) ? UB.addDays(day, 1) : day, type: type, why: why, period: p && type !== '결석' ? p[1] : '' };
+  };
+  UB.attWord = function (g, today) { return (g.date === today ? '오늘 ' : '내일 ') + UB.md(g.date) + ' · ' + g.type + (g.period ? ' ' + g.period + '교시' : '') + ' · ' + g.why; };
   /** 다가오는 일정 (2026-12-22 선생님 요청) : 며칠 남았는지 붙이는 말. 여러 날짜리는 하고 있으면 '오늘' */
   UB.dday = function (day) {
     var t = UB.today();
@@ -601,19 +684,20 @@
     if (!list || !list.length) return h('p.empty', '급식 정보가 없습니다');
     return h('div.meals', list.map(function (m) { return h('div', h('b', m.type), h('ul.meal', m.dishes.map(function (x) { return h('li', x); }))); }));
   };
-  /** 버튼을 누르는 동안 막고 '...' 표시 → 끝나면 되돌림 */
-  UB.busy = function (btn, promise) {
-    var label = btn.textContent;
+  /** 버튼을 누르는 동안 막고 '...' 표시, 조금 걸리면 로딩창 → 끝나면 되돌림. word : 로딩창에 쓸 말 (없으면 버튼 글로 정한다) */
+  UB.busy = function (btn, promise, word, opt) {
+    var label = btn.textContent, stop = UB.load(word || loadWord(label), opt);
+    var end = function () { stop(); btn.disabled = false; btn.textContent = label; };
     btn.disabled = true;
     btn.textContent = '로딩중...';
-    return promise.then(function (v) { btn.disabled = false; btn.textContent = label; return v; }, function (e) { btn.disabled = false; btn.textContent = label; throw e; });
+    return promise.then(function (v) { end(); return v; }, function (e) { end(); throw e; });
   };
   /** 오류는 화면에 알리고 삼킨다 */
   UB.oops = function (e) { if (e && !e.login) UB.toast((e && e.message) || String(e), true); };
 
   /** 첨부 파일 받기 → 파일로 열기 */
-  UB.openFile = function (nid, f) {
-    return UB.api('file', { nid: nid, fid: f.id }).then(function (j) {
+  UB.openFile = function (nid, f, more) {
+    return UB.api('file', Object.assign({ nid: nid, fid: f.id }, more)).then(function (j) {
       var bin = atob(j.data);
       var bytes = new Uint8Array(bin.length);
       for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -750,6 +834,8 @@
     star: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z',
     pin: 'M9 3h6l-1 6 4 4H6l4-4zM12 13v8',
     clip: 'M20 11.500l-8.300 8.300a5 5 0 0 1-7-7l8.700-8.700a3.300 3.300 0 0 1 4.700 4.700L9.600 17.200a1.600 1.600 0 0 1-2.300-2.300L15 7.300',
+    call: 'M6.600 3h3l1.600 4.600-2 1.500a12 12 0 0 0 5.700 5.700l1.500-2 4.600 1.600v3a2 2 0 0 1-2.200 2A17.500 17.500 0 0 1 4.600 5.200 2 2 0 0 1 6.600 3z',
+    past: 'M4 8a8.500 8.500 0 1 1-.6 6M4 3.500V8h4.500M12 7.500V12l3 2',
     phone: 'M8 2.500h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM11 18.500h2',
     left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', down: 'M5 9l7 7 7-7',
     grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01',

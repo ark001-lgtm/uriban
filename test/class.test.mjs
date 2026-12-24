@@ -72,7 +72,7 @@ test('대화 : 미리 보기(선생님의 학생 화면 보기)는 읽기만, �
   assert.notEqual(ok(srv.call('t.chat', { sid: '20301', who: 's' }, T)).read, '');
 });
 
-test('출결 신청 : 오늘 · 내일만, 같은 신청은 한 번, 선생님이 확인하면 출결 기록, 반려하면 지움', () => {
+test('출결 알림 : 오늘 · 내일만, 같은 알림은 한 번, 표에 바로 적히고, 반려 · 취소하면 빠짐', () => {
   const { srv, T, tok, inbox } = people();
   no(srv.call('attReqSend', { date: '2027-03-04', type: '결석', why: '아파서' }, tok.kim), /오늘이나 내일/);
   no(srv.call('attReqSend', { date: '2027-03-01', type: '결석', why: '아파서' }, tok.kim), /오늘이나 내일/);
@@ -81,23 +81,29 @@ test('출결 신청 : 오늘 · 내일만, 같은 신청은 한 번, 선생님�
   no(srv.call('attReqSend', { date: TMR, type: '결석', why: '아파서' }, tok.kim), /이미/);
   const b = ok(srv.call('attReqSend', { date: TODAY, type: '지각', why: '기타', period: '1' }, tok.lee)).req;
   assert.match(inbox('T').join('|'), /3\/3 결석 · 아파서 : 독감/);
+  const wait = ok(srv.call('t.list', { tab: 'attendance' }, T)).list;   // 선생님이 누르지 않아도 적혀 있다
+  assert.deepEqual(wait.map((x) => [x.date, x.name, x.type, x.reason, x.by, x.check]).sort(), [[TODAY, '이두리', '지각', '기타', '학생', '확인 전'], [TMR, '김하나', '결석', '질병', '학생', '확인 전']]);
+  assert.equal(ok(srv.call('attendance', {}, tok.kim)).list[0].wait, true);
   assert.equal(ok(srv.call('attReqs', {}, tok.kim)).list.length, 1, '내 것만');
   assert.equal(ok(srv.call('t.home', {}, T)).attNew, 2);
   // 확인 → 출결 기록
   const r = ok(srv.call('t.attReqDo', { id: a.id, ok: true, reply: '푹 쉬어', att: { reason: '질병', doc: '미제출' } }, T)).req;
   assert.equal(r.state, '확인');
   const att = ok(srv.call('t.list', { tab: 'attendance' }, T)).list;
-  assert.equal(att.length, 1);
-  assert.equal(att[0].date, TMR); assert.equal(att[0].type, '결석'); assert.equal(att[0].reason, '질병');
+  assert.equal(att.length, 2, '한 번 더 적히지 않는다');
+  const one = att.find((x) => x.name === '김하나');
+  assert.deepEqual([one.date, one.type, one.reason, one.doc, one.check], [TMR, '결석', '질병', '미제출', '확인']);
   assert.match(inbox('kim')[0], /확인했습니다 · 푹 쉬어/);
   assert.equal(ok(srv.call('attendance', {}, tok.kim)).list.length, 1);
   no(srv.call('attReqCancel', { id: a.id }, tok.kim), /이미 확인/);
   // 확인한 것을 반려로 바꾸면 출결 기록도 지운다
   ok(srv.call('t.attReqDo', { id: a.id, ok: false, reply: '서류가 필요해요' }, T));
-  assert.equal(ok(srv.call('t.list', { tab: 'attendance' }, T)).list.length, 0);
+  assert.deepEqual(ok(srv.call('t.list', { tab: 'attendance' }, T)).list.map((x) => x.name), ['이두리']);
   // 학생 취소 · 남의 것 취소 안 됨
-  no(srv.call('attReqCancel', { id: b.id }, tok.kim), /내 신청만/);
+  no(srv.call('attReqCancel', { id: b.id }, tok.kim), /내 알림만/);
   ok(srv.call('attReqCancel', { id: b.id }, tok.lee));
+  assert.equal(ok(srv.call('t.list', { tab: 'attendance' }, T)).list.length, 0, '취소하면 표에서도 빠진다');
+  assert.match(inbox('T').join('|'), /3\/2 지각 알림을 취소했습니다/);
   assert.equal(ok(srv.call('t.attReqs', {}, T)).waiting, 0);
   // 끄면
   ok(srv.call('t.settingsSave', { values: { '출결 신청': '끔' } }, T));
@@ -242,7 +248,7 @@ test('선생님 알림 : 기본은 이름 · 내용 없이 (수업 화면에 떠
   ok(srv.call('attReqSend', { date: TODAY, type: '결석', why: '아파서', text: '독감' }, s));
   const got = box().join('|');
   assert.doesNotMatch(got, /김하나|비밀 이야기|독감/);
-  assert.match(got, /새 대화가 왔습니다/); assert.match(got, /새 출결 신청이 왔습니다/);
+  assert.match(got, /새 대화가 왔습니다/); assert.match(got, /출결 알림이 왔습니다/);
   ok(srv.call('t.settingsSave', { values: { '선생님 알림 내용': '보임' } }, T));
   ok(srv.call('chatSend', { text: '두 번째' }, s));
   assert.match(box().join('|'), /김하나.*두 번째|두 번째/);

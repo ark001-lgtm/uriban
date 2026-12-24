@@ -5,7 +5,7 @@
  */
 function userActions_() {
   return {
-    me: function (req, who) { return { me: meOf_(who) }; },
+    me: function (req, who) { return { me: meOf_(who) }; }, past: pastInfo_,
     home: home_, notices: notices_, notice: notice_, answer: answer_, file: file_, calendar: calendar_,
     attendance: myAttendance_, contact: contact_, contacts: myContacts_,
     board: board_, post: post_, write: write_, comment: comment_, delMine: delMine_,
@@ -18,7 +18,7 @@ function whoWord_(r) { return r === 'p' ? '학부모' : '학생'; }
 
 /* ───────── 공지 ───────── */
 
-function noticeLive_(n) { return n.state === SHOW_ && (!n.publishAt || parseStamp_(n.publishAt) <= Date.now()); }
+function noticeLive_(n) { return n.state === SHOW_ && (!n.publishAt || parseStamp_(n.publishAt) <= now_()); }
 /* 과목별 공지 (12-22 선생님 요청) : 대상 칸에 '수업:물리학,통합과학'. 우리 반이든 아니든 그 과목을 듣는 학생에게만 (학부모는 아님) */
 var SUBJ_TGT_ = '수업:';
 /** 과목 목록 (과목별 공지가 아니면 null. 과목이 비었으면 [] : 아무도 못 본다) */
@@ -90,7 +90,7 @@ function subjMap_() {
   if (hit) return (MEMO_.subjMap = JSON.parse(hit));
   if (!schoolOn_()) return {};
   try { schoolUsers_().forEach(function (u) { if (!u.left && mineAcct_(u)) m[u.sid] = splitSubj_(u.subjects); }); } catch (e) { console.error('수강 과목', e); return {}; }
-  try { c.put(ck, JSON.stringify(m), 600); } catch (e) { /* 크면 기억하지 않는다 */ }
+  try { if (!MEMO_.past) c.put(ck, JSON.stringify(m), 600); } catch (e) { /* 크면 기억하지 않는다 */ }
   return (MEMO_.subjMap = m);
 }
 /** 그 과목을 듣는 사람인지 */
@@ -314,7 +314,7 @@ function home_(req, who) {
 
 /* ───────── 출결 · 연락 ───────── */
 
-function attOut_(a) { return { id: a.id, date: a.date, type: a.type, reason: a.reason, period: a.period, doc: a.doc }; }
+function attOut_(a) { var o = { id: a.id, date: a.date, type: a.type, reason: a.reason, period: a.period, doc: a.doc }; if (attWaits_(a)) o.wait = true; return o; }   // wait : 알림으로 적혔고 선생님 확인 전
 function myAttendance_(req, who) {
   if (who.r === 't') fail_('선생님은 [출결] 메뉴를 쓰세요.');
   return { list: rows_('attendance').filter(function (a) { return a.sid === who.sid; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).map(attOut_) };
@@ -416,6 +416,7 @@ function delMine_(req, who) {
 /** 시트 '자리' 탭 → { grid: [[{no, name} | 'X' | null]], rows, cols } (없으면 null) */
 function seatGrid_() {
   if (MEMO_.seats !== undefined) return MEMO_.seats;
+  if (MEMO_.past) return (MEMO_.seats = null);
   var cache = CacheService.getScriptCache();
   var hit = cache.get('seats');
   if (hit) return (MEMO_.seats = JSON.parse(hit));

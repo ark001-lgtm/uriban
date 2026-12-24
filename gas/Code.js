@@ -7,11 +7,11 @@
  *  · 비밀 값(서명 열쇠 · 알림 열쇠 · 비밀번호 잠근 값 · OTP 키)은 스크립트 속성에만 둔다. 시트에는 두지 않는다.
  *
  *  파일 : Code.js(입구 · 공통) · Data.js(시트) · Auth.js(로그인) · Room.js(학급 기능) · Teacher.js(선생님 기능) · School.js(교과 앱 잇기)
- *         Class.js(1:1 대화 · 출결 신청 · 상담 예약 · 학급 달력 지정인) · Care.js(상담 기록 · 한 명 모아 보기 · 걷을 것) · Year.js(새 학년 준비)
+ *         Class.js(1:1 대화 · 출결 신청 · 상담 예약 · 학급 달력 지정인) · Care.js(상담 기록 · 한 명 모아 보기 · 걷을 것) · Year.js(새 학기 · 새 학년 준비) · Past.js(지난 학기 열어 보기)
  *         Notify.js(휴대폰 알림) · Push.js(알림 서명) · Seats.js(자리 바꾸기) · Neis.js(나이스 학사일정 · 급식)
  *  주의 : Apps Script 는 0n 같은 BigInt 글자, ?. · ?? · ** 를 쓰지 않는다 (시험으로 막아 둠).
  */
-var VERSION = '1.12.0';
+var VERSION = '1.13.0';
 var SHELL_URL = 'https://ark001-lgtm.github.io/uriban/';
 var TZ = 'Asia/Seoul';
 
@@ -30,6 +30,7 @@ function newId_(n) { return Utilities.getUuid().replace(/-/g, '').slice(0, n || 
  * 한 번에 한 사람만 쓴다. 차례가 오지 않으면 busy 로 알린다 (아무것도 쓰지 않은 것 → 화면이 저절로 다시 해도 된다)
  */
 function withLock_(fn) {
+  if (MEMO_.past) fail_('지난 학기는 보기만 됩니다.');
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) busy_();
   return held_(lock, fn);
@@ -54,7 +55,7 @@ function fail_(msg, login) { var e = new Error(msg); e.user = true; e.login = !!
 /** 오류와 함께 화면이 쓸 내용도 보낸다 (예 : 찬 시간을 골랐을 때 지금 남은 시간) */
 function failWith_(msg, more) { var e = new Error(msg); e.user = true; e.login = false; e.more = more; throw e; }
 function fmt_(d, pattern) { return Utilities.formatDate(Object.prototype.toString.call(d) === '[object Date]' ? d : new Date(d), TZ, pattern); }
-function today_() { return fmt_(new Date(), 'yyyy-MM-dd'); }
+function today_() { return fmt_(new Date(now_()), 'yyyy-MM-dd'); }
 function stamp_() { return fmt_(new Date(), 'yyyy-MM-dd HH:mm'); }
 function isDay_(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')); }
 /** 'YYYY-MM-DD' 에서 n 일 뒤 */
@@ -99,8 +100,9 @@ function handle_(req) {
     var pub = publicActions_()[act];
     if (pub) return ok_(pub(req));
     var who = auth_(req.token);
+    if (req.past) who = past_(req.past, who, act);   // 지난 학기 보기 : 여기서부터 이 요청은 그 학기의 사본만 본다 (읽기만)
     if (act === 'many') return ok_(many_(req, who));
-    if (who.ro && VIEW_OK_.indexOf(act) < 0 && !(act === 'subject' && who.sid === DEMO_SID_)) fail_('미리 보기에서는 바꿀 수 없습니다. (보기만 됩니다)');
+    if (who.ro && !MEMO_.past && VIEW_OK_.indexOf(act) < 0 && !(act === 'subject' && who.sid === DEMO_SID_)) fail_('미리 보기에서는 바꿀 수 없습니다. (보기만 됩니다)');
     if (who.r === 'k' && K_OK_.indexOf(act) < 0) fail_('우리 반 학생만 쓸 수 있는 기능입니다.');
     if (who.r === 'q' && Q_OK_.indexOf(act) < 0) fail_('학부모 링크로 들어오면 쓸 수 있습니다. 선생님께 학부모 링크를 받아 주세요.');
     if (who.r !== 't' && FEAT_ACTS_[act] && !feat_(FEAT_ACTS_[act])) fail_('선생님이 지금 쓰지 않는 기능입니다.');
@@ -132,7 +134,7 @@ function ok_(o) { o = o || {}; o.ok = true; return o; }
  * 같은 요청이 두 번 와도 한 번만 : 인터넷이 끊겨 답을 못 받으면 화면이 같은 요청을 다시 보낸다 (번호 rid 가 같다).
  * 앞의 것이 이미 됐으면 그때의 답을 그대로 준다 → 대화가 두 번 가거나 알림이 두 번 울리지 않게.
  */
-var ONCE_ = ['chatSend', 'attReqSend', 'calSave', 't.chatSend', 't.save', 't.send', 't.noticeSave', 't.remind', 't.counselOpen', 't.crecSave', 't.collectSave', 't.collectRemind'];
+var ONCE_ = ['chatSend', 'attReqSend', 'calSave', 't.chatSend', 't.save', 't.send', 't.noticeSave', 't.remind', 't.counselOpen', 't.crecSave', 't.collectSave', 't.collectRemind', 't.termStart', 't.yearStart'];
 function once_(req, who, act, fn) {
   var rid = str_(req.rid, 24);
   if (!/^[a-z0-9]{12,24}$/.test(rid)) return fn(req, who) || {};   // 예전 화면은 번호가 없다
@@ -166,7 +168,7 @@ var VIEW_OK_ = MANY_.s.concat(['notice', 'file']);
 /** 수업만 듣는 학생('k')이 할 수 있는 것 : 내 정보 · 교과 앱 열기 · 비밀번호 바꾸기 · 선생님과 대화 · 듣는 과목의 공지 · 그 알림 받기 (12-22) */
 var K_OK_ = ['me', 'subject', 'password', 'chat', 'chatSend', 'notices', 'notice', 'answer', 'file', 'subscribe', 'unsubscribe', 'pushTest'];
 /** 학번 + 이름으로 들어온 학부모('q')가 할 수 있는 것 : 공지 · 일정 보기와 알림 받기 (읽음은 남기지 않는다) */
-var Q_OK_ = ['me', 'home', 'notices', 'notice', 'file', 'calendar', 'subscribe', 'unsubscribe', 'pushTest'];
+var Q_OK_ = ['me', 'past', 'home', 'notices', 'notice', 'file', 'calendar', 'subscribe', 'unsubscribe', 'pushTest'];
 function many_(req, who) {
   var calls = Object.prototype.toString.call(req.calls) === '[object Array]' ? req.calls.slice(0, 16) : [];
   var allowed = who.r === 'k' ? ['me', 'chat', 'notices'] : who.r === 'q' ? ['me', 'home', 'notices', 'calendar'] : MANY_[who.r === 't' ? 't' : 's'];

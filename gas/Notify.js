@@ -116,7 +116,7 @@ function unsubscribe_(req, who) {
 /** 기기가 알림을 받아 띄웠다고 알려 옴 (서비스 워커) */
 function ack_(req) {
   var endpoint = str_(req.endpoint, 1000);
-  if (!endpoint) return {};
+  if (!endpoint || !byEndpoint_(endpoint)) return {};   // 모르는 기기는 잠금을 기다리게 하지 않는다
   return withLock_(function () {
     var d = byEndpoint_(endpoint);
     if (!d) return {};
@@ -197,15 +197,16 @@ function appName_() { return str_(settings_()['앱 이름'], 30) || '우리 반'
 
 /** 선생님께 (연락 · 건의 등) */
 /** 12-22 선생님 결정 : 수업 중 화면에 떠도 되게, '선생님 알림 내용'이 '보임'이 아니면 이름 · 내용 없이 무엇이 왔는지만 */
-var TEACHER_PLAIN_ = [['#chat', '새 대화가 왔습니다'], ['#att', '새 출결 신청이 왔습니다'], ['#counsel', '상담 예약이 바뀌었습니다'],
+var TEACHER_PLAIN_ = [['#chat', '새 대화가 왔습니다'], ['#att', '출결 알림이 왔습니다'], ['#counsel', '상담 예약이 바뀌었습니다'],
   ['#contacts', '새 연락이 왔습니다'], ['#board', '건의함에 새 글이 왔습니다'], ['#todos', '오늘 할 일이 있습니다'], ['#cal', '학급 달력에 일정이 더해졌습니다']];
 function teacherPlain_(url) {
   for (var i = 0; i < TEACHER_PLAIN_.length; i++) if (String(url || '').indexOf(TEACHER_PLAIN_[i][0]) === 0) return TEACHER_PLAIN_[i][1];
   return '새 알림이 왔습니다';
 }
-function pushTeacher_(title, body, url) {
+/** plain : 내용을 숨길 때 쓸 말 (없으면 url 로 정한다) */
+function pushTeacher_(title, body, url, plain) {
   try {
-    if (str_(settings_()['선생님 알림 내용']) !== '보임') { title = appName_(); body = teacherPlain_(url) + ' (앱에서 확인)'; }
+    if (str_(settings_()['선생님 알림 내용']) !== '보임') { title = appName_(); body = (plain || teacherPlain_(url)) + ' (앱에서 확인)'; }
     return pushTo_(match_({ roles: ['t'] }), title, body, url);
   } catch (e) { console.error('선생님 알림', e); return null; }
 }

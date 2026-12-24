@@ -95,10 +95,10 @@ test('한 명 모아 보기 : 출결 · 상담 · 대화 · 걷을 것 · 답 �
   ok(srv.call('t.noticeSave', { notice: { title: '그냥 공지', body: 'x', target: '전체' } }, T));
   const o = ok(srv.call('t.one', { sid: '20301' }, T));
   assert.equal(o.who.name, '김하나'); assert.deepEqual(o.who.subjects, ['물리학']);
-  assert.deepEqual(o.att.map((x) => [x.type, x.doc, x.memo]), [['결석', '미제출', '독감']]); assert.equal(o.attWait, 1);
+  assert.deepEqual(o.att.map((x) => [x.type, x.doc, x.memo, x.check]), [['조퇴', '', '학생 알림 · 아파서', '확인 전'], ['결석', '미제출', '독감', '']]); assert.equal(o.attWait, 1);
   assert.deepEqual(o.recs.map((x) => x.text), ['기록 하나']);
-  assert.deepEqual(o.chat.map((x) => [x.who, x.total, x.unread, x.list[0].text]), [['s', 1, 1, '선생님 안녕하세요'], ['p', 1, 1, '학부모입니다']]);
-  assert.equal(ok(srv.call('t.rooms', {}, T)).unread, 2, '모아 보기는 읽음으로 하지 않는다');
+  assert.deepEqual(o.chat.map((x) => [x.who, x.total, x.unread, x.list[0].text]), [['s', 2, 2, '[출결 알림] 3/3 조퇴 · 아파서'], ['p', 1, 1, '학부모입니다']]);
+  assert.equal(ok(srv.call('t.rooms', {}, T)).unread, 3, '모아 보기는 읽음으로 하지 않는다');
   assert.deepEqual(o.hand.map((x) => x.title).sort(), ['체험학습 동의서', '출결 서류 · 3/2 결석'].sort());
   assert.deepEqual(o.asks.map((x) => x.title + '/' + x.who).sort(), ['동의해 주세요/학부모', '동의해 주세요/학생', '학부모만/학부모']);
   const nid = o.asks.find((x) => x.title === '동의해 주세요').id;

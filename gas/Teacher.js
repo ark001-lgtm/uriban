@@ -11,7 +11,7 @@ function teacherActions_() {
     't.contacts': tContacts_, 't.contactReply': tContactReply_,
     't.board': tBoard_, 't.postAnswer': tPostAnswer_, 't.postState': tPostState_, 't.commentState': tCommentState_,
     't.seatsShuffle': tSeatsShuffle_, 't.seatsApply': tSeatsApply_,
-    't.students': tStudents_, 't.studentSave': tStudentSave_, 't.studentState': tStudentState_, 't.studentDel': tStudentDel_, 't.acadFeats': tAcadFeats_, 't.studentsPaste': tStudentsPaste_, 't.resetPw': tResetPw_, 't.newParent': tNewParent_,
+    't.students': tStudents_, 't.studentSave': tStudentSave_, 't.studentState': tStudentState_, 't.studentDel': tStudentDel_, 't.acadFeats': tAcadFeats_, 't.studentsPaste': tStudentsPaste_, 't.tels': tTels_, 't.telSave': tTelSave_, 't.resetPw': tResetPw_, 't.newParent': tNewParent_,
     't.settings': tSettings_, 't.settingsSave': tSettingsSave_, 't.refresh': tRefresh_,
     't.viewAs': tViewAs_, 't.school': tSchool_, 't.schoolAll': tSchoolAll_, 't.done': tDone_, 't.doneList': tDoneList_, 't.neisFix': tNeisFix_,
     't.inbox': tInbox_, 't.inboxSet': tInboxSet_, 't.inboxPull': inboxPull_,
@@ -20,7 +20,7 @@ function teacherActions_() {
     't.counsel': tCounsel_, 't.counselOpen': tCounselOpen_, 't.counselDel': tCounselDel_, 't.counselMemo': tCounselMemo_, 't.counselStart': tCounselStart_, 't.counselUnwait': tCounselUnwait_, 't.calEditor': tCalEditor_,
     't.crecs': tCrecs_, 't.crecSave': tCrecSave_, 't.crecDel': tCrecDel_, 't.one': tOne_,
     't.collects': tCollects_, 't.collectSave': tCollectSave_, 't.collectMark': tCollectMark_, 't.collectState': tCollectState_, 't.collectDel': tCollectDel_, 't.collectRemind': tCollectRemind_, 't.attDoc': tAttDoc_,
-    't.year': tYear_, 't.yearStart': tYearStart_, 't.yearBack': tYearBack_,
+    't.year': tYear_, 't.termStart': tTermStart_, 't.yearStart': tYearStart_, 't.yearBack': tYearBack_,
   };
 }
 
@@ -28,7 +28,7 @@ function teacherActions_() {
 
 function devCount_() {
   var c = { s: {}, p: {}, q: {}, k: {}, t: 0 };   // q : 학번 + 이름으로 들어온 학부모, k : 수업만 듣는 학생
-  devices_().forEach(function (d) { if (d.r === 't') c.t++; else if (c[d.r]) c[d.r][d.u] = (c[d.r][d.u] || 0) + 1; });
+  if (!MEMO_.past) devices_().forEach(function (d) { if (d.r === 't') c.t++; else if (c[d.r]) c[d.r][d.u] = (c[d.r][d.u] || 0) + 1; });
   return c;
 }
 function tHome_(req, who) {
@@ -326,7 +326,7 @@ function tList_(req) {
     list = list.filter(function (a) {
       return (!isDay_(req.from) || a.date >= req.from) && (!isDay_(req.to) || a.date <= req.to) && (!req.sid || a.sid === String(req.sid));
     }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (+((person_(a.sid) || {}).no) || 0) - (+((person_(b.sid) || {}).no) || 0); });
-    list = list.map(function (a) { var o = attOut_(a); o.sid = a.sid; o.name = a.name; o.no = (person_(a.sid) || {}).no || 0; o.memo = a.memo; return o; });
+    list = list.map(function (a) { var o = attOut_(a); o.sid = a.sid; o.name = a.name; o.no = (person_(a.sid) || {}).no || 0; o.memo = a.memo; o.by = a.by; o.check = a.check; return o; });
   } else if (tab === 'events') {
     list = list.filter(function (e) { return isDay_(e.date); }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   } else if (tab === 'notes') {
@@ -508,10 +508,10 @@ function tStudents_() {
   return {
     shell: SHELL_URL, left: left_(),
     list: roster_().map(function (s) {
-      var rec = pwRec_(s.sid);
+      var rec = MEMO_.past ? {} : pwRec_(s.sid);
       return {
         no: s.no, name: s.name, sid: s.sid, memo: s.memo, pw: rec.h ? '바꿈' : '처음 1234', calEdit: !!eds[s.sid],
-        parentLink: s.pcode ? SHELL_URL + '#p=' + s.pcode : '', sDev: dc.s[s.sid] || 0, pDev: dc.p[s.sid] || 0,
+        parentLink: s.pcode && !MEMO_.past ? SHELL_URL + '#p=' + s.pcode : '', sDev: dc.s[s.sid] || 0, pDev: dc.p[s.sid] || 0,
       };
     }),
   };
@@ -617,6 +617,46 @@ function tStudentDel_(req) {
 }
 
 /** 비밀번호를 처음(1234)으로 되돌리기 : 그 학생의 로그인한 기기는 모두 풀린다 */
+/* 학부모 전화 (2026-12-24 선생님 요청 : 출결을 확인할 때 휴대폰에서 누르면 걸리게). 학생 탭의 '학부모 전화' 칸에만 두고, 이 두 요청에서만 오간다.
+   학생 · 학부모 화면에는 보내지 않고, 선생님 화면도 기기에 저장하지 않는다 */
+/** '1012345678' · '01012345678' → '010-1234-5678' (전화번호가 아니면 '') */
+function telFix_(v) {
+  var d = String(v || '').replace(/[^0-9+]/g, '');
+  if (d.indexOf('+82') === 0) d = '0' + d.slice(3).replace(/^0/, '');
+  if (/^1[0-9]\d{7,8}$/.test(d)) d = '0' + d;   // 엑셀이 맨 앞의 0 을 지운 것
+  if (!/^0\d{8,11}$/.test(d)) return '';
+  var a = d.indexOf('02') === 0 ? 2 : /^050\d{9}$/.test(d) ? 4 : 3;
+  return d.slice(0, a) + '-' + d.slice(a, d.length - 4) + '-' + d.slice(-4);
+}
+/** '어머니 010-1234-5678, 아버지 …' → [{ who, tel }] (둘까지) */
+function telRead_(v) {
+  return String(v || '').split(/[,\n\/]/).map(function (x) {
+    var m = /\+?\d[\d\s().-]{6,}\d/.exec(x), tel = m ? telFix_(m[0]) : '';
+    return tel ? { who: str_(x.replace(m[0], ' ').replace(/[^가-힣A-Za-z\s]/g, ' ').replace(/\s+/g, ' '), 10), tel: tel } : null;
+  }).filter(Boolean).slice(0, 2);
+}
+function tTels_() {
+  var out = {};
+  rows_('students').forEach(function (s) { if (!s.sid || leftWord_(s.state)) return; var l = telRead_(s.tel); if (l.length) out[s.sid] = l; });
+  return { tels: out };
+}
+/** { list : [{ sid, tels : [{ who, tel }] }] } 비우면 지운다 */
+function tTelSave_(req) {
+  var patch = {}, bad = [], n = 0;
+  (Array.isArray(req.list) ? req.list : []).slice(0, 60).forEach(function (x) {
+    var st = student_(str_(x && x.sid, 30));
+    if (!st) return;
+    var l = (Array.isArray(x.tels) ? x.tels : []).slice(0, 2).filter(function (t) { return t && str_(t.tel); }).map(function (t) {
+      var tel = telFix_(t.tel);
+      if (!tel) bad.push(label_(st) + ' ' + str_(t.tel, 20));
+      return (str_(t.who, 10).replace(/[^가-힣A-Za-z\s]/g, '') + ' ' + tel).trim();
+    });
+    patch[st.sid] = { tel: l.join(', ') }; n++;
+  });
+  if (bad.length) fail_('전화번호를 다시 봐 주세요 : ' + bad.slice(0, 3).join(' / '));
+  if (n) withLock_(function () { patchRows_('students', readSheet_('students'), patch); delete MEMO_.roster; });
+  return tTels_();
+}
 function tResetPw_(req) {
   var st = student_(str_(req.sid, 20));
   if (!st) fail_('없는 학생입니다.');

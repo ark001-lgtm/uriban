@@ -9,7 +9,7 @@
 var TABS_ = {
   settings: { title: '설정', id: 'key', cols: [['key', '항목'], ['value', '값'], ['note', '설명']] },
   students: { title: '학생', id: 'sid', cols: [['no', '번호'], ['name', '이름'], ['sid', '학번'], ['pcode', '학부모 코드'], ['pw', '비밀번호'], ['memo', '메모'],
-    ['state', '학적'], ['stateAt', '학적 바뀐 날']] },
+    ['state', '학적'], ['stateAt', '학적 바뀐 날'], ['tel', '학부모 전화']] },
   notices: {
     title: '공지', cols: [['id', 'ID'], ['kind', '종류'], ['title', '제목'], ['body', '내용'], ['files', '첨부'], ['important', '알림'], ['target', '대상'],
       ['ack', '확인 받기'], ['publishAt', '게시 시각'], ['pushed', '알림 보냄'], ['state', '상태'], ['created', '올린 시각'], ['updated', '고친 시각'],
@@ -18,7 +18,7 @@ var TABS_ = {
   reads: { title: '공지 확인', cols: [['id', 'ID'], ['nid', '공지 ID'], ['sid', '학번'], ['name', '이름'], ['who', '누가'], ['answer', '답'], ['at', '시각']] },
   attendance: {
     title: '출결', cols: [['id', 'ID'], ['date', '날짜'], ['sid', '학번'], ['name', '이름'], ['type', '구분'], ['reason', '사유'], ['period', '교시'],
-      ['doc', '서류'], ['memo', '메모 (선생님만)'], ['created', '적은 시각']],
+      ['doc', '서류'], ['memo', '메모 (선생님만)'], ['created', '적은 시각'], ['by', '알린 사람'], ['check', '학부모 확인']],
   },
   contacts: {
     title: '연락', cols: [['id', 'ID'], ['at', '시각'], ['sid', '학번'], ['name', '이름'], ['who', '누가'], ['kind', '종류'], ['date', '날짜'],
@@ -42,7 +42,7 @@ var TABS_ = {
   },
   comments: { title: '댓글', cols: [['id', 'ID'], ['pid', '글 ID'], ['sid', '학번'], ['name', '이름'], ['body', '내용'], ['state', '상태'], ['created', '시각']] },
   seatlog: { title: '자리 기록', cols: [['id', 'ID'], ['at', '바꾼 때'], ['grid', '배치 (번호)'], ['memo', '메모']] },
-  chat: { title: '대화', cols: [['id', 'ID'], ['at', '시각'], ['sid', '학번'], ['name', '이름'], ['who', '방'], ['from', '보낸 사람'], ['text', '내용']] },
+  chat: { title: '대화', cols: [['id', 'ID'], ['at', '시각'], ['sid', '학번'], ['name', '이름'], ['who', '방'], ['from', '보낸 사람'], ['text', '내용'], ['ref', '이어진 것']] },
   attreq: {
     title: '출결 신청', cols: [['id', 'ID'], ['at', '신청 시각'], ['sid', '학번'], ['name', '이름'], ['date', '날짜'], ['type', '구분'], ['why', '까닭'], ['period', '교시'],
       ['text', '학생 설명'], ['state', '상태'], ['reply', '선생님 답'], ['attId', '출결 ID'], ['doneAt', '처리 시각'], ['who', '신청한 사람']],
@@ -84,7 +84,7 @@ var SETTINGS_ = [
   ['건의함', '끔', '(쓰지 않음 · 선생님과 대화로 바뀜)'],
   ['자유게시판', '끔', '(쓰지 않음)'],
   ['연락 받기', '켬', '학생 · 학부모가 앱에서 선생님과 1:1 대화 (카톡방처럼, 선생님하고만) : 켬 / 끔'],
-  ['출결 신청', '켬', '학생 · 학부모(링크)가 앱으로 결석 · 지각 · 조퇴 · 결과를 신청 (오늘 · 내일 것만) : 켬 / 끔'],
+  ['출결 신청', '켬', '학생 · 학부모(링크)가 앱(대화창 · 홈)으로 결석 · 지각 · 조퇴 · 결과를 알리면 출결 표에 바로 적힘 (오늘 · 내일 것만) : 켬 / 끔'],
   ['상담 예약', '켬', '선생님이 연 상담 시간에 학생 · 학부모(링크)가 예약 : 켬 / 끔'],
   ['학급 달력 지정인', '', '선생님 말고 학급 달력에 일정을 넣을 수 있는 학생 (번호, 쉼표로. 예 : 3, 15). [학생 명단]에서 고를 수 있습니다'],
   ['내일 일정 알림', '켬', '다음 날 학급 일정이 있으면 저녁 7시에 학생 · 학부모에게 알림 : 켬 / 끔'],
@@ -133,6 +133,10 @@ var CACHE_SEC_ = 21600, CHUNK_ = 30000;   // 6시간 (구글 기억이 허락하
 /** 데이터 시트 (create : 없으면 만든다 — setup 에서만) */
 function book_(create) {
   if (MEMO_.book) return MEMO_.book;
+  if (MEMO_.past) {   // 지난 학기 보기 (Past.js) : 그 학기의 사본
+    try { return (MEMO_.book = SpreadsheetApp.openById(MEMO_.past.id)); }
+    catch (e) { console.error('지난 학기 시트', e); fail_('지난 학기 시트를 열 수 없습니다. 선생님 드라이브의 휴지통에 있는지 봐 주세요.'); }
+  }
   var id = props_().getProperty('sheet');
   if (id) return (MEMO_.book = SpreadsheetApp.openById(id));
   if (!create) fail_('선생님이 아직 처음 설정(setup)을 하지 않았습니다.');
@@ -203,14 +207,14 @@ function cell_(v) {
 /** 시트에서 바로 읽기 { sh, col: {코드이름: 열번호(0부터)}, values } */
 function readSheet_(key) {
   var T = TABS_[key];
-  var sh = book_().getSheetByName(T.title) || tab_(key);
+  var sh = book_().getSheetByName(T.title) || (MEMO_.past ? null : tab_(key));
   for (var again = 0; ; again++) {
-    var values = sh.getDataRange().getValues();
+    var values = sh ? sh.getDataRange().getValues() : [[]];
     var head = (values[0] || []).map(function (h) { return String(h).trim(); });
     var col = {};
     T.cols.forEach(function (c) { col[c[0]] = head.indexOf(c[1]); });
-    // 새로 생긴 열이 아직 시트에 없으면 머리줄을 만들고 한 번 더 읽는다
-    if (again || T.cols.every(function (c) { return col[c[0]] >= 0; })) return { sh: sh, col: col, values: values };
+    // 새로 생긴 열이 아직 시트에 없으면 머리줄을 만들고 한 번 더 읽는다 (지난 학기 사본은 건드리지 않는다)
+    if (again || MEMO_.past || T.cols.every(function (c) { return col[c[0]] >= 0; })) return { sh: sh, col: col, values: values };
     tab_(key);
   }
 }
@@ -235,15 +239,15 @@ function toObjs_(key, r) {
 /** 탭의 모든 줄 (객체 목록). fresh : 기억한 것 말고 시트에서 */
 function rows_(key, fresh) {
   if (!fresh && MEMO_['t:' + key]) return MEMO_['t:' + key];
-  var cache = CacheService.getScriptCache();
+  var cache = CacheService.getScriptCache(), ck = (MEMO_.past ? 'p:' + MEMO_.past.k + ':' : 't:') + key;
   if (!fresh) {
-    var hit = cacheGet_(cache, 't:' + key);
+    var hit = cacheGet_(cache, ck);
     if (hit) return (MEMO_['t:' + key] = hit);
   }
   var t0 = Date.now();
   var list = toObjs_(key, readSheet_(key));
   // 읽는 동안 누가 썼으면(또는 선생님이 시트를 고쳤으면) 이 읽은 것은 기억하지 않는다 : 옛것이 6시간 남지 않게
-  if ((+cache.get('wrote') || 0) < t0 && bookSame_()) cachePut_(cache, 't:' + key, list);
+  if (MEMO_.past || ((+cache.get('wrote') || 0) < t0 && bookSame_())) cachePut_(cache, ck, list);
   return (MEMO_['t:' + key] = list);
 }
 

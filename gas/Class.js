@@ -2,7 +2,8 @@
  * Class.js — 선생님과 1:1 대화 · 출결 신청 · 상담 예약 · 학급 달력 지정인
  *  · 대화 : 학생(또는 학부모, 또는 수업만 듣는 학생) 한 사람과 선생님만 주고받는다. 학생끼리 · 학부모끼리는 서로의 대화를 볼 수 없다.
  *    읽은 곳(어디까지 읽었나)은 시트가 아니라 스크립트 속성에 둔다 (열 때마다 시트에 쓰지 않게).
- *  · 출결 신청 : 학생 · 학부모(링크)가 오늘 · 내일 것만 신청 → 선생님이 확인하면 [출결] 기록이 된다 (반려하면 까닭이 학생에게).
+ *  · 출결 알림 : 학생 · 학부모(링크)가 대화창(또는 홈)에서 오늘 · 내일 결석 · 지각 등을 알리면 [출결] 표에 바로 적히고 '확인 전' 표시가 붙는다 (2026-12-24 선생님 요청).
+ *    선생님은 학부모께 전화해 보고 [확인] → 표시가 '전화 확인'으로. 잘못 온 것은 돌려보내면 표에서도 빠진다.
  *  · 상담 : 선생님이 연 시간에 학생 · 학부모(링크)가 저마다 하나만 예약 · 취소 (서로의 예약은 '예약됨'으로만 보인다). 예약된 상담은 선생님 달력에 보인다.
  *    먼저 누른 사람이 잡는다(선착순). 한꺼번에 몰릴 때의 규칙은 아래 [상담 예약 (선착순)]에.
  *  · 학급 달력 : 선생님 + 선생님이 고른 학생(지정인)이 일정을 넣는다. 지정인은 자기가 넣은 것만 고치고 지운다.
@@ -26,10 +27,23 @@ function burst_(k, n) {
 
 function chatOn_() { return on_(settings_()['연락 받기']) && feat_('chat'); }
 function readKey_(side, sid, w) { return 'cr' + yr_() + ':' + side + ':' + sid + '|' + w; }
-function readAt_(side, sid, w) { return props_().getProperty(readKey_(side, sid, w)) || ''; }
-function markRead_(side, sid, w, at) { if (at && at > readAt_(side, sid, w)) props_().setProperty(readKey_(side, sid, w), at); }
-/** t : 선생님이 보낸 말 */
-function chatOut_(m) { return { id: m.id, at: m.at, t: m.from === '선생님', text: m.text }; }
+function readAt_(side, sid, w) { return MEMO_.past ? '9999' : props_().getProperty(readKey_(side, sid, w)) || ''; }
+function markRead_(side, sid, w, at) { if (!MEMO_.past && at && at > readAt_(side, sid, w)) props_().setProperty(readKey_(side, sid, w), at); }
+/** t : 선생님이 보낸 말 · att : 출결 알림이면 그 내용과 지금 상태 */
+function chatOut_(m) {
+  var o = { id: m.id, at: m.at, t: m.from === '선생님', text: m.text }, a = String(m.ref || '').indexOf('att:') === 0 ? reqBy_()[m.ref.slice(4)] : null;
+  if (a && a.sid === m.sid) {
+    o.att = attReqOut_(a);
+    if (o.att.by !== m.who) { o.att.text = ''; o.att.reply = ''; }   // 학생이 적은 말은 학부모 방에 보이지 않게
+  }
+  return o;
+}
+/** 출결 알림 { ID : 줄 } (이 요청 안에서 한 번만 만든다) */
+function reqBy_() {
+  var l = rows_('attreq');
+  if (MEMO_.reqOf !== l) { MEMO_.reqOf = l; MEMO_.reqBy = {}; l.forEach(function (a) { MEMO_.reqBy[a.id] = a; }); }
+  return MEMO_.reqBy;
+}
 function roomRows_(sid, w) {
   return rows_('chat').filter(function (m) { return m.sid === sid && m.who === w; })
     .sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
@@ -64,7 +78,7 @@ function chat_(req, who) {
   var w = roomWord_(who.r);
   var list = roomRows_(who.sid, w);
   if (!who.ro && !req.ahead) markRead_('u', who.sid, w, lastAt_(list, true));
-  return { on: chatOn_(), list: list.slice(-200).map(chatOut_), read: readAt_('t', who.sid, w), teacher: str_(settings_()['담임 이름'], 30) };
+  return { on: chatOn_(), list: list.slice(-200).map(chatOut_), read: readAt_('t', who.sid, w), teacher: str_(settings_()['담임 이름'], 30), att: who.r !== 'k' && attReqOn_(), today: today_() };
 }
 function chatSend_(req, who) {
   chatWho_(who);
@@ -80,11 +94,11 @@ function chatSend_(req, who) {
 
 /** 선생님 : 대화방 목록 (마지막 말 차례) · 안 읽은 수 */
 function tRooms_() {
-  var all = props_().getProperties();
+  var all = MEMO_.past ? null : props_().getProperties();
   var by = {};
   rows_('chat').forEach(function (m) {
     var k = m.sid + '|' + m.who;
-    var o = by[k] || (by[k] = { sid: m.sid, who: m.who, last: null, unread: 0, seen: all[readKey_('t', m.sid, m.who)] || '' });
+    var o = by[k] || (by[k] = { sid: m.sid, who: m.who, last: null, unread: 0, seen: all ? all[readKey_('t', m.sid, m.who)] || '' : '9999' });
     if (!o.last || m.at >= o.last.at) o.last = m;
     if (m.from !== '선생님' && m.at > o.seen) o.unread++;
   });
@@ -131,7 +145,7 @@ function tChatSend_(req) {
   return { msg: chatOut_(m), sent: res.sent };
 }
 
-/* ───────── 출결 신청 ───────── */
+/* ───────── 출결 알림 (예전 이름 : 출결 신청) ───────── */
 
 var REQ_TYPES_ = ['결석', '지각', '조퇴', '결과'];
 var REQ_WHY_ = ['아파서', '집안 사정', '기타'];
@@ -141,6 +155,29 @@ function family_(who) { if (who.r !== 's' && who.r !== 'p') fail_('학생 · 학
 /** 예전 줄에는 '누가'가 없다 : 모두 학생이 한 것 */
 function byWord_(row) { return row.who === '학부모' ? '학부모' : '학생'; }
 function mineRow_(row, who) { return row.sid === who.sid && byWord_(row) === roomWord_(who.r); }
+/* 출결 표의 '학부모 확인' 칸 : 학생이 알리면 '확인 전', 학부모가 알리면 '학부모 알림' → 선생님이 확인하면 '전화 확인' 또는 '확인' */
+var ATT_WAIT_ = '확인 전', ATT_FAM_ = '학부모 알림', ATT_CALL_ = '전화 확인', ATT_SEEN_ = '확인';
+function attWaits_(a) { return a.check === ATT_WAIT_ || a.check === ATT_FAM_; }
+/** 출결 표에 바로 적는다 (잠금 안에서). 선생님이 이미 같은 것을 적어 두었으면 그것을 쓴다 → 출결 줄 */
+function attAuto_(who, w, x) {
+  var r = readSheet_('attendance');
+  var had = toObjs_('attendance', r).filter(function (a) { return a.sid === who.sid && a.date === x.date && a.type === x.type; })[0];
+  if (had) return had;
+  var row = CRUD_.attendance({ date: x.date, sid: who.sid, type: x.type, reason: x.why === '아파서' ? '질병' : '기타', period: x.period, doc: '', memo: w + ' 알림 · ' + x.why + (x.text ? ' : ' + x.text : '') });
+  row.created = stamp_(); row.by = w; row.check = w === '학부모' ? ATT_FAM_ : ATT_WAIT_;
+  return insertRows_('attendance', r, [row])[0];
+}
+/** 대화창에도 남긴다 (잠금 안에서) : 방금 보낸 말(mid)이 있으면 그 말에 잇고, 없으면 새 말로. 못 남겨도 출결은 적힌 것 */
+function attTalk_(who, w, a, mid) {
+  if (!chatOn_()) return null;
+  try {
+    var r = readSheet_('chat'), p = {};
+    var m = mid ? toObjs_('chat', r).filter(function (x) { return x.id === mid && x.sid === who.sid && x.who === w && x.from === w && !x.ref; })[0] : null;
+    if (m) { p[m.id] = { ref: 'att:' + a.id }; return patchRows_('chat', r, p)[m.id]; }
+    var text = '[출결 알림] ' + mdS_(a.date) + ' ' + a.type + ' · ' + a.why + (a.period ? ' · ' + a.period + '교시' : '') + (a.text ? ' : ' + a.text : '');
+    return insertRows_('chat', r, [{ at: stampSec_(), sid: who.sid, name: who.name, who: w, from: w, text: text, ref: 'att:' + a.id }])[0];
+  } catch (e) { console.error('출결 알림을 대화에 남기기', e); return null; }
+}
 function attReqOut_(a) { return { by: byWord_(a), id: a.id, at: a.at, date: a.date, type: a.type, why: a.why, period: a.period, text: a.text, state: a.state || '신청', reply: a.reply }; }
 
 /** 그 학생의 신청 : 학생과 학부모가 같은 목록을 본다. 상대가 적은 말과 선생님 답은 서로 보이지 않는다 */
@@ -158,51 +195,71 @@ function attReqs_(req, who) {
 }
 function attReqSend_(req, who) {
   var w = family_(who);
-  if (!attReqOn_()) fail_('지금은 앱으로 출결 신청을 받지 않습니다. 선생님께 직접 말씀드려 주세요.');
+  if (!attReqOn_()) fail_('지금은 앱으로 출결을 받지 않습니다. 선생님께 직접 말씀드려 주세요.');
   var today = today_(), tmr = addDays_(today, 1);
   var date = req.date === today || req.date === tmr ? req.date : '';
-  if (!date) fail_('오늘이나 내일 것만 신청할 수 있습니다.');
+  if (!date) fail_('오늘이나 내일 것만 알릴 수 있습니다.');
   var type = REQ_TYPES_.indexOf(req.type) >= 0 ? req.type : '';
   if (!type) fail_('결석 · 지각 · 조퇴 · 결과 가운데 골라 주세요.');
   var why = REQ_WHY_.indexOf(req.why) >= 0 ? req.why : '기타';
   var text = text_(req.text, 300);
   var period = str_(req.period, 20);
+  var mid = str_(req.mid, 20), msg = null, both = false;
   burst_('att:' + who.r + who.sid, 10);
   var row = withLock_(function () {
     var dup = toObjs_('attreq', readSheet_('attreq')).filter(function (a) { return a.sid === who.sid && a.date === date && a.type === type && (a.state || '신청') === '신청'; })[0];
-    if (dup && byWord_(dup) !== w) fail_('이미 ' + (byWord_(dup) === '학부모' ? '학부모님이' : '학생이') + ' 같은 신청을 했습니다.');
-    if (dup) fail_('이미 같은 신청이 있습니다. 고치려면 그 신청을 취소하고 다시 해 주세요.');
-    return insert_('attreq', { at: stamp_(), sid: who.sid, name: who.name, date: date, type: type, why: why, period: period, text: text, state: '신청', reply: '', attId: '', doneAt: '', who: w });
+    if (dup && byWord_(dup) !== w && w === '학생') fail_('이미 학부모님이 같은 알림을 보냈습니다.');
+    if (dup && byWord_(dup) !== w) {   // 학생이 먼저 알린 것을 학부모님이 또 알림 : 학부모 확인으로 친다
+      var dt = dup.attId ? find_('attendance', dup.attId) : null;
+      if (dt && dt.by) update_('attendance', dt.id, { check: ATT_FAM_ });
+      msg = attTalk_(who, w, { id: dup.id, date: date, type: type, why: why, period: period, text: text }, mid);
+      both = true;
+      return dup;
+    }
+    if (dup) fail_('이미 같은 알림이 있습니다. 고치려면 그 알림을 취소하고 다시 해 주세요.');
+    var att = attAuto_(who, w, { date: date, type: type, why: why, period: period, text: text });
+    var a = insert_('attreq', { at: stamp_(), sid: who.sid, name: who.name, date: date, type: type, why: why, period: period, text: text, state: '신청', reply: '', attId: att.id, doneAt: '', who: w });
+    msg = attTalk_(who, w, a, mid);
+    return a;
   });
-  pushTeacher_('출결 신청 · ' + label_(who.st) + (w === '학부모' ? ' 학부모' : ''), mdS_(date) + ' ' + type + ' · ' + why + (text ? ' : ' + text.slice(0, 60) : ''), '#att');
+  pushTeacher_('출결 · ' + label_(who.st) + (w === '학부모' ? ' 학부모' : ''), mdS_(date) + ' ' + type + ' · ' + why + (text ? ' : ' + text.slice(0, 60) : ''), msg ? '#chat/' + who.sid + '/' + who.r : '#att', '출결 알림이 왔습니다');
   var o = attReqOut_(row);
-  o.mine = true;
-  return { req: o };
+  o.mine = !both;
+  if (both) { o.text = ''; o.reply = ''; }
+  return { req: o, both: both, msg: msg ? chatOut_(msg) : null };
 }
 function attReqCancel_(req, who) {
   family_(who);
-  var id = str_(req.id, 20);
+  var id = str_(req.id, 20), gone = null;
   withLock_(function () {
     var r = readSheet_('attreq'), a = toObjs_('attreq', r).filter(function (x) { return x.id === id; })[0], p = {};
-    if (!a || !mineRow_(a, who)) fail_('내 신청만 취소할 수 있습니다.');
+    if (!a || !mineRow_(a, who)) fail_('내 알림만 취소할 수 있습니다.');
     if (a.state === '취소') return;
-    if ((a.state || '신청') !== '신청') { remember_('attreq', r); fail_('선생님이 이미 확인한 신청은 취소할 수 없습니다. 선생님께 말씀드려 주세요.'); }
-    p[id] = { state: '취소' };
+    if ((a.state || '신청') !== '신청') { remember_('attreq', r); fail_('선생님이 이미 확인한 것은 취소할 수 없습니다. 선생님께 말씀드려 주세요.'); }
+    p[id] = { state: '취소', attId: '' };
     patchRows_('attreq', r, p);
+    attUndo_(a);
+    gone = a;
   });
+  if (gone) pushTeacher_('출결 취소 · ' + label_(who.st) + (who.r === 'p' ? ' 학부모' : ''), mdS_(gone.date) + ' ' + gone.type + ' 알림을 취소했습니다', '#att');
   return {};
 }
 
-/** 선생님 : 들어온 신청 (기다리는 것 먼저) */
+/** 알림이 표에 적은 줄을 뺀다 (잠금 안에서). 선생님이 손수 적은 줄은 그대로 둔다 */
+function attUndo_(a) {
+  var t = a.attId ? find_('attendance', a.attId) : null;
+  if (t && (t.by || a.state === '확인')) remove_('attendance', t.id);
+}
+/** 선생님 : 들어온 알림 (기다리는 것 먼저) */
 function tAttReqs_() {
   var list = rows_('attreq').filter(function (a) { return a.state !== '취소'; }).sort(function (a, b) {
     var wa = (a.state || '신청') === '신청', wb = (b.state || '신청') === '신청';
     if (wa !== wb) return wa ? -1 : 1;
     return a.at < b.at ? 1 : -1;
-  }).slice(0, 200).map(function (a) { var o = attReqOut_(a); o.sid = a.sid; o.name = a.name; o.no = (person_(a.sid) || {}).no || 0; o.attId = a.attId; return o; });
+  }).slice(0, 200).map(function (a) { var o = attReqOut_(a); o.sid = a.sid; o.name = a.name; o.no = (person_(a.sid) || {}).no || 0; o.attId = a.attId; o.check = a.attId ? (find_('attendance', a.attId) || {}).check || '' : ''; return o; });
   return { list: list, waiting: list.filter(function (a) { return a.state === '신청'; }).length };
 }
-/** 선생님 : 확인(→ 출결 기록) 또는 반려 { id, ok, reply, att: { type, reason, period, doc, memo } } */
+/** 선생님 : 확인 또는 반려(→ 표에서 뺌) { id, ok, how : '전화'(학부모께 전화해 봄), reply, att: 표에 적을 것을 고칠 때만 { type, reason, period, doc, memo } } */
 function tAttReqDo_(req) {
   var a = find_('attreq', str_(req.id, 20));
   if (!a || a.state === '취소') fail_('없거나 취소된 신청입니다.');
@@ -211,17 +268,24 @@ function tAttReqDo_(req) {
     a = toObjs_('attreq', readSheet_('attreq')).filter(function (x) { return x.id === a.id; })[0];   // 누르는 사이에 학생이 취소했는지
     if (!a || a.state === '취소') fail_('방금 취소된 신청입니다. 새로 고쳐 주세요.');
     if (req.ok) {
-      var x = req.att || {};
-      var row = CRUD_.attendance({ date: a.date, sid: a.sid, type: x.type || a.type, reason: x.reason || (a.why === '아파서' ? '질병' : '기타'), period: x.period !== undefined ? x.period : a.period,
-        doc: x.doc || '', memo: x.memo !== undefined ? x.memo : byWord_(a) + ' 신청' + (a.text ? ' : ' + a.text : '') });
-      var att = a.attId && find_('attendance', a.attId) ? update_('attendance', a.attId, row) : (row.created = stamp_(), insert_('attendance', row));
+      var x = req.att || {}, had = a.attId ? find_('attendance', a.attId) : null, row;
+      var seen = { by: byWord_(a), check: req.how === '전화' ? ATT_CALL_ : had && had.check && !attWaits_(had) ? had.check : ATT_SEEN_ };
+      if (had && !req.att) {   // 그대로 확인 : 표의 줄은 두고 표시만
+        if (!had.by) delete seen.by;
+        update_('attendance', had.id, seen);
+        return update_('attreq', a.id, { state: '확인', reply: reply, doneAt: stamp_() });
+      }
+      row = CRUD_.attendance({ date: a.date, sid: a.sid, type: x.type || a.type, reason: x.reason || (a.why === '아파서' ? '질병' : '기타'), period: x.period !== undefined ? x.period : a.period,
+        doc: x.doc || '', memo: x.memo !== undefined ? x.memo : had ? had.memo : byWord_(a) + ' 알림' + (a.text ? ' : ' + a.text : '') });
+      row.by = seen.by; row.check = seen.check;
+      var att = had ? update_('attendance', a.attId, row) : (row.created = stamp_(), insert_('attendance', row));
       return update_('attreq', a.id, { state: '확인', reply: reply, attId: att.id, doneAt: stamp_() });
     }
-    if (a.attId) remove_('attendance', a.attId);
+    attUndo_(a);
     return update_('attreq', a.id, { state: '반려', reply: reply, attId: '', doneAt: stamp_() });
   });
   var word = out.state === '확인' ? '확인했습니다' : '돌려보냈습니다';
-  tell_(match_({ roles: [byWord_(a) === '학부모' ? 'p' : 's'], sids: [a.sid] }), '출결 신청 (' + mdS_(a.date) + ' ' + a.type + ') : 선생님이 ' + word + (reply ? ' · ' + reply.slice(0, 60) : ''), '#att');
+  tell_(match_({ roles: [byWord_(a) === '학부모' ? 'p' : 's'], sids: [a.sid] }), '출결 (' + mdS_(a.date) + ' ' + a.type + ') : 선생님이 ' + word + (reply ? ' · ' + reply.slice(0, 60) : ''), '#att');
   var o = attReqOut_(out); o.sid = out.sid; o.name = out.name; o.attId = out.attId;
   return { req: o };
 }
@@ -240,10 +304,10 @@ var BOOK_WAIT_ = 12000, BOOK_STEP_ = 1500;   // 차례를 기다리는 시간 ·
 function counselOn_() { return on_(settings_()['상담 예약']) && feat_('counsel'); }
 function slotStart_(c) { return parseStamp_(c.date + ' ' + c.time); }
 /** 아직 예약을 받지 않는 시간이면 받기 시작하는 때 ('2027-03-04 19:00'), 받고 있으면 '' */
-function slotOpenAt_(c) { return parseStamp_(c.openAt) > Date.now() ? String(c.openAt).slice(0, 16) : ''; }
+function slotOpenAt_(c) { return parseStamp_(c.openAt) > now_() ? String(c.openAt).slice(0, 16) : ''; }
 function slotBlank_() { return { sid: '', name: '', topic: '', bookedAt: '', who: '', memo: '' }; }
 function slotSort_(a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; }
-function slotComing_(c) { return isDay_(c.date) && slotStart_(c) > Date.now(); }
+function slotComing_(c) { return isDay_(c.date) && slotStart_(c) > now_(); }
 /** 지금 예약 상태 (이 요청이 앞에서 읽은 것 말고, 다른 사람이 방금 바꾼 것까지) */
 function slotsNow_() { delete MEMO_['t:counsel']; return rows_('counsel'); }
 function counselMine_(c, who) {

@@ -316,6 +316,7 @@ function tlogin_(req) {
 function meOf_(who) {
   var c = settings_();
   var me = { role: who.r, app: str_(c['앱 이름'], 30) || '우리 반', cls: hello_().cls, teacher: str_(c['담임 이름'], 30) };
+  if (!who.ro) { var past = pastList_(who.r); if (past.length) me.past = past; }   // 열어 볼 수 있는 지난 학기 (Past.js)
   if (who.r === 't') {
     me.name = '선생님'; me.otp = !!who.otp; me.school = schoolOn_();
   } else if (who.r === 'k') {   // 수업만 듣는 학생 : 우리 반 기능 없이 교과 앱만

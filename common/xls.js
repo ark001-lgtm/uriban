@@ -340,6 +340,7 @@
   function flat(s) { return String(s || '').replace(/[\s()（）·.\-_/*]/g, ''); }
   var IS = {
     name: /^(학생)?(성명|이름|학생명)(한글)?$/, no: /^(출석)?번호?$|^no$/i, sid: /^학번$|^학생번호$/, grade: /^학년$/, cls: /^(반|학급|반명|학반)$/, both: /^학년반$/, subs: /^(수강|이수|선택)?과목(명)?$/, out: /^(비고|학적(상태|변동|구분)?|변동(사항)?|구분)$/,
+    tel: /^(학부모|보호자|어머니|아버지|모|부|어머님|아버님)(님)?(의)?(전화|연락처|휴대폰|휴대전화|핸드폰|전화번호|휴대폰번호|휴대전화번호|핸드폰번호)$/,   // 학부모 전화 (opt.tel 일 때만 읽는다)
   };
   var GONE = /전출|자퇴|퇴학|제적|휴학|유예|면제/;
   function int(v) { var m = /\d+/.exec(String(v || '')); return m ? parseInt(m[0], 10) : 0; }
@@ -364,6 +365,9 @@
             var subs = [];
             subjects.forEach(function (s) { for (var i = from; i < to; i++) if (keys[i] && keys[i] === flat(s)) subs.push([s, i]); });
             var o = { name: nc, no: find(IS.no), sid: find(IS.sid), grade: find(IS.grade), cls: find(IS.cls), both: find(IS.both), list: find(IS.subs), out: find(IS.out), subs: subs, g: 0, c: 0 };
+            o.tels = [];
+            if (opt.tel) for (var ti = from; ti < to; ti++) { var tm = IS.tel.exec(keys[ti]); if (tm) o.tels.push([/^(어머|모)/.test(tm[1]) ? '어머니' : /^(아버|부$)/.test(tm[1]) ? '아버지' : '', ti]); }
+            if (o.tels.length) out.hasTel = true;
             if (subs.length || o.list >= 0) out.hasSubjects = true;
             return o;
           });
@@ -401,7 +405,16 @@
             var k = subjects.filter(function (x) { return flat(x) === flat(s); })[0];
             if (!k) out.bad.push(name + ' (없는 과목 : ' + s + ')'); else if (subs.indexOf(k) < 0) subs.push(k);
           });
-          out.list.push({ no: no, name: name, sid: sid, grade: g, cls: c, subjects: subs });
+          var tels = [];
+          (b.tels || []).forEach(function (t) {
+            String(row[t[1]] || '').split(/[,\n\/]/).forEach(function (v) {
+              var num = /\+?\d[\d\s().-]{6,}\d/.exec(v);
+              if (num) tels.push({ who: v.replace(num[0], ' ').replace(/[^가-힣A-Za-z\s]/g, ' ').trim().slice(0, 10) || t[0], tel: num[0].trim() });
+            });
+          });
+          var one = { no: no, name: name, sid: sid, grade: g, cls: c, subjects: subs };
+          if (tels.length) one.tels = tels.slice(0, 2);
+          out.list.push(one);
         });
       });
     });

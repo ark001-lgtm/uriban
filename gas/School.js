@@ -23,7 +23,7 @@ var SCHOOL_DEFAULT_HASH_ = '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13
 var SCHOOL_LINK_MS_ = 180000;   // 링크는 3분 안에
 
 function schoolCfg_() { return typeof SCHOOL_CONFIG !== 'undefined' && SCHOOL_CONFIG ? SCHOOL_CONFIG : null; }
-function schoolOn_() { var c = schoolCfg_(); return !!(c && /^[\w-]{20,}$/.test(String(c.accounts || ''))); }
+function schoolOn_() { var c = schoolCfg_(); return !(MEMO_.past && !MEMO_.past.same) && !!(c && /^[\w-]{20,}$/.test(String(c.accounts || ''))); }
 function schoolBook_() {
   if (!schoolOn_()) fail_('교과 앱 연결이 아직 설정되지 않았습니다. (서버를 다시 올려야 합니다)');
   if (!MEMO_.schoolBook) MEMO_.schoolBook = SpreadsheetApp.openById(schoolCfg_().accounts);
@@ -205,7 +205,7 @@ function schoolIds_() {
   var ck = 'school-ids' + yr_(), hit = c.get(ck);   // 학년마다 따로 기억한다
   if (hit) return hit;
   var ids = ',' + schoolUsers_().filter(function (u) { return !u.left && mineAcct_(u); }).map(function (u) { return u.sid; }).join(',') + ',';
-  try { c.put(ck, ids, 21600); } catch (e) { /* 너무 크면 기억하지 않는다 */ }
+  try { if (!MEMO_.past) c.put(ck, ids, 21600); } catch (e) { /* 너무 크면 기억하지 않는다 */ }
   return ids;
 }
 

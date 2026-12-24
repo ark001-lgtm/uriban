@@ -73,11 +73,11 @@ function tOne_(req) {
   var out = { who: { sid: p.sid, no: p.no, name: p.name, k: p.k, left: p.left, memo: st ? st.memo : '', subjects: ku ? splitSubj_(ku.subjects) : [],
     sDev: dc[p.k ? 'k' : 's'][p.sid] || 0, pDev: dc.p[p.sid] || 0 } };
   if (!p.k && feat_('att')) {
-    out.att = rows_('attendance').filter(function (a) { return a.sid === p.sid; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).map(function (a) { var o = attOut_(a); o.memo = a.memo; return o; });
+    out.att = rows_('attendance').filter(function (a) { return a.sid === p.sid; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).map(function (a) { var o = attOut_(a); o.memo = a.memo; o.check = a.check; return o; });
     out.attWait = rows_('attreq').filter(function (a) { return a.sid === p.sid && (a.state || '신청') === '신청'; }).length;
   }
   if (feat_('counsel')) {
-    var now = Date.now();
+    var now = now_();
     out.recs = rows_('crecs').filter(function (r) { return r.sid === p.sid && isDay_(r.date); }).map(crecOut_)
       .concat(rows_('counsel').filter(function (c) { return c.sid === p.sid && isDay_(c.date) && slotStart_(c) <= now || (c.sid === p.sid && c.memo); }).map(slotRec_)).sort(crecSort_).slice(0, 200);
     out.next = rows_('counsel').filter(function (c) { return c.sid === p.sid && isDay_(c.date) && slotStart_(c) > now; }).sort(function (a, b) { return a.date + a.time < b.date + b.time ? -1 : 1; }).map(counselT_);

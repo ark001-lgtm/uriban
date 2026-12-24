@@ -36,9 +36,10 @@ for (const app of ['s', 't']) {
     const sw = ctx.self.UB_SW;
     const srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map((x) => x[1]).filter((s) => !/^https:/.test(s));
     for (const s of srcs) assert.ok(has(app + '/' + s), s);
-    const order = ['../common/inapp.js', '../common/config.js', '../common/ub.js', '../common/lessons.js'].concat(app === 't' ? ['../common/quick.js', '../common/xls.js'] : [], ['app.js']);
+    const order = ['../common/inapp.js', '../common/config.js', '../common/ub.js', '../common/lessons.js'].concat(app === 't' ? ['../common/quick.js', '../common/xls.js'] : [], ['../common/past.js', 'app.js']);
     assert.deepEqual(srcs, order);
     assert.ok(sw.files.includes('../common/lessons.js'), '서비스 워커가 수업 자료 화면도 기기에 둔다');
+    assert.ok(sw.files.includes('../common/past.js'), '지난 학기 화면도');
     if (app === 't') for (const f of ['../common/quick.js', '../common/xls.js', 'win.html']) assert.ok(sw.files.includes(f), '선생님 앱 서비스 워커가 ' + f + ' 도 기기에 둔다');
     assert.match(html, new RegExp("self\\.UB = \\{ APP: '" + app + "' \\}"));
     assert.ok(html.indexOf("APP: '" + app + "'") < html.indexOf('ub.js'), 'APP 을 ub.js 보다 먼저');

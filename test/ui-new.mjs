@@ -216,7 +216,7 @@ const parts = {
   async 출결상담() {
     const page = await open('t', PC, T);
     await page.goto('https://app.test/uriban/t/#att'); await page.waitForSelector(cell('2027-03-02') + ' .it');
-    check(await has(page, '2027-03-02', '박세나 결석') === 1 && await has(page, '2027-03-02', '김하나 지각') === 1 && await has(page, '2027-03-03', '김하나 조퇴 신청') === 1, '출결 달력 : 기록과 기다리는 신청');
+    check(await has(page, '2027-03-02', '박세나 결석') === 1 && await has(page, '2027-03-02', '김하나 지각') === 1 && await has(page, '2027-03-03', '김하나 조퇴') === 1 && await page.locator(cell('2027-03-03') + ' .it.aq').count() === 1, '출결 달력 : 기록과 확인 전인 것 (한 번만 보임)');
     check(await page.locator(cell('2027-03-01') + '.sun').count() === 1, '출결 달력도 쉬는 날은 빨간 날짜');
     await shot(page, 'n3-출결-달력-PC');
     await page.locator(cell('2027-03-04')).click({ position: { x: 60, y: 80 } }); await page.waitForSelector('.modal .attform');
@@ -226,8 +226,8 @@ const parts = {
     await page.locator(cell('2027-03-04') + ' .it').click(); await page.waitForSelector('.modal:has-text("출결 고치기")');
     await page.click('.modal .seg label:has-text("결과")'); await page.click('.modal button:has-text("고친 것 저장")');
     check(await until(() => has(page, '2027-03-04', '이두리 결과')), '이름을 누르면 고치기');
-    await page.locator(cell('2027-03-03') + ' .it.aq').click(); await page.waitForSelector('.modal .req'); await page.click('.modal button:has-text("확인 → 출결에 적기")');
-    check(await until(async () => await has(page, '2027-03-03', '김하나 조퇴') === 1 && await page.locator('.it.aq').count() === 1), '달력에서 신청 확인 → 기록으로 (설명 줄의 [신청]만 남음)');
+    await page.locator(cell('2027-03-03') + ' .it.aq').click(); await page.waitForSelector('.modal .req'); await page.click('.modal button:has-text("그냥 확인")');
+    check(await until(async () => await has(page, '2027-03-03', '김하나 조퇴') === 1 && await page.locator('.it.aq').count() === 1), '달력에서 확인 → 확인 전 표시가 없어짐 (설명 줄의 [확인 전]만 남음)');
     await page.click('.calhead [data-mv="1"]'); await page.waitForSelector('.calhead h2:has-text("4월")'); await page.waitForSelector(cell('2027-04-02'));
     check(await page.locator(cell('2027-04-10') + ' .it').count() === 0, '다음 달로 넘기기'); await page.click('.calhead button:has-text("오늘")');
     check(await until(() => has(page, '2027-03-02', '박세나 결석')), '[오늘]'); check(page.errors.length === 0, '출결 오류 없음 ' + page.errors.join(' | '));
