@@ -247,6 +247,7 @@ function tick() {
   try { publishDue_(); } catch (e) { console.error('예약 공지', e); }
   try { inboxPull_(); } catch (e) { console.error('일정함', e); }
   try { counselLate_(); } catch (e) { console.error('상담 알림', e); }
+  try { if ((props_().getProperty('eduTok') || '') !== tokSalt_()) withLock_(schoolTok_); } catch (e) { console.error('교과 앱에 이름 보호 알리기', e); }
   try { timeGone_(); } catch (e) { console.error('시간표 지우기', e); }
   var now = new Date();
   var hm = +fmt_(now, 'H') * 60 + +fmt_(now, 'm');
@@ -261,6 +262,7 @@ function tick() {
   if (hm >= 19 * 60 && hm < 21 * 60 && on_(cfg['내일 일정 알림'])) once('tomorrow', tomorrowPush_);
   if (hm >= 7 * 60 + 30 && hm < 11 * 60 && on_(cfg['할 일 아침 알림'])) once('todos', todoPush_);
   if (hm >= 4 * 60 && hm < 6 * 60) once('clean', function () { if (years_().length) withLock_(yearClean_); });   // 보관한 시트에 남은 보안 정보 (Year.js)
+  if (hm >= 4 * 60 && hm < 6 * 60) once('accts', function () { if (props_().getProperty('acctCut')) withLock_(schoolClean_); });   // 지난 학년의 교과 계정 (School.js)
   if (hm >= 4 * 60 && hm < 6 * 60) once('neis', function () { neisClear_(); neisEvents_(day, addDays_(day, 40)); });
   // 빠르게 : 시트를 직접 고친 것을 알아채고, 앱이 쓸 내용을 미리 읽어 기억해 둔다
   try {

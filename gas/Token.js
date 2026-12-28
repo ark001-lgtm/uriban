@@ -8,7 +8,8 @@
  *  · 학년도마다 토큰이 다르다 → 해가 바뀌면 같은 학번의 새 학생과 섞이지 않는다.
  *  · 켜고 끄는 것은 [새 학년 시작]에서만 (Year.js). 쓰던 명단을 도중에 바꾸지 않는다. 어느 학년에 켰는지는 스크립트 속성 tok = { 학년 표시 : 학년도 }.
  *  · 시트의 이름 칸 : '@S-7F3K2QM' = 이름, '@@S-7F3K2QM' = 번호와 이름. 화면이 이름표로 바꿔 보인다 (학번 칸의 토큰에는 @ 이 없다).
- *  · 교과 앱의 계정 시트(edu_users)에는 아직 학번과 이름이 있다. 읽는 곳(schoolUsers_)에서 바로 토큰으로 바꿔, 이 앱에는 적지 않는다.
+ *  · 교과 앱(학업 관리 · 에세이 · 실험)도 같은 토큰을 쓴다 : 계정 시트(edu_users)의 학번 칸에 토큰, 이름 칸에 '@토큰', 그리고 '학년도'와 '반' 칸.
+ *    '학년도'가 지금 학년과 같은 계정만 지금 학생이다. 세 앱은 계정 시트 edu_auth_settings 의 edu_tok 을 보고 안다 (schoolTok_ 이 적는다).
  *  주의 : EDU_PEPPER 가 바뀌면 토큰이 모두 달라져 아무도 들어오지 못한다. 바꾸지 말 것.
  */
 function tokMap_() {
@@ -55,17 +56,8 @@ function tokLines_(text, salt) {
   });
   return { list: list, skipped: [] };
 }
-/** 교과 앱 계정의 줄 : 이 앱 안에서는 토큰으로. hak · real(계정 시트의 학번 · 이름)은 기억(캐시)에 두지 않는다 */
-function tokUser_(u) {
-  if (isTok_(u.sid)) { u.hak = u.sid; return u; }
-  u.hak = u.sid; u.real = u.name;
-  u.sid = tok_(u.hak); u.name = '@' + u.sid;
-  return u;
+/** 학번 → '2학년 3반' (20315 처럼 학년 1 · 반 2 · 번호 2자리일 때). 학번은 적어 두지 않고 반만 계정 시트에 적는다 */
+function hakCls_(hak) {
+  var m = /^([1-6])(\d\d)\d\d$/.exec(String(hak));
+  return m && +m[2] ? m[1] + '학년 ' + (+m[2]) + '반' : '';
 }
-/** 토큰 → 교과 앱 계정 시트의 학번 (계정이 없으면 ''). 이름 보호를 켜지 않았으면 받은 그대로 */
-function hakMap_() {
-  var m = {};
-  if (tokOn_()) schoolUsers_(true).forEach(function (u) { m[u.sid] = u.hak; });
-  return m;
-}
-function hak_(sid, map) { return isTok_(sid) ? (map || hakMap_())[sid] || '' : sid; }

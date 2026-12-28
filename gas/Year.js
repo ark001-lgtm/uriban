@@ -50,6 +50,7 @@ function bookCounts_() {
 function tYear_() {
   return {
     tok: tokSalt_(), tokAble: !!pepper_(),   // 이름 보호 (Token.js)
+    acctCut: props_().getProperty('acctCut') ? addDays_(props_().getProperty('acctCut'), 7) : '',   // 지난 학년의 교과 계정을 지우는 날
     label: yearLabel_(), term: termLabel_(), cls: hello_().cls, students: roster_().length, url: book_().getUrl(), counts: bookCounts_(), accounts: acctCount_(),
     years: years_().slice().reverse().map(function (y) {
       return { id: y.id, k: pastKey_(y), name: y.name, at: y.at, saved: pastSaved_(y), students: y.n, kind: y.kind || '학년', copy: !!y.copy, url: sheetUrl_(y.copy || y.id), until: keepUntil_(y), over: keepUntil_(y) < today_() };
@@ -337,7 +338,8 @@ function tYearStart_(req) {
     var toks = {}; Object.keys(tokMap_()).forEach(function (k) { toks[k] = tokMap_()[k]; }); toks[String(no)] = salt;
     yearTurn_(ss, String(no), { yrn: String(no), tok: JSON.stringify(toks) }, years_().concat([{ id: old.getId(), yr: oldYr, name: label, at: day, n: n, kind: '학년', copy: copy, saved: now }]));
     yearNames_(ss, old, label);
-    accounts = schoolTurn_(req.accounts);
+    var turned = yearTok_();   // 이름 보호를 켜거나 끄면 지난 학년의 교과 계정은 바로 못 쓰고 7일 뒤에 지운다 → 비밀번호를 되돌릴 것도 없다
+    accounts = turned ? null : schoolTurn_(req.accounts);
     // 두 해보다 오래된 읽은 곳(대화) 표시는 지운다
     Object.keys(props_().getProperties()).forEach(function (k) {
       var m = /^cr(\d*):/.exec(k);
@@ -367,6 +369,7 @@ function tYearBack_(req) {
     var cur = { id: now.getId(), yr: yr_(), name: label, at: today_(), n: roster_().length, kind: term ? '학기' : '학년', saved: stamp_() };
     yearTurn_(ss, e.yr, {}, years_().filter(function (y) { return y.id !== id; }).concat([cur]));
     yearNames_(ss, now, label);
+    yearTok_();
     console.log('되돌림 : ' + e.name);
   });
   return { year: tYear_(), students: tStudents_() };
@@ -386,6 +389,10 @@ function yearTurn_(ss, yr, more, years) {
   if (!term) try { neisClear_(); } catch (e) { console.error('나이스 기억', e); }   // 학년이 바뀌면 학사일정도 다르다
   try { yearClean_(); } catch (e) { console.error('보안 정보 지우기', (e && e.stack) || e); }   // 못 지운 것은 새벽에 tick 이 다시
   wrote_(); forgetAll_();
+}
+/** 교과 앱에 지금 학년의 이름 보호 표시를 알린다 (안 되면 15분 안에 tick 이 다시) → 바뀌었는지 */
+function yearTok_() {
+  try { return schoolTok_(); } catch (e) { console.error('교과 앱에 이름 보호 알리기', (e && e.stack) || e); return true; }
 }
 /** 드라이브에서 알아보기 쉽게 이름을 바꾼다 (안 되어도 앱은 그대로) */
 function yearNames_(live, kept, label) {

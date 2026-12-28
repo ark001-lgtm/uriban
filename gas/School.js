@@ -115,18 +115,18 @@ function schoolNonce_() { return Utilities.getUuid().replace(/-/g, '') + newId_(
 function schoolUsers_(fresh) {
   var c = CacheService.getScriptCache();
   if (!fresh && MEMO_.schoolUsers) return MEMO_.schoolUsers;
-  var on = tokOn_(), ck = 'school-users' + tokSalt_();   // 이름 보호 : 이 앱 안에서는 계정도 토큰으로 (Token.js)
+  var salt = tokSalt_(), ck = 'school-users' + salt;   // 이름 보호 : 계정도 토큰이고, 지금 학년도의 줄만 본다 (Token.js)
   if (!fresh) { var hit = c.get(ck); if (hit) return (MEMO_.schoolUsers = JSON.parse(hit)); }
   var v = schoolSheet_('edu_users').getDataRange().getValues();
   var head = v[0].map(function (x) { return str_(x); });
-  var col = { id: head.indexOf('학번'), name: head.indexOf('이름'), pw: head.indexOf('비밀번호'), sub: head.indexOf('수강과목'), st: head.indexOf('학적') };
+  var col = { id: head.indexOf('학번'), name: head.indexOf('이름'), pw: head.indexOf('비밀번호'), sub: head.indexOf('수강과목'), st: head.indexOf('학적'), yr: head.indexOf('학년도'), ban: head.indexOf('반') };
   if (col.id < 0 || col.pw < 0) fail_('계정 시트 edu_users 에 "학번"과 "비밀번호" 열이 필요합니다.');
   var list = v.slice(1).map(function (r, i) {
     return { sid: str_(r[col.id], 30), name: col.name >= 0 ? str_(r[col.name], 30) : '', hash: str_(r[col.pw], 120).toLowerCase(),
-      subjects: col.sub >= 0 ? str_(r[col.sub], 300) : '', left: col.st >= 0 ? leftWord_(r[col.st]) : '', row: i + 2 };   // left : 전출 · 자퇴
-  }).filter(function (u) { return u.sid && u.sid !== '00000'; });   // 00000 은 교과 앱의 테스트 학생
-  if (on) list.forEach(tokUser_);
-  try { c.put(ck, JSON.stringify(on ? list.map(function (u) { return { sid: u.sid, name: u.name, hash: u.hash, subjects: u.subjects, left: u.left, row: u.row }; }) : list), 60); } catch (e) { /* 너무 크면 기억하지 않는다 */ }
+      subjects: col.sub >= 0 ? str_(r[col.sub], 300) : '', left: col.st >= 0 ? leftWord_(r[col.st]) : '', ban: col.ban >= 0 ? str_(r[col.ban], 20) : '',   // left : 전출 · 자퇴
+      yr: col.yr >= 0 ? str_(r[col.yr], 10) : '', row: i + 2 };
+  }).filter(function (u) { return u.sid && u.sid !== '00000' && u.yr === salt; });   // 00000 은 교과 앱의 테스트 학생
+  try { c.put(ck, JSON.stringify(list), 60); } catch (e) { /* 너무 크면 기억하지 않는다 */ }
   MEMO_.schoolUsers = list;
   return list;
 }
@@ -162,9 +162,9 @@ function lessonsOf_(who) {
 /* 학업 관리 안의 기능 켜고 끄기 (12-22 선생님 요청) : 계정 시트 edu_auth_settings 의 academic_off = ["materials", …].
  * 학업 관리 서버가 이 값을 읽어 교사 · 학생 화면에서 그 칸을 없애고, 학생에게 그 자료를 보내지 않는다 */
 var ACAD_FEATS_ = { materials: '수업 자료실', assignments: '과제', scores: '성적', records: '생활기록부' };
-function acadRow_() {
+function acadRow_(key) {
   var sh = schoolSheet_('edu_auth_settings'), v = sh.getDataRange().getValues();
-  for (var i = 1; i < v.length; i++) if (str_(v[i][0]) === 'academic_off') return { sh: sh, row: i + 1, value: str_(v[i][1], 300) };
+  for (var i = 1; i < v.length; i++) if (str_(v[i][0]) === (key || 'academic_off')) return { sh: sh, row: i + 1, value: str_(v[i][1], 300) };
   return { sh: sh, row: 0, value: '' };
 }
 function acadOff_(fresh) {
@@ -235,7 +235,7 @@ function subject_(req, who) {
   var acct = schoolUser_(who.sid, true);
   if (!acct) fail_('교과 앱 계정이 없습니다. 선생님께 말씀드려 주세요.');
   if (who.r === 's' && !mineAcct_(acct)) fail_('이 학번의 교과 계정은 지난 학년 학생 것입니다. 선생님께 말씀드려 주세요.');
-  var payload = ['sso1', a.id, acct.hak || acct.sid, String(Date.now() + SCHOOL_LINK_MS_), schoolNonce_()].join('.');
+  var payload = ['sso1', a.id, acct.sid, String(Date.now() + SCHOOL_LINK_MS_), schoolNonce_()].join('.');
   console.log('교과 앱 열기 : ' + who.sid + ' → ' + a.id);
   return { url: a.student + '#sso=' + payload + '.' + schoolSign_(payload), name: a.name };
 }
@@ -311,14 +311,13 @@ function schoolPassword_(req, who) {
 /** 계정 시트에서 한 학생의 비밀번호 칸을 바꾼다. 줄은 지금 시트를 새로 읽어 찾는다 (학업 관리에서 줄을 지웠어도 다른 학생 칸을 고치지 않게).
  *  was 를 주면 칸이 아직 그 값일 때만 바꾼다. → 바꾼 계정 (없으면 null) */
 function schoolSetPw_(sid, value, was) {
-  var hak = hak_(sid), sh = schoolSheet_('edu_users');
-  if (!hak) return null;
+  var sh = schoolSheet_('edu_users');
   var v = sh.getDataRange().getValues();
   var head = v[0].map(function (x) { return str_(x); });
   var ci = head.indexOf('학번'), cp = head.indexOf('비밀번호');
   if (ci < 0 || cp < 0) fail_('계정 시트 edu_users 에 "학번"과 "비밀번호" 열이 필요합니다.');
   for (var i = 1; i < v.length; i++) {
-    if (str_(v[i][ci], 30) !== str_(hak, 30)) continue;
+    if (str_(v[i][ci], 30) !== str_(sid, 30)) continue;
     if (was !== undefined && str_(v[i][cp], 120).toLowerCase() !== was) return null;
     sh.getRange(i + 1, cp + 1).setValues([[value]]);
     schoolForget_();
@@ -356,8 +355,6 @@ function tAccountsReset_(req) {
 
 /** 계정 시트에 학적(전출 · 자퇴 · '') 적기. '학적' 열이 없으면 맨 뒤에 만든다 (잠금 안에서) */
 function schoolSetState_(sid, state) {
-  sid = hak_(sid);
-  if (!sid) return;
   var sh = schoolSheet_('edu_users'), v = sh.getDataRange().getValues();
   var head = v[0].map(function (x) { return str_(x); });
   var ci = head.indexOf('학번'), cs = head.indexOf('학적');
@@ -365,6 +362,39 @@ function schoolSetState_(sid, state) {
   if (cs < 0) { cs = head.length; sh.getRange(1, cs + 1).setValues([['학적']]); }
   for (var i = 1; i < v.length; i++) if (str_(v[i][ci], 30) === str_(sid, 30)) sh.getRange(i + 1, cs + 1).setValues([[state]]);
   schoolForget_();
+}
+/**
+ * 교과 앱 세 개에 이름 보호를 켰는지 알린다 : 계정 시트 edu_auth_settings 의 edu_tok = 지금 학년의 학년도 표시 ('' 이면 끔).
+ * 학년이 바뀔 때(Year.js) 바로, 안 되었으면 15분 안에 tick 이 다시. 바뀐 날(acctCut)부터 7일 뒤에 지난 학년 계정을 지운다 (schoolClean_)
+ */
+function schoolTok_() {
+  var p = props_(), want = tokSalt_();
+  if (!schoolOn_() || (p.getProperty('eduTok') || '') === want) return false;
+  var r = acadRow_('edu_tok'), at = r.row || r.sh.getLastRow() + 1;
+  r.sh.getRange(at, 1, 1, 2).setNumberFormat('@').setValues([['edu_tok', JSON.stringify(want)]]);
+  p.setProperties({ eduTok: want, acctCut: today_() });
+  schoolForget_();
+  return true;
+}
+/** 지난 학년의 교과 계정(이름 · 학번 · 비밀번호) 지우기 : 학년도가 지금과 다른 줄. 바뀐 뒤 7일은 되돌리기를 위해 둔다 (잠금 안에서) → 지운 수 */
+function schoolClean_() {
+  var p = props_(), day = p.getProperty('acctCut'), salt = tokSalt_();
+  if (!day || !schoolOn_() || (p.getProperty('eduTok') || '') !== salt || addDays_(day, 7) > today_()) return 0;
+  var sh = schoolSheet_('edu_users'), v = sh.getDataRange().getValues(), n = 0;
+  var head = v[0].map(function (x) { return str_(x); }), ci = head.indexOf('학번'), cy = head.indexOf('학년도');
+  if (ci < 0) return 0;
+  var old = function (i) { var id = str_(v[i][ci], 30); return id !== '' && id !== '00000' && (cy < 0 ? '' : str_(v[i][cy], 10)) !== salt; };
+  roomFor_(sh, sh.getLastRow() + 1);   // 모든 줄을 지울 때도 빈 줄 하나는 남게
+  for (var i = v.length - 1; i >= 1; i--) {
+    if (!old(i)) continue;
+    var to = i;
+    while (i > 1 && old(i - 1)) i--;
+    sh.deleteRows(i + 1, to - i + 1); n += to - i + 1;
+  }
+  p.deleteProperty('acctCut');
+  schoolForget_();
+  console.log('지난 학년 교과 계정 지움 : ' + n);
+  return n;
 }
 function schoolForget_() {
   var c = CacheService.getScriptCache();
@@ -392,11 +422,10 @@ function tAccounts_() {
   if (!schoolOn_()) return { on: false, subjects: [], list: [] };
   var users;
   try { users = schoolUsers_(true); } catch (e) { return { on: false, error: e.message, subjects: [], list: [] }; }
-  var cls = {};
-  var nm = {};
+  var cls = {}, nm = {};
   roster_().forEach(function (s) { cls[s.sid] = String(s.no || '·'); if (!tokOn_()) nm[s.sid] = s.name; });
   return { on: true, subjects: schoolSubjects_(users), list: users.map(function (u) {
-    return { sid: u.sid, hak: u.hak, name: u.real || u.name, subjects: splitSubj_(u.subjects), fresh: u.hash === SCHOOL_DEFAULT_HASH_, cls: cls[u.sid] || '', left: u.left || '',
+    return { sid: u.sid, name: u.name, ban: u.ban || '', subjects: splitSubj_(u.subjects), fresh: u.hash === SCHOOL_DEFAULT_HASH_, cls: cls[u.sid] || '', left: u.left || '',
       other: nm[u.sid] && nameKey_(nm[u.sid]) !== nameKey_(u.name) ? nm[u.sid] : '' };   // other : 우리 반 명단에는 다른 이름 (지난 학년 계정일 수 있음)
   }) };
 }
@@ -404,19 +433,31 @@ function tAccounts_() {
  * 더하기 · 고치기 : { list : [{ sid, name, subjects : [과목] }], how : set(과목을 이대로) · add(과목 더하기) · remove(과목 빼기) }
  *  · 없는 학번은 새 계정 (처음 비밀번호 1234, 이름이 있어야 한다). remove 일 때는 새로 만들지 않는다.
  *  · 있는 학번은 과목을 고치고, 이름을 주면 이름도 고친다. 비밀번호는 그대로.
+ *  · 이름 보호를 켠 학년 : 이름은 받지 않는다. 받은 학번을 토큰으로 바꿔 적고, 반만 함께 적는다.
  */
 function tAccountsSave_(req) {
   if (!schoolOn_()) fail_('교과 앱 연결이 아직 설정되지 않았습니다.');
   var how = { set: 1, add: 1, remove: 1 }[req.how] ? req.how : 'set';
   var known = {};
   schoolSubjects_(schoolUsers_(true)).forEach(function (x) { known[x] = 1; });
-  var hm = hakMap_();
+  var salt = tokSalt_(), toks = {}, home = {};
+  if (salt) roster_().forEach(function (s) { home[s.sid] = 1; });
+  var ours = salt && settings_()['학년'] && settings_()['반'] ? +settings_()['학년'] + '학년 ' + +settings_()['반'] + '반' : '';
   var items = (Array.isArray(req.list) ? req.list : []).slice(0, 300).map(function (x) {
     var subs = (Array.isArray(x && x.subjects) ? x.subjects : splitSubj_(x && x.subjects)).map(function (y) { return str_(y, 40); });
     var bad = subs.filter(function (y) { return y && !known[y]; });
     if (bad.length) fail_('없는 과목 : ' + bad.join(', ') + ' — 과목은 학업 관리(Subjects.gs)에 있는 이름으로 고릅니다.');
-    return { sid: hak_(str_(x && x.sid, 30), hm), name: str_(x && x.name, 20).replace(/[^가-힣A-Za-z\s·]/g, '').trim(), subjects: subs.filter(Boolean) };
-  }).filter(function (x) { return /^\d{4,10}$/.test(x.sid) && x.sid !== '00000'; });
+    var sid = str_(x && x.sid, 30), name = str_(x && x.name, 20).replace(/[^가-힣A-Za-z\s·]/g, '').trim(), ban = '';
+    if (salt) {
+      if (name) fail_('이름 보호를 켠 학년에는 이름을 서버로 보내지 않습니다. 앱을 새로 고친 뒤 다시 해 주세요.');
+      var hak = sid;
+      ban = home[sid] ? ours : hakCls_(hak);
+      sid = sidIn_(sid);
+      if (toks[sid] && toks[sid] !== hak) fail_('두 학번이 같은 토큰이 되었습니다. 이 명단은 이름 보호로 넣을 수 없습니다.');
+      toks[sid] = hak; name = '@' + sid;
+    }
+    return { sid: sid, name: name, ban: ban, subjects: subs.filter(Boolean) };
+  }).filter(function (x) { return (salt ? isTok_(x.sid) : /^\d{4,10}$/.test(x.sid)) && x.sid !== '00000'; });
   if (!items.length) fail_('고칠 학생이 없습니다. 학번(숫자)을 넣어 주세요.');
   return withLock_(function () {
     var sh = schoolSheet_('edu_users');
@@ -424,6 +465,7 @@ function tAccountsSave_(req) {
     var head = v[0].map(function (x) { return str_(x); });
     var c = { key: head.indexOf('고유값'), id: head.indexOf('학번'), name: head.indexOf('이름'), pw: head.indexOf('비밀번호'), sub: head.indexOf('수강과목'), at: head.indexOf('생성일') };
     if (c.id < 0 || c.pw < 0 || c.sub < 0) fail_('계정 시트 edu_users 에 "학번" · "비밀번호" · "수강과목" 열이 필요합니다.');
+    if (salt) ['학년도', '반'].forEach(function (t) { if (head.indexOf(t) < 0) { roomForCol_(sh, head.length + 1); sh.getRange(1, head.length + 1).setValues([[t]]); head.push(t); } });
     var at = {};
     for (var i = 1; i < v.length; i++) { var k = str_(v[i][c.id], 30); if (k && !at[k]) at[k] = i; }
     var added = 0, updated = 0, skipped = [], fresh = [];
@@ -432,10 +474,12 @@ function tAccountsSave_(req) {
       if (i === undefined) {
         if (how === 'remove') return;
         if (!x.name) { skipped.push(x.sid + ' (이름 없음)'); return; }
+        if (salt && !x.ban && !home[x.sid] && toks[x.sid] === x.sid) { skipped.push('학번을 모르는 학생'); return; }   // 이름표가 없는 기기에서 새 계정을 만들려고 한 것
         var row = head.map(function () { return ''; });
         if (c.key >= 0) row[c.key] = String(Date.now()) + newId_(4);
         row[c.id] = x.sid; if (c.name >= 0) row[c.name] = x.name; row[c.pw] = SCHOOL_DEFAULT_HASH_;
         row[c.sub] = x.subjects.join(','); if (c.at >= 0) row[c.at] = Date.now();
+        if (salt) { row[head.indexOf('학년도')] = salt; row[head.indexOf('반')] = x.ban; }
         fresh.push(row); at[x.sid] = -1; added++;
         return;
       }
@@ -450,7 +494,11 @@ function tAccountsSave_(req) {
       if (changed) updated++;
     });
     if (fresh.length) roomFor_(sh, sh.getLastRow() + fresh.length);
-    if (fresh.length) sh.getRange(sh.getLastRow() + 1, 1, fresh.length, head.length).setValues(fresh);
+    if (fresh.length) {
+      var to = sh.getLastRow() + 1;
+      if (salt) [c.id, c.name, head.indexOf('학년도'), head.indexOf('반')].forEach(function (k) { if (k >= 0) sh.getRange(to, k + 1, fresh.length, 1).setNumberFormat('@'); });   // '2027-2' 가 날짜로 바뀌지 않게
+      sh.getRange(to, 1, fresh.length, head.length).setValues(fresh);
+    }
     schoolForget_();
     console.log('교과 계정 : 새로 ' + added + ' · 고침 ' + updated);
     return { added: added, updated: updated, skipped: skipped, accounts: tAccounts_() };   // 바뀐 목록 (화면이 다시 묻지 않게)
@@ -470,18 +518,15 @@ function tAccountReset_(req) {
 function tAccountsDel_(req) {
   if (!schoolOn_()) fail_('교과 앱 연결이 아직 설정되지 않았습니다.');
   var want = {};
-  (Array.isArray(req.sids) ? req.sids : []).slice(0, 300).forEach(function (x) { x = str_(x, 30); if (x && x !== '00000') want[x] = 1; });
+  (Array.isArray(req.sids) ? req.sids : []).slice(0, 300).forEach(function (x) { x = str_(x, 30); if (x && x !== '00000') want[sidIn_(x)] = 1; });
   if (!Object.keys(want).length) fail_('지울 학생을 고르세요.');
-  var hm = hakMap_(), hak = {};   // 계정 시트에서는 학번으로, 알림 기기에서는 이 앱의 값(토큰)으로 찾는다
-  Object.keys(want).forEach(function (k) { hak[hak_(k, hm)] = 1; want[sidIn_(k)] = 1; });
-  delete hak[''];
   return withLock_(function () {
     var sh = schoolSheet_('edu_users');
     var v = sh.getDataRange().getValues();
     var ci = v[0].map(function (x) { return str_(x); }).indexOf('학번');
     if (ci < 0) fail_('계정 시트 edu_users 에 "학번" 열이 필요합니다.');
     var n = 0;
-    for (var i = v.length - 1; i >= 1; i--) if (hak[str_(v[i][ci], 30)]) { sh.deleteRow(i + 1); n++; }
+    for (var i = v.length - 1; i >= 1; i--) if (want[str_(v[i][ci], 30)]) { sh.deleteRow(i + 1); n++; }
     dropClassDevices_(want);
     schoolForget_();
     console.log('교과 계정 지움 : ' + n);

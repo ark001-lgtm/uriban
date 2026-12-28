@@ -574,17 +574,16 @@ function tStudentSave_(req) {
   var sid = str_(req.sid, 30), st = student_(sid);
   var ku = schoolOn_() ? schoolUser_(sid, true) : null;
   if (!st && !ku) fail_('없는 학생입니다. 새로 고쳐 주세요.');
-  var name = str_(req.name, 20).replace(/[^가-힣A-Za-z\s·]/g, '').trim(), tok = tokOn_();   // 이름 보호 : 우리 반의 이름 · 번호는 선생님 기기에서 고친다. 여기 오는 이름은 교과 계정에만 쓴다
-  if (!name && !(st && tok)) fail_('이름을 적어 주세요.');
+  var name = str_(req.name, 20).replace(/[^가-힣A-Za-z\s·]/g, '').trim(), tok = tokOn_();   // 이름 보호 : 이름 · 번호는 선생님 기기에서만 고친다 (여기 와도 적지 않는다)
+  if (!name && !tok) fail_('이름을 적어 주세요.');
   if (st && !tok) {
     var no = parseInt(req.no, 10);
     if (!(no > 0 && no < 100)) no = 0;
     withLock_(function () { update_('students', sid, { no: no ? String(no) : '', name: name }); delete MEMO_.roster; delete MEMO_.seats; });
     CacheService.getScriptCache().remove('seats');
   }
-  var acc = tok ? str_(req.hak, 12) || hak_(sid) : sid;
-  if (Array.isArray(req.subjects) && schoolOn_()) tAccountsSave_({ how: 'set', list: [{ sid: acc, name: name, subjects: req.subjects }] });
-  else if (ku && name && (tok ? ku.real : ku.name) !== name) tAccountsSave_({ how: 'add', list: [{ sid: acc, name: name, subjects: [] }] });
+  if (Array.isArray(req.subjects) && schoolOn_()) tAccountsSave_({ how: 'set', list: [{ sid: sid, name: tok ? '' : name, subjects: req.subjects }] });
+  else if (ku && !tok && ku.name !== name) tAccountsSave_({ how: 'add', list: [{ sid: sid, name: name, subjects: [] }] });
   return peopleOut_();
 }
 /** { sid, state : 전출 · 자퇴 · '' (되돌리기) } → 우리 반 명단과 교과 계정 모두. 학업 관리의 등수에서도 빠진다 */
