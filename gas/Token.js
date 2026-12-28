@@ -58,9 +58,7 @@ function tokLines_(text, salt) {
 /** 교과 앱 계정의 줄 : 이 앱 안에서는 토큰으로. hak · real(계정 시트의 학번 · 이름)은 기억(캐시)에 두지 않는다 */
 function tokUser_(u) {
   if (isTok_(u.sid)) { u.hak = u.sid; return u; }
-  var m = /^([1-6])(\d{2})\d{2}$/.exec(u.sid);
   u.hak = u.sid; u.real = u.name;
-  u.cls = m && +m[2] ? m[1] + '-' + (+m[2]) : '';   // 반 시간표에 쓴다
   u.sid = tok_(u.hak); u.name = '@' + u.sid;
   return u;
 }

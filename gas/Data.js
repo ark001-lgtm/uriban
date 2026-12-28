@@ -82,7 +82,6 @@ var SETTINGS_ = [
   ['담임 이름', '', '학생 · 학부모 화면에 보입니다 (예 : 김○○ 선생님)'],
   ['나이스 인증키', '', 'open.neis.go.kr (나이스 교육정보 개방 포털) → 로그인 → 마이페이지 → 인증키 신청에서 무료로 받습니다. 비워 두어도 되지만 한 번에 조금씩만 가져옵니다'],
   ['급식 보이기', '켬', '켬 / 끔'],
-  ['내 시간표', '', '선생님이 가르치는 과목과 반 (과목 @ 반, 반 ; 과목 @ 반). 앱 [시간표 → 내 수업 고르기]에서 고릅니다'],
   ['건의함', '끔', '(쓰지 않음 · 선생님과 대화로 바뀜)'],
   ['자유게시판', '끔', '(쓰지 않음)'],
   ['연락 받기', '켬', '학생 · 학부모가 앱에서 선생님과 1:1 대화 (카톡방처럼, 선생님하고만) : 켬 / 끔'],
@@ -113,7 +112,7 @@ var SETTINGS_ = [
  * 기능 숨기기 (2026-12-22 선생님 요청) : 설정 '숨긴 기능'에 적은 기능은 선생님 메뉴 · 홈과 학생 · 학부모 화면에서 모두 사라지고,
  * 학생 · 학부모가 그 기능을 부르면 서버가 막는다. 공지 · 가정통신문은 앱의 바탕이라 숨기지 않는다.
  */
-var FEATS_ = { chat: '대화', att: '출결', counsel: '상담', collect: '제출함', classcal: '학급 달력', meal: '급식', lesson: '수업 자료', subj: '교과 업무', time: '시간표', push: '알림 보내기', view: '화면 보기' };
+var FEATS_ = { chat: '대화', att: '출결', counsel: '상담', collect: '제출함', classcal: '학급 달력', meal: '급식', lesson: '수업 자료', subj: '교과 업무', push: '알림 보내기', view: '화면 보기' };
 /** 숨긴 기능 id 목록 */
 function featOff_() {
   var names = String(settings_()['숨긴 기능'] || '').split(/\s*[,，\/]\s*/).map(function (x) { return x.trim(); }).filter(String);
@@ -126,7 +125,7 @@ var FEAT_ACTS_ = {
   chat: 'chat', chatSend: 'chat', contact: 'chat', contacts: 'chat',
   attendance: 'att', attReqs: 'att', attReqSend: 'att', attReqCancel: 'att',
   counsel: 'counsel', counselBook: 'counsel', counselCancel: 'counsel', counselWait: 'counsel',
-  calSave: 'classcal', calDel: 'classcal', subject: 'subj', timetable: 'time',
+  calSave: 'classcal', calDel: 'classcal', subject: 'subj',
 };
 
 var MEMO_ = {};     // 요청 하나 안에서 다시 읽지 않게
@@ -193,6 +192,22 @@ function ensureSettings_() {
   var add = SETTINGS_.filter(function (s) { return have.indexOf(s[0]) < 0 && HIDE_SETTINGS_.indexOf(s[0]) < 0; });
   add.forEach(function (s) { insert_('settings', { key: s[0], value: s[1], note: s[2] }); });
   return add.length;
+}
+
+/** 시간표 기능을 없애며 (2026-12-28 선생님 요청 : "데이터 자체도 없애면") 설정에 남은 것을 지운다 : 고른 과목과 반, 홈 · 메뉴 · 빠른 실행에 적힌 칸. 한 번만 (Code.js tick) */
+function timeGone_() {
+  if (props_().getProperty('timeGone')) return;
+  withLock_(function () {
+    var word = /^-?(오늘 )?시간표(:.*)?$/, r = readSheet_('settings'), patch = {}, n = 0;
+    rows_('settings', true).forEach(function (x) {
+      if (['홈 칸', '홈 칸 아이패드', '홈 크기', '빠른 실행', '메뉴 칸', '숨긴 기능'].indexOf(x.key) < 0 || String(x.value).indexOf('시간표') < 0) return;
+      patch[x.key] = { value: String(x.value).split('|').map(function (half) { return half.split(',').map(function (w) { return w.trim(); }).filter(function (w) { return w && !word.test(w); }).join(', '); }).join(' | ') };
+      n++;
+    });
+    if (n) patchRows_('settings', r, patch);
+    if (rows_('settings', true).some(function (x) { return x.key === '내 시간표'; })) remove_('settings', '내 시간표');
+    props_().setProperty('timeGone', '1');
+  });
 }
 
 /** 칸 값 → 글자 */
@@ -315,7 +330,6 @@ function warm_() {
   var day = today_();
   try { neisEvents_(day.slice(0, 8) + '01', addDays_(day, 40)); } catch (e) { /* 나이스가 잠깐 안 돼도 된다 */ }
   try { if (on_(settings_()['급식 보이기']) && feat_('meal')) neisMeals_(day, addDays_(day, 13)); } catch (e) { /* 위와 같다 */ }
-  try { ttWarm_(); } catch (e) { /* 위와 같다 */ }
 }
 
 /** 큰 값은 3만 글자씩 나눠 기억한다 (구글 기억 한 칸은 100KB 까지, 한글은 한 글자가 3바이트) */

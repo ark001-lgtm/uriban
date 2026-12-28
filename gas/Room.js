@@ -6,7 +6,7 @@
 function userActions_() {
   return {
     me: function (req, who) { return { me: meOf_(who) }; }, past: pastInfo_,
-    home: home_, notices: notices_, notice: notice_, answer: answer_, file: file_, calendar: calendar_, timetable: timetable_,
+    home: home_, notices: notices_, notice: notice_, answer: answer_, file: file_, calendar: calendar_,
     attendance: myAttendance_, contact: contact_, contacts: myContacts_,
     board: board_, post: post_, write: write_, comment: comment_, delMine: delMine_,
     seats: seats_, subscribe: subscribe_, unsubscribe: unsubscribe_, pushTest: pushTest_, password: password_, subject: subject_,

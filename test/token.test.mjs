@@ -83,9 +83,8 @@ test('이름 보호 : 교과 앱 계정은 학번으로 찾아 고치고, 교과
   const a = ok(srv.call('t.accounts', {}, T)); assert.deepEqual(a.list.map((x) => [x.sid, x.hak, x.name, x.cls]), [[toks['20301'], '20301', '새하나', '·'], [toks['10215'], '10215', '수업이', ''], [toks['10102'], '10102', '한과학', '']]);
   const s = ok(srv.call('login', { sid: '20301', h: clientHash('20301', '1234'), first: '1234' })); assert.ok(s.me.subjects.length, '교과 앱 단추');
   assert.match(ok(srv.call('subject', { app: 'essay' }, s.token)).url, /#sso=sso1\.essay\.20301\./);
-  const k0 = ok(srv.call('login', { sid: '10102', h: 'x', sh: sha('1234') })); assert.equal(k0.me.first, true); assert.equal(k0.me.tt, ''); const k1 = ok(srv.call('password', { sh: sha('kk-pass-77') }, k0.token)).token;
+  const k0 = ok(srv.call('login', { sid: '10102', h: 'x', sh: sha('1234') })); assert.equal(k0.me.first, true); const k1 = ok(srv.call('password', { sh: sha('kk-pass-77') }, k0.token)).token;
   assert.match(row('10102')[3], /^h1\$/); ok(srv.call('login', { sid: '10102', h: 'x', sh: sha('kk-pass-77') })); assert.match(ok(srv.call('subject', { app: 'academic' }, k1)).url, /\.10102\./);
-  assert.equal(srv.run(`ttClass_({ r: 'k', sid: '${toks['10215']}', ku: schoolUser_('${toks['10215']}') })`), '1-2', '수업 학생의 반은 학번에서');
   // 고치기 · 새 계정 · 1234 · 전출 · 지우기
   ok(srv.call('t.accountsSave', { how: 'set', list: [{ sid: '10215', subjects: ['물리학'] }, { sid: '20302', name: '새두리', subjects: ['물리학'] }] }, T)); assert.equal(row('10215')[4], '물리학'); assert.equal(row('20302')[2], '새두리');
   ok(srv.call('t.studentSave', { sid: toks['20301'], hak: '20301', name: '새하늘', subjects: ['통합과학'] }, T)); assert.deepEqual([row('20301')[2], row('20301')[4]], ['새하늘', '통합과학']);

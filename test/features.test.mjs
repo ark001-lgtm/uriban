@@ -156,3 +156,15 @@ test('메모의 링크 (12-24) : 인터넷 주소만 저장, 글만 고치면 �
   assert.equal(ok(o.srv.call('t.list', { tab: 'notes' }, o.T)).list.find((x) => x.id === m.id).url, 'https://example.org');
   assert.equal(o.srv.book().getSheetByName('메모').data[0].includes('링크'), true);
 });
+
+test('시간표를 없애며 설정에 남은 것도 한 번 지운다 (12-28)', () => {
+  const { srv, T } = readyClass();
+  const sh = srv.tab('설정'), get = (k) => (sh.data.find((r) => r[0] === k) || [])[1];
+  srv.run(`insert_('settings', { key: '내 시간표', value: '물리학 @ 2-3, 2-4', note: 'x' })`);
+  srv.run(`patchRows_('settings', readSheet_('settings'), { '홈 칸': { value: '달력, 오늘 시간표, 메모' }, '홈 칸 아이패드': { value: '교과 업무, -오늘 시간표' }, '홈 크기': { value: '달력:8x520, 오늘 시간표:4x300 | 메모:5' }, '빠른 실행': { value: '시간표, 수업 자료' }, '숨긴 기능': { value: '급식' } })`);
+  assert.ok(srv.call('t.settings', {}, T).ok); srv.run('tick()');
+  assert.equal(get('내 시간표'), undefined);
+  assert.deepEqual(['홈 칸', '홈 칸 아이패드', '홈 크기', '빠른 실행', '숨긴 기능'].map(get), ['달력, 메모', '교과 업무', '달력:8x520 | 메모:5', '수업 자료', '급식']);
+  assert.doesNotMatch(JSON.stringify(sh.data), /시간표/);
+  assert.match(srv.call('t.timetable', {}, T).error, /알 수 없는/); assert.equal(srv.errors.length, 0);
+});

@@ -66,8 +66,7 @@
   function card(title, more) {
     var c = h('div.card');
     if (title) c.appendChild(h('div.head', h('h2', title), more || null));
-    var add = function (x) { if (Array.isArray(x)) x.forEach(add); else if (x) c.appendChild(x); };
-    for (var i = 2; i < arguments.length; i++) add(arguments[i]);
+    for (var i = 2; i < arguments.length; i++) if (arguments[i]) c.appendChild(arguments[i]);
     return c;
   }
   function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
@@ -225,10 +224,10 @@
     var top = '#' + parts[0];
     markNav();
     var id = decodeURIComponent(parts.slice(1).join('/'));
-    if (me.role === 'k') return ({ '#more': more, '#pw': password, '#lessons': off('lesson') ? kHome : lessons, '#time': me.tt ? timetable : kHome, '#chat': me.contact ? chat : kHome, '#alerts': alerts, '#n': function () { return id ? notice(id) : notices(); } }[top] || kHome)();
+    if (me.role === 'k') return ({ '#more': more, '#pw': password, '#lessons': off('lesson') ? kHome : lessons, '#chat': me.contact ? chat : kHome, '#alerts': alerts, '#n': function () { return id ? notice(id) : notices(); } }[top] || kHome)();
     var view = {
       '#home': home, '#n': function () { return id ? notice(id) : notices(); }, '#cal': calendar,
-      '#more': more, '#att': attendance, '#chat': chat, '#contacts': chat, '#counsel': counsel, '#alerts': alerts, '#pw': password, '#lessons': me.role === 's' ? lessons : home, '#time': me.tt ? timetable : home,
+      '#more': more, '#att': attendance, '#chat': chat, '#contacts': chat, '#counsel': counsel, '#alerts': alerts, '#pw': password, '#lessons': me.role === 's' ? lessons : home,
     }[top] || home;
     var feat = { '#att': 'att', '#chat': 'chat', '#contacts': 'chat', '#counsel': 'counsel', '#lessons': 'lesson' }[top];
     if (feat && off(feat)) view = home;   // 선생님이 숨긴 기능 : 없는 것처럼
@@ -972,7 +971,7 @@
     var out = h('button.btn.danger.wide', { onclick: function (e) { logout(e.currentTarget); } }, '로그아웃');
     var item = function (href, icon, text, sub) { return h('li', h('a.row', { href: href }, h('span.mic', UB.icon(icon)), h('div.t', h('b', text), sub ? h('span.small', sub) : null))); };
     if (me.role === 'k') {
-      return page(card(null, null, h('ul.list', item('#home', 'book', '내 수업'), me.tt ? item('#time', 'table', '시간표', ttName()) : null, off('lesson') ? null : item('#lessons', 'screen', '수업 자료', '수업 때 쓴 화면'), me.contact ? item('#alerts', 'bell', '알림') : null, item('#pw', 'lock', '비밀번호 바꾸기'))),
+      return page(card(null, null, h('ul.list', item('#home', 'book', '내 수업'), off('lesson') ? null : item('#lessons', 'screen', '수업 자료', '수업 때 쓴 화면'), me.contact ? item('#alerts', 'bell', '알림') : null, item('#pw', 'lock', '비밀번호 바꾸기'))),
         card('화면 밝기', null, UB.theme.picker()), UB.installCard(),
         card(null, null, h('p.small', '수업 학생 · ', me.sid, me.name === me.sid ? '' : ' ' + me.name), out));
     }
@@ -980,29 +979,12 @@
     page(card(null, null, h('ul.list',
       !off('att') ? item('#att', 'att', (me.att ? '출결 알리기 · ' : '') + (s ? '내 출결' : '우리 아이 출결'), me.att ? '오늘 · 내일 결석 · 지각 · 조퇴 · 결과' : null) : null,
       me.counsel ? item('#counsel', 'clock', '상담 예약') : null,
-      me.tt ? item('#time', 'table', '시간표', ttName()) : null,
       s && !off('lesson') ? item('#lessons', 'screen', '수업 자료', '수업 때 쓴 화면') : null,
       item('#alerts', 'bell', '알림'),
       s ? item('#pw', 'lock', '비밀번호 바꾸기') : null)),
     card('화면 밝기', null, UB.theme.picker()),
     UB.installCard(),
     card(null, null, h('p.small', me.app, ' · ', me.cls, me.teacher ? ' · ' + me.teacher : ''), out));
-  }
-
-  /* 우리 반 시간표 (나이스, 2026-12-28 선생님 요청) : 자기 반 것만. 메뉴를 늘리지 않으려고 [전체] 안에 */
-  function ttName() { var p = String(me.tt).split('-'); return p[0] + '학년 ' + p.slice(1).join('-') + '반'; }
-  var ttFrom = '';
-  function timetable() {
-    var now = UB.tt.mon(UB.today()), from = ttFrom || now;
-    return show('timetable', { from: from }, function (r) {
-      var max = 7, l = function (d) { return r.d[d] || []; };
-      Object.keys(r.d).forEach(function (d) { max = Math.max(max, r.d[d].length); });
-      var pick = h('div.seg', [[now, '이번 주'], [UB.addDays(now, 7), '다음 주']].map(function (x) { return h('label', h('input', { type: 'radio', name: 'ttw', checked: x[0] === from, onchange: function () { ttFrom = x[0] === now ? '' : x[0]; soft(); } }), x[1]); }));
-      page(back(), card(ttName() + ' 시간표', null, pick,
-        r.err ? h('p.empty', r.err) : !Object.keys(r.d).length ? h('p.empty', '이 주의 시간표가 아직 없어요') : [UB.tt.grid({ from: r.from, max: max, off: function (d) { return UB.tt.whole(l(d)); },
-          cell: function (d, p) { var s = l(d)[p - 1]; return s ? s.split(' / ').map(UB.tt.name) : []; } }),
-        h('p.small', '학교가 나이스에 올린 시간표예요. 선택 과목(이동 수업) 시간은 학생마다 다를 수 있어요.')]));
-    });
   }
 
   function attRow(a) {

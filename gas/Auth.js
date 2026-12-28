@@ -308,7 +308,7 @@ function meOf_(who) {
   if (who.r === 't') {
     var past = pastList_();   // 열어 볼 수 있는 지난 학기 (Past.js)
     if (past.length) me.past = past;
-    me.name = '선생님'; me.otp = !!who.otp; me.school = schoolOn_(); me.tt = ttOn_(); me.tok = tokSalt_();
+    me.name = '선생님'; me.otp = !!who.otp; me.school = schoolOn_(); me.tok = tokSalt_();
   } else if (who.r === 'k') {   // 수업만 듣는 학생 : 우리 반 기능 없이 교과 앱만
     me.sid = who.sid; me.no = ''; me.name = who.name; me.cls = '';
     me.first = who.ku.hash === SCHOOL_DEFAULT_HASH_;
@@ -319,7 +319,6 @@ function meOf_(who) {
     me.chatNew = me.first ? 0 : chatNew_(who);
     me.hand = handOf_(who, false);
     me.off = featOff_();
-    me.tt = ttOn_() ? ttClass_(who) : '';
     if (who.ro) me.tryPw = tryPwSet_(who);
     return me;
   } else {
@@ -334,7 +333,6 @@ function meOf_(who) {
       me.calEdit = canCal_(who);
     }
   }
-  if (who.r !== 't') me.tt = ttOn_() ? ttClass_(who) : '';   // 시간표를 볼 반 (나이스)
   if (who.ro && who.r === 's') me.tryPw = tryPwSet_(who);
   me.contact = chatOn_();
   if (who.r !== 't') me.chatNew = chatNew_(who);

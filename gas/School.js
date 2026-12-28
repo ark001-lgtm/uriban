@@ -126,7 +126,7 @@ function schoolUsers_(fresh) {
       subjects: col.sub >= 0 ? str_(r[col.sub], 300) : '', left: col.st >= 0 ? leftWord_(r[col.st]) : '', row: i + 2 };   // left : 전출 · 자퇴
   }).filter(function (u) { return u.sid && u.sid !== '00000'; });   // 00000 은 교과 앱의 테스트 학생
   if (on) list.forEach(tokUser_);
-  try { c.put(ck, JSON.stringify(on ? list.map(function (u) { return { sid: u.sid, name: u.name, hash: u.hash, subjects: u.subjects, left: u.left, row: u.row, cls: u.cls }; }) : list), 60); } catch (e) { /* 너무 크면 기억하지 않는다 */ }
+  try { c.put(ck, JSON.stringify(on ? list.map(function (u) { return { sid: u.sid, name: u.name, hash: u.hash, subjects: u.subjects, left: u.left, row: u.row }; }) : list), 60); } catch (e) { /* 너무 크면 기억하지 않는다 */ }
   MEMO_.schoolUsers = list;
   return list;
 }

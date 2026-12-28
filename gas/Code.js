@@ -11,7 +11,7 @@
  *         Notify.js(휴대폰 알림) · Push.js(알림 서명) · Seats.js(자리 바꾸기) · Neis.js(나이스 학사일정 · 급식)
  *  주의 : Apps Script 는 0n 같은 BigInt 글자, ?. · ?? · ** 를 쓰지 않는다 (시험으로 막아 둠).
  */
-var VERSION = '1.18.0';
+var VERSION = '1.19.0';
 var SHELL_URL = 'https://ark001-lgtm.github.io/uriban/';
 var PARENT_URL = SHELL_URL + 'p/';   // 학부모 앱 (2026-12-24 선생님 요청 : 학생과 주소를 따로)
 var TZ = 'Asia/Seoul';
@@ -164,14 +164,14 @@ function once_(req, who, act, fn) {
  * 읽기만 하는 요청만 된다 (공지 열기처럼 '읽음'을 남기는 것은 안 됨). 구글은 한 번 부를 때마다 1초 넘게 걸려서 묶는다.
  */
 var MANY_ = {
-  s: ['me', 'home', 'notices', 'calendar', 'board', 'post', 'seats', 'attendance', 'contacts', 'chat', 'attReqs', 'counsel', 'timetable'],
+  s: ['me', 'home', 'notices', 'calendar', 'board', 'post', 'seats', 'attendance', 'contacts', 'chat', 'attReqs', 'counsel'],
   t: ['me', 'home', 'calendar', 'seats', 'post', 't.home', 't.notices', 't.noticeStatus', 't.contacts', 't.list', 't.board', 't.students', 't.accounts',
-    't.settings', 't.acadFeats', 't.devices', 't.sends', 't.rooms', 't.attReqs', 't.counsel', 't.doneList', 't.crecs', 't.collects', 't.one', 't.year', 't.timetable'],
+    't.settings', 't.acadFeats', 't.devices', 't.sends', 't.rooms', 't.attReqs', 't.counsel', 't.doneList', 't.crecs', 't.collects', 't.one', 't.year'],
 };
 /** 선생님의 학생 · 학부모 화면 보기 표로 할 수 있는 것. 읽기 말고는 모두 연습으로만 남는다 (Try.js, 2026-12-28 선생님 요청) */
 var VIEW_OK_ = MANY_.s.concat(['notice', 'file', 'answer', 'chatSend', 'attReqSend', 'attReqCancel', 'counselBook', 'counselCancel', 'counselWait', 'calSave', 'calDel', 'password']);
 /** 수업만 듣는 학생('k')이 할 수 있는 것 : 내 정보 · 교과 앱 열기 · 비밀번호 바꾸기 · 선생님과 대화 · 듣는 과목의 공지 · 그 알림 받기 (12-22) */
-var K_OK_ = ['me', 'timetable', 'subject', 'password', 'chat', 'chatSend', 'notices', 'notice', 'answer', 'file', 'subscribe', 'unsubscribe', 'pushTest'];
+var K_OK_ = ['me', 'subject', 'password', 'chat', 'chatSend', 'notices', 'notice', 'answer', 'file', 'subscribe', 'unsubscribe', 'pushTest'];
 function many_(req, who) {
   var calls = Object.prototype.toString.call(req.calls) === '[object Array]' ? req.calls.slice(0, 16) : [];
   var allowed = who.r === 'k' ? ['me', 'chat', 'notices'] : MANY_[who.r === 't' ? 't' : 's'];
@@ -247,6 +247,7 @@ function tick() {
   try { publishDue_(); } catch (e) { console.error('예약 공지', e); }
   try { inboxPull_(); } catch (e) { console.error('일정함', e); }
   try { counselLate_(); } catch (e) { console.error('상담 알림', e); }
+  try { timeGone_(); } catch (e) { console.error('시간표 지우기', e); }
   var now = new Date();
   var hm = +fmt_(now, 'H') * 60 + +fmt_(now, 'm');
   var day = today_();

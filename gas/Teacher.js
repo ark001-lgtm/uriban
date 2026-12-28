@@ -13,7 +13,7 @@ function teacherActions_() {
     't.seatsShuffle': tSeatsShuffle_, 't.seatsApply': tSeatsApply_,
     't.students': tStudents_, 't.studentSave': tStudentSave_, 't.studentState': tStudentState_, 't.studentDel': tStudentDel_, 't.acadFeats': tAcadFeats_, 't.studentsPaste': tStudentsPaste_, 't.tokens': tTokens_, 't.tels': tTels_, 't.telSave': tTelSave_, 't.resetPw': tResetPw_, 't.newParent': tNewParent_,
     't.settings': tSettings_, 't.settingsSave': tSettingsSave_, 't.refresh': tRefresh_,
-    't.viewAs': tViewAs_, 't.try': tTry_, 't.school': tSchool_, 't.schoolAll': tSchoolAll_, 't.done': tDone_, 't.doneList': tDoneList_, 't.neisFix': tNeisFix_, 't.timetable': tTimetable_,
+    't.viewAs': tViewAs_, 't.try': tTry_, 't.school': tSchool_, 't.schoolAll': tSchoolAll_, 't.done': tDone_, 't.doneList': tDoneList_, 't.neisFix': tNeisFix_,
     't.inbox': tInbox_, 't.inboxSet': tInboxSet_, 't.inboxPull': inboxPull_,
     't.accounts': tAccounts_, 't.accountsSave': tAccountsSave_, 't.accountsReset': tAccountsReset_, 't.accountReset': tAccountReset_, 't.accountsDel': tAccountsDel_,
     't.rooms': tRooms_, 't.chat': tChat_, 't.chatSend': tChatSend_, 't.attReqs': tAttReqs_, 't.attReqDo': tAttReqDo_,
@@ -702,7 +702,7 @@ function tSettingsSave_(req, who) {
   var changed = 0;
   withLock_(function () {
     Object.keys(v).forEach(function (k) {
-      var val = str_(v[k], k === '나이스 인증키' ? 64 : k === '내 시간표' ? 1000 : 400);
+      var val = str_(v[k], k === '나이스 인증키' ? 64 : 400);
       if (have.indexOf(k) >= 0) update_('settings', k, { value: val });
       else if (known[k]) insert_('settings', { key: k, value: val, note: known[k][2] });   // 숨겨 둔 (예전) 항목도 고칠 수 있게
       else return;

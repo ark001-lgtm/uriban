@@ -33,7 +33,7 @@
    *  · 학생 · 학부모 앱도 대화 · 출결 · 상담 · 자리표(친구 이름) · 글 내용은 이 창에만. 기기에는 처음 화면을 바로 띄울 것만 남긴다 (홈은 출결 · 상담을 빼고) */
   var PS = UB.view ? LS : (function () { try { return self.sessionStorage; } catch (e) { return memStore(); } })();
   var PRIV = /^(chat|att|counsel|contacts|post|board|seats|notice(\{|$))/;
-  var VIEW_READ = ['hello', 'me', 'home', 'notices', 'notice', 'calendar', 'board', 'post', 'seats', 'attendance', 'contacts', 'file', 'many', 'chat', 'attReqs', 'counsel', 'timetable'];
+  var VIEW_READ = ['hello', 'me', 'home', 'notices', 'notice', 'calendar', 'board', 'post', 'seats', 'attendance', 'contacts', 'file', 'many', 'chat', 'attReqs', 'counsel'];
   var VIEW_DO = ['answer', 'chatSend', 'attReqSend', 'attReqCancel', 'counselBook', 'counselCancel', 'counselWait', 'calSave', 'calDel', 'password'];
 
   /* ───────── F12 (개발자 도구) 막기 (2026-12-28 선생님 요청) ─────────
@@ -1075,7 +1075,6 @@
     qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.500v2.500M20 14v2.500M14 20h2.500M20 20h-.01',
     sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2.500v2M12 19.500v2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M2.500 12h2M19.500 12h2M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400',
     link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
-    table: 'M4 5h16v14H4zM4 10h16M4 14.5h16M9.5 5v14M15 5v14',
     clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
     star: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z',
     pin: 'M9 3h6l-1 6 4 4H6l4-4zM12 13v8',
@@ -1116,87 +1115,6 @@
   UB.dayLabel = function (day) {
     var p = String(day || UB.today()).split('-');
     return (+p[1]) + '월 ' + (+p[2]) + '일 (' + DOW[new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay()] + ')';
-  };
-
-  /* ───────── 수업 시간표 (나이스, 2026-12-28 선생님 요청) : 선생님 · 학생 · 학부모 화면이 함께 씀 ───────── */
-  var TT_OFF = /방학|휴업|휴일|공휴|재량|개교기념/;
-  UB.tt = {
-    /** 보일 주의 월요일 (토 · 일요일이면 다음 주) */
-    mon: function (day) { var w = new Date(day + 'T00:00:00Z').getUTCDay(); return UB.addDays(day, w === 0 ? 1 : w === 6 ? 2 : 1 - w); },
-    /** 나이스가 적은 이름 → { t : 과목, tag : 앞에 붙은 말 }. '기말고사(1,2)세계사A' → 세계사A · 기말고사, '[보강]정보' → 정보 · 보강, '역학과 에너지_역학과 에너지A' → 역학과 에너지A */
-    name: function (s) {
-      var t = String(s || '').trim(), tag = '', m = /^\[([^\]]{1,10})\]\s*(.+)$/.exec(t);
-      if (m) { tag = m[1]; t = m[2]; }
-      m = /^([^()]{0,10}(?:고사|평가|시험))\s*\([^)]*\)\s*(.+)$/.exec(t);
-      if (m) { tag = m[1]; t = m[2]; }
-      var p = t.split('_');
-      if (p.length === 2 && p[0].trim() && p[1].trim().indexOf(p[0].trim()) === 0) t = p[1].trim();
-      return { t: t, tag: tag };
-    },
-    /** 설정 '내 시간표' : '과목 @ 2-3, 2-4 ; 과목 @ 1-5' ↔ [{ s, c : [반] }] */
-    parse: function (v) {
-      return String(v || '').split(';').map(function (x) {
-        var i = x.lastIndexOf('@');
-        return i < 0 ? null : { s: x.slice(0, i).trim(), c: x.slice(i + 1).split(',').map(function (c) { return c.trim(); }).filter(String) };
-      }).filter(function (x) { return x && x.s && x.c.length; });
-    },
-    text: function (list) { return list.map(function (x) { return x.s + ' @ ' + x.c.join(', '); }).join(' ; '); },
-    byCls: function (a, b) { return a.localeCompare(b, 'ko', { numeric: true }); },
-    /** 하루가 통째로 한 가지일 때(방학 · 휴업일 · 체육대회) 그 이름. names = 그날의 이름들 */
-    whole: function (names) {
-      var u = names.filter(Boolean).filter(function (n, i, l) { return l.indexOf(n) === i; });
-      return u.length && (u.length === 1 && names.length >= 3 || u.every(function (n) { return TT_OFF.test(n); })) ? u[0] : '';
-    },
-    /** 선생님 : 학교 전체 한 주(r)에서 고른 수업 → 그날 그 교시의 [{ t, tag, c : [반] }] */
-    mine: function (r, picks) {
-      var want = {};
-      picks.forEach(function (p) { p.c.forEach(function (c) { want[p.s + '@' + c] = 1; }); });
-      var nm = r.n.map(UB.tt.name);
-      return function (day, p) {
-        var d = r.d[day] || {}, out = [];
-        Object.keys(d).sort(UB.tt.byCls).forEach(function (c) {
-          var v = d[c][p - 1];
-          if (v === undefined) return;
-          [].concat(v).forEach(function (i) {
-            if (i < 0 || !want[nm[i].t + '@' + c]) return;
-            var had = out.filter(function (x) { return x.t === nm[i].t && x.tag === nm[i].tag; })[0];
-            if (had) had.c.push(c); else out.push({ t: nm[i].t, tag: nm[i].tag, c: [c] });
-          });
-        });
-        return out;
-      };
-    },
-    /** 한 반의 하루 → [1교시 이름, …] */
-    cls: function (r, day, c) { return ((r.d[day] || {})[c] || []).map(function (i) { return i === -1 ? '' : [].concat(i).map(function (x) { return r.n[x]; }).join(' / '); }); },
-    /** 학교 전체가 쉬는 날인지 */
-    dayOff: function (r, day) {
-      var all = [];
-      Object.keys(r.d[day] || {}).forEach(function (c) { all = all.concat(UB.tt.cls(r, day, c)); });
-      return all.length ? UB.tt.whole(all) : '';
-    },
-    /** 표. o = { from, off(날) → 쉬는 까닭, cell(날, 교시) → [{ t, tag, c, my }], max(마지막 교시) } */
-    grid: function (o) {
-      var h = UB.h, days = [0, 1, 2, 3, 4].map(function (i) { return UB.addDays(o.from, i); }), today = UB.today(), rows = [];
-      var offs = days.map(function (d) { return o.off(d); });
-      for (var p = 1; p <= o.max; p++) {
-        rows.push(h('tr', h('th', { scope: 'row' }, String(p)), days.map(function (d, i) {
-          var on = d === today ? '.now' : '';
-          if (offs[i]) return p === 1 ? h('td.off' + on, { rowSpan: o.max }, offs[i]) : null;
-          var l = o.cell(d, p);
-          return h('td' + on, l.map(function (x) {
-            return h('div.sj' + (x.my ? '.my' : ''), x.tag ? h('span.tg', x.tag) : null, h('b', x.t), x.c ? h('span', x.c.join(' · ')) : null);
-          }));
-        })));
-      }
-      return h('div.ttbox', h('table.tt', h('thead', h('tr', h('th', h('span.sr', '교시')), days.map(function (d) {
-        return h('th' + (d === today ? '.now' : ''), { scope: 'col' }, DOW[new Date(d + 'T00:00:00Z').getUTCDay()], h('span', UB.md(d, true)));
-      }))), h('tbody', rows)));
-    },
-    /** ◀ 이번 주 ▶ */
-    bar: function (from, pick) {
-      var h = UB.h, now = UB.tt.mon(UB.today()), b = function (day, text, word) { return h('button.btn.small.gray', { type: 'button', 'aria-label': word, onclick: function () { pick(day); } }, text); };
-      return h('div.ttbar', b(UB.addDays(from, -7), '◀', '지난주'), h('b', UB.md(from, true) + ' ~ ' + UB.md(UB.addDays(from, 4), true)), b(UB.addDays(from, 7), '▶', '다음 주'), from === now ? null : b(now, '이번 주', '이번 주로'));
-    },
   };
 
   /* ───────── 한 달 달력 (선생님 · 학생 · 학부모 화면이 함께 씀) ───────── */
