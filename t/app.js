@@ -50,7 +50,7 @@
     var ym = UB.today().slice(0, 7);
     var calls = [['me'], ['t.home'], ['t.notices'], featOn('chat') ? ['t.rooms'] : null, ['t.list', { tab: 'todos' }], ['t.list', { tab: 'notes' }],
       ['t.students'], ['t.accounts'], ['calendar', monthBody(ym)], ['calendar', agendaBody()], featOn('att') ? ['t.attReqs'] : null, featOn('counsel') ? ['t.counsel'] : null, featOn('counsel') ? ['t.crecs'] : null, featOn('collect') ? ['t.collects'] : null,
-      featOn('att') ? ['t.list', attBody(ym)] : null, ['t.settings'], ['t.devices'], featOn('push') ? ['t.sends'] : null].filter(Boolean);
+      featOn('att') ? ['t.list', attBody(ym)] : null, ['t.settings'], ['t.devices'], featOn('push') ? ['t.sends'] : null, me.tt ? ['t.timetable', { from: UB.tt.mon(UB.today()) }] : null].filter(Boolean);
     return UB.prefetch(calls).then(function () {
       var st = UB.saved('t.students');
       if (st) roster = st.data.list;
@@ -198,14 +198,14 @@
     [null, [['#home', 'home', '홈']]],
     ['담임 업무', [['#n', 'notice', '공지 · 알림'], ['#chat', 'talk', '대화'], ['#att', 'att', '출결'], ['#counsel', 'clock', '상담'],
       ['#cal', 'cal', '학급 달력'], ['#todos', 'note', '교무수첩']]],
-    ['교과 업무', [['#lessons', 'screen', '수업 자료']].concat(SUBJ.map(function (a) { return ['#subj/' + a[0], a[1], a[2]]; }))],
+    ['교과 업무', [['#time', 'table', '시간표'], ['#lessons', 'screen', '수업 자료']].concat(SUBJ.map(function (a) { return ['#subj/' + a[0], a[1], a[2]]; }))],
     ['학생 · 보호자', [['#students', 'person', '학생 명단 · 계정'], ['#view', 'eye', '학생 · 학부모 화면 보기']]],
     ['시스템', [['#past', 'past', '지난 학기'], ['#settings', 'set', '설정']]],   // 지난 학기는 열어 볼 것이 있을 때만
   ];
   /** 공지 · 가정통신문과 알림 보내기는 한 메뉴로 묶었다 (12-22 선생님 요청) : 옆 메뉴 설정에 저장된 예전 이름도 알아본다 */
   var MENU_OLD = { '공지 · 가정통신문': '공지 · 알림', '알림 보내기': '공지 · 알림', '걷을 것': '공지 · 알림', '제출함': '공지 · 알림' };
   /** 메뉴를 꾸민 뒤에 새로 생긴 메뉴 : 끈 적이 없으면(저장된 이름 앞에 '-') 보인다 */
-  var MENU_NEW = ['수업 자료'];
+  var MENU_NEW = ['수업 자료', '시간표'];
   function menuPick(v) {
     var l = menuNames(v);
     MENU_NEW.forEach(function (n) { if (l.indexOf(n) < 0 && l.indexOf('-' + n) < 0) l.push(n); });
@@ -216,12 +216,12 @@
   var FEATS = [['chat', '대화', '학생 · 학부모 · 수업 학생과 1:1 대화'], ['att', '출결', '출결 기록 · 학생 · 학부모가 대화창에서 알린 결석 · 지각 · 학부모가 보는 우리 아이 출결'],
     ['counsel', '상담', '상담 시간 열기 · 학생 · 학부모 상담 예약 · 상담 기록'],
     ['collect', '제출함', '[공지 · 알림] 안의 제출함 : 누가 냈는지 표시하고 안 낸 사람에게만 알림'], ['classcal', '학급 달력', '학생 · 학부모가 보는 학급 일정 (학교 학사일정은 그대로)'],
-    ['meal', '급식', '선생님 · 학생 홈의 급식'], ['lesson', '수업 자료', '수업 때 쓰는 화면 (학생 화면의 수업 자료도)'], ['subj', '교과 업무', '학업 관리 · 에세이 · 실험 (학생 화면의 수업 칸도)'],
+    ['meal', '급식', '선생님 · 학생 홈의 급식'], ['lesson', '수업 자료', '수업 때 쓰는 화면 (학생 화면의 수업 자료도)'], ['subj', '교과 업무', '학업 관리 · 에세이 · 실험 (학생 화면의 수업 칸도)'], ['time', '시간표', '나이스 수업 시간표 : 내 시간표 · 반 시간표 (학생 화면의 우리 반 시간표도)'],
     ['push', '알림 보내기', '[공지 · 알림] 안의 알림 보내기 (선생님만)'], ['view', '화면 보기', '학생 · 학부모 화면 보기 (선생님 메뉴만)']];
-  var FEAT_OF = { '#chat': 'chat', '#att': 'att', '#counsel': 'counsel', '#collect': 'collect', '#cal': 'classcal', '#push': 'push', '#view': 'view', '#lessons': 'lesson',
+  var FEAT_OF = { '#chat': 'chat', '#att': 'att', '#counsel': 'counsel', '#collect': 'collect', '#cal': 'classcal', '#push': 'push', '#view': 'view', '#lessons': 'lesson', '#time': 'time',
     '#subj/academic': 'subj', '#subj/essay': 'subj', '#subj/experiment': 'subj' };
   var SHORT = { '#n': '공지', '#chat': '대화', '#att': '출결', '#counsel': '상담', '#collect': '제출함', '#cal': '달력', '#todos': '교무수첩', '#students': '학생', '#view': '화면 보기',
-    '#push': '알림', '#lessons': '수업', '#subj/academic': '학업', '#subj/essay': '에세이', '#subj/experiment': '실험' };
+    '#push': '알림', '#lessons': '수업', '#time': '시간표', '#subj/academic': '학업', '#subj/essay': '에세이', '#subj/experiment': '실험' };
   function featOn(id) { return !(me && me.off && me.off.indexOf(id) >= 0); }
   function hrefOn(href) { var f = FEAT_OF[href]; return !f || featOn(f); }
   function splitList(v) { return String(v || '').split(/\s*[,，]\s*/).map(function (x) { return x.trim(); }).filter(String); }
@@ -775,6 +775,7 @@
     ({ '#home': home, '#n': function () { return id ? noticeStatus(id) : notices(); }, '#push': pushPage, '#att': attendance,
       '#chat': function () { return chatPage(parts[1] || '', parts[2] || ''); }, '#contacts': function () { return chatPage('', ''); }, '#counsel': function () { return parts[1] === 'rec' ? recsPage(parts[2] || '') : counselPage(); },
       '#one': function () { return onePage(id); }, '#collect': function () { return collectPage(id); },
+      '#time': function () { return timePage(parts[1] || ''); },
       '#cal': classCal, '#todos': todos, '#students': students, '#settings': settings,
       '#past': function () { return UB.past({ list: me.past, parts: parts.map(decodeURIComponent), page: page }); },
       '#view': function () { return viewAs(parts.slice(1).join('/')); },
@@ -789,8 +790,8 @@
    * 홈 (2026-12-22 선생님 요청) : 달력 + 옆에 메모 (고른 날 칸 · 빠른 추가는 없앰 : 날을 누르면 넣는 창, 일정을 누르면 고치기 · 완료 · 지우기)
    * 칸은 [설정 → 홈 꾸미기]에서 보일 것과 차례를 고른다 (설정 '홈 칸'). 숨긴 기능의 칸(급식 · 교과 업무)은 저절로 빠진다.
    */
-  var HOME_CARDS = [['cal', '달력'], ['memo', '메모'], ['link', '링크'], ['meal', '급식'], ['today', '오늘의 업무'], ['soon', '다가오는 일정'], ['quick', '빠른 실행'], ['cls', '담임반 현황'], ['notices', '최근 공지'], ['subj', '교과 업무']];
-  function homeCardsOn(id) { return id === 'meal' ? featOn('meal') : id === 'subj' ? subjTiles().length > 0 : true; }
+  var HOME_CARDS = [['cal', '달력'], ['memo', '메모'], ['link', '링크'], ['meal', '급식'], ['today', '오늘의 업무'], ['soon', '다가오는 일정'], ['quick', '빠른 실행'], ['cls', '담임반 현황'], ['notices', '최근 공지'], ['subj', '교과 업무'], ['time', '오늘 시간표']];
+  function homeCardsOn(id) { return id === 'meal' ? featOn('meal') : id === 'subj' ? subjTiles().length > 0 : id === 'time' ? featOn('time') && !!(me && me.tt) : true; }
   /** 홈 [교과 업무]의 큰 단추 : [주소, 그림, 이름, 작은 글] (2026-12-24 선생님 요청) */
   function subjTiles() {
     return [['#lessons', 'screen', '수업 자료', '수업 때 쓰는 화면']].concat(SUBJ.map(function (a) { return ['#subj/' + a[0], a[1], a[2], a[3]]; })).filter(function (t) { return hrefOn(t[0]); });
@@ -800,7 +801,7 @@
   var QUICKS = [['새 공지', '#n', 'notice'], ['알림 보내기', '#push', 'send'], ['출결 적기', '#att', 'att'], ['화면 보기', '#view', 'eye'], ['상담 열기', '#counsel', 'clock'], ['학생 명단', '#students', 'person'],
     ['상담 기록', '#counsel/rec', 'note'], ['제출함', '#collect', 'task'], ['학생 모아 보기', '#one', 'class'],
     ['대화', '#chat', 'talk'], ['학급 달력', '#cal', 'cal'], ['교무수첩', '#todos', 'note'], ['메모', '#todos/notes', 'note'], ['완료한 일', '#todos/done', 'ok'],
-    ['수업 자료', '#lessons', 'screen'], ['학업 관리', '#subj/academic', 'book'], ['에세이 수행평가', '#subj/essay', 'note'], ['실험 수행평가', '#subj/experiment', 'flask'], ['학생 앱 QR코드', '#settings/link', 'qr']];
+    ['시간표', '#time', 'table'], ['수업 자료', '#lessons', 'screen'], ['학업 관리', '#subj/academic', 'book'], ['에세이 수행평가', '#subj/essay', 'note'], ['실험 수행평가', '#subj/experiment', 'flask'], ['학생 앱 QR코드', '#settings/link', 'qr']];
   function quickOrder(pick) {
     pick = pick || (me && me.quick ? splitList(me.quick).map(function (n) { return n === '걷을 것' ? '제출함' : n; }) : null);   // 예전 이름으로 저장해 둔 것
     var on = QUICKS.filter(function (q) { return hrefOn(q[1].split('/').length > 1 && q[1].indexOf('#subj') !== 0 ? q[1].split('/')[0] : q[1]); });
@@ -814,16 +815,18 @@
     var saved = own || (me && me.homeCards ? splitList(me.homeCards) : []);
     var known = function (n) { return HOME_CARDS.some(function (c) { return c[1] === n; }); };
     var pick = saved.filter(known);
-    if (!pick.length) pick = HOME_CARDS.map(function (c) { return c[1]; }).filter(function (n) { return saved.indexOf('-' + n) < 0; });
+    if (!pick.length) pick = HOME_CARDS.map(function (c) { return c[1]; }).filter(function (n) { return n !== '오늘 시간표' && saved.indexOf('-' + n) < 0; });   // 오늘 시간표의 자리는 아래에서
     var add = function (n, at) { if (pick.indexOf(n) < 0 && saved.indexOf('-' + n) < 0) pick.splice(at, 0, n); };
     if (pick.indexOf('오늘의 업무') >= 0) add('다가오는 일정', pick.indexOf('오늘의 업무') + 1);   // 예전에는 한 칸이었다
     add('링크', pick.indexOf('메모') >= 0 ? pick.indexOf('메모') + 1 : pick.length);   // 2026-12-24 : 메모에서 따로 뺐다
     add('교과 업무', pick.length);
+    add('오늘 시간표', pick.indexOf('급식') >= 0 ? pick.indexOf('급식') + 1 : pick.length);   // 2026-12-28 : 나이스 시간표
     if (pad && !own) pick = padFirst(pick);
     return pick.map(homeId).filter(homeCardsOn);
   }
   function homeId(name) { return HOME_CARDS.filter(function (x) { return x[1] === name; })[0][0]; }
-  function padFirst(names) { return names.filter(function (n) { return n === '교과 업무'; }).concat(names.filter(function (n) { return n !== '교과 업무'; })); }
+  /** 아이패드의 처음 차례 : 교과 업무 → 오늘 시간표(가로로 넓게) → 나머지 */
+  function padFirst(names) { var up = ['교과 업무', '오늘 시간표'].filter(function (n) { return names.indexOf(n) >= 0; }); return up.concat(names.filter(function (n) { return up.indexOf(n) < 0; })); }
   /** 다가오는 일정에 보일 개수 · 휴일 빼기 (설정 '다가오는 일정' : '7개, 휴일 빼기') */
   function soonOpt() {
     var v = String((me && me.soon) || ''), m = /\d+/.exec(v);
@@ -856,7 +859,7 @@
   function homeSpans(ids, z, dev) {
     var under = ids.indexOf('link');   // 메모 바로 뒤의 링크 : 크기를 안 정했으면 메모와 같은 너비 (달력 옆에 위아래로 놓이게)
     if (under < 1 || ids[under - 1] !== 'memo') under = -1;
-    var pc = ids.map(function (id, i) { return z.pc[id] || { w: !id || id === 'subj' ? 12 : id === 'cal' ? 8 : i === under && z.pc.memo ? z.pc.memo.w : 4, h: 0 }; });
+    var pc = ids.map(function (id, i) { return z.pc[id] || { w: !id || id === 'subj' || id === 'time' && dev !== 'pc' && (!i || ids[i - 1] === 'subj') ? 12 : id === 'cal' ? 8 : i === under && z.pc.memo ? z.pc.memo.w : 4, h: 0 }; });
     if (dev === 'pc') return pc;
     if (dev === 'two') return (Object.keys(z.mid).length ? homeSpans(ids, z, 'mid') : pc).map(function (x) { return { w: x.w >= 7 ? 12 : 6, h: 0 }; });   // 세로로 들면 두 줄 (아이패드에서 정한 크기를 따른다)
     var mid = [], row = [];
@@ -1023,6 +1026,130 @@
     c.classList.add('mealcard');
     return c;
   }
+
+  /* ───────── 시간표 (나이스, 2026-12-28 선생님 요청) ─────────
+   * 나이스에는 선생님 이름이 없어서, 선생님이 과목과 반을 한 번 고르면(설정 '내 시간표') 학교 시간표에서 그 수업만 골라 '내 시간표'를 만든다.
+   * 학교가 나이스에서 시간표를 바꾸면 저절로 따라 바뀐다. 학교 전체 한 주를 한 번에 받아 두고 반 · 과목은 기기에서 바로 고른다. */
+  var ttFrom = '', ttCls = '';
+  function ttTabs(on) {
+    return UB.subnav('시간표', [['#time', 'table', '내 시간표'], ['#time/class', 'person', '반 시간표'], ['#time/pick', 'task', '내 수업 고르기']], on);
+  }
+  /** 그 주의 마지막 교시 (적어도 7교시) */
+  function ttMax(r, only) {
+    var n = 7;
+    Object.keys(r.d).forEach(function (d) { Object.keys(r.d[d]).forEach(function (c) { if (!only || only === c) n = Math.max(n, r.d[d][c].length); }); });
+    return n;
+  }
+  function ttNote(r) { return h('p.small', '학교가 나이스에 올린 시간표입니다' + (r.at ? ' (' + UB.md(r.at, true) + ' 자료)' : '') + '. 그날 갑자기 바뀐 수업은 늦게 나오거나 안 나올 수 있습니다.'); }
+  /** 보여 줄 것이 없을 때 할 말. 있으면 null */
+  function ttEmpty(r) {
+    if (!r.on) return h('div', UB.state('empty', '나이스 인증키가 있어야 시간표가 나옵니다', '[설정 → 나이스 연결 · 인증키]에 받은 인증키를 넣어 주세요.'), h('div.btns.mid', h('a.btn', { href: '#settings/neis' }, '인증키 넣기')));
+    if (r.err) return h('p.err', '시간표를 불러오지 못했습니다 : ' + r.err);
+    if (!r.n.length) return h('p.empty', '이 주의 시간표가 나이스에 아직 없습니다.');
+    return null;
+  }
+  function timePage(tab) {
+    if (tab === 'pick') return ttPick();
+    var from = ttFrom || UB.tt.mon(UB.today()), move = function (d) { ttFrom = d === UB.tt.mon(UB.today()) ? '' : d; soft(); };
+    return show('t.timetable', { from: from }, function (r) {
+      var no = ttEmpty(r), bar = r.on ? UB.tt.bar(from, move) : null, picks = UB.tt.parse(r.mine);
+      if (tab === 'class') return page(ttTabs('#time/class'), card('반 시간표', null, bar, no || ttClassView(r, picks)));
+      if (!no && !picks.length) return page(ttTabs('#time'), card('내 시간표', null, UB.state('empty', '가르치는 과목과 반을 한 번만 골라 주세요', '나이스 시간표에는 선생님 이름이 없습니다. 고르시면 내 시간표가 저절로 만들어집니다.'),
+        h('div.btns.mid', h('a.btn', { href: '#time/pick' }, '내 수업 고르기'))));
+      page(ttTabs('#time'), card('내 시간표', null, bar, no || ttMine(r, picks)));
+    });
+  }
+  function ttMine(r, picks) {
+    var cell = UB.tt.mine(r, picks), max = ttMax(r), n = 0, off = {};
+    [0, 1, 2, 3, 4].forEach(function (i) { var d = UB.addDays(r.from, i); off[d] = UB.tt.dayOff(r, d); if (!off[d]) for (var p = 1; p <= max; p++) n += cell(d, p).length ? 1 : 0; });
+    var all = Object.keys(off).every(function (d) { return off[d]; }), exam = r.n.some(function (x) { return /고사|시험/.test(UB.tt.name(x).tag || x); });
+    return [UB.tt.grid({ from: r.from, max: max, off: function (d) { return off[d]; }, cell: function (d, p) { return cell(d, p).map(function (x) { x.my = true; return x; }); } }),
+      n ? h('p.small', '이 주의 수업 ' + n + '시간') : all ? null : exam ? h('p.small', '시험 기간이라 평소 수업이 없습니다.') : h('p.err', '고른 수업이 이 주에 없습니다. 학기가 바뀌었으면 ', h('a', { href: '#time/pick' }, '내 수업을 다시 골라'), ' 주세요.'), ttNote(r)];
+  }
+  function ttClassView(r, picks) {
+    var all = {};
+    Object.keys(r.d).forEach(function (d) { Object.keys(r.d[d]).forEach(function (c) { all[c] = 1; }); });
+    all = Object.keys(all).sort(UB.tt.byCls);
+    var cur = all.indexOf(ttCls) >= 0 ? ttCls : all.indexOf(r.cls) >= 0 ? r.cls : picks.length && all.indexOf(picks[0].c[0]) >= 0 ? picks[0].c[0] : all[0];
+    var g = cur.split('-')[0], grades = all.map(function (c) { return c.split('-')[0]; }).filter(function (x, i, l) { return l.indexOf(x) === i; });
+    var mine = {}, max = ttMax(r, cur);
+    picks.forEach(function (p) { p.c.forEach(function (c) { mine[p.s + '@' + c] = 1; }); });
+    var pick = function (c) { ttCls = c; soft(); };
+    return [h('div.ttgrades', seg('ttg', grades.map(function (x) { return [x, x + '학년']; }), g, function (x) { pick(all.filter(function (c) { return c.split('-')[0] === x; })[0]); }),
+      seg('ttc', all.filter(function (c) { return c.split('-')[0] === g; }).map(function (c) { return [c, c.slice(g.length + 1) + '반']; }), cur, pick)),
+      UB.tt.grid({ from: r.from, max: max, off: function (d) { return UB.tt.whole(UB.tt.cls(r, d, cur)); }, cell: function (d, p) {
+        var s = UB.tt.cls(r, d, cur)[p - 1];
+        return s ? s.split(' / ').map(function (x) { var n = UB.tt.name(x); return { t: n.t, tag: n.tag, my: !!mine[n.t + '@' + cur] }; }) : [];
+      } }), h('p.small', picks.length ? '보라색은 내 수업입니다. ' : '', '이동 수업(선택 과목) 시간에는 그 반에 적힌 한 과목만 나옵니다.'), ttNote(r)];
+  }
+  /** 과목과 반 고르기 : 왼쪽에서 누르면 오른쪽 시간표에 바로 나타난다 */
+  function ttPick() {
+    return show('t.timetable', { from: UB.tt.mon(UB.today()), pick: true }, function (r) {
+      var no = ttEmpty(r);
+      if (no) return page(ttTabs('#time/pick'), card('내 수업 고르기', null, no));
+      var subs = {}, sel = {}, seen = {};
+      Object.keys(r.d).forEach(function (d) { Object.keys(r.d[d]).forEach(function (c) { r.d[d][c].forEach(function (v) { [].concat(v).forEach(function (i) {
+        if (i < 0) return;
+        var t = UB.tt.name(r.n[i]).t;
+        if (!seen[t + '@' + c]) { seen[t + '@' + c] = 1; (subs[t] = subs[t] || []).push(c); }
+      }); }); }); });
+      UB.tt.parse(r.mine).forEach(function (p) { sel[p.s] = p.c.slice(); });
+      // 과학 과목부터 (물리 수업을 찾기 쉽게), 나머지는 가나다
+      var sci = function (t) { return /물리|역학|전자기|양자|융합과학|통합과학|과학탐구|과학/.test(t) ? 0 : 1; };
+      var names = Object.keys(subs).concat(Object.keys(sel).filter(function (t) { return !subs[t]; })).sort(function (a, b) { return sci(a) - sci(b) || UB.tt.byCls(a, b); });
+      var list = h('ul.list.ttsubs'), side = h('div'), cnt = h('span.small'), find = h('input', { type: 'search', placeholder: '과목 이름 찾기', 'aria-label': '과목 이름 찾기', oninput: function () { draw(); } });
+      var out = function () { return names.filter(function (t) { return sel[t] && sel[t].length; }).map(function (t) { return { s: t, c: sel[t].slice().sort(UB.tt.byCls) }; }); };
+      var see = function () {
+        var p = out(), n = p.reduce(function (a, x) { return a + x.c.length; }, 0);
+        cnt.textContent = n ? '고른 수업 ' + n + '개' : '아직 고른 수업이 없습니다';
+        side.textContent = '';
+        ttMine(r, p).slice(0, 1).forEach(function (x) { side.appendChild(x); });
+      };
+      var chip = function (t, c, text, on, fn) { return h('label', h('input', { type: 'checkbox', checked: on, onchange: fn }), text); };
+      var draw = function () {
+        var q = find.value.replace(/\s/g, '');
+        list.textContent = '';
+        names.filter(function (t) { return !q || t.replace(/\s/g, '').indexOf(q) >= 0; }).forEach(function (t) {
+          var cs = (subs[t] || []).concat((sel[t] || []).filter(function (c) { return (subs[t] || []).indexOf(c) < 0; })).sort(UB.tt.byCls), my = sel[t] || [];
+          list.appendChild(h('li', h('b', t), subs[t] ? null : h('span.small', ' · 이번 시간표에 없음'), h('div.seg', cs.length > 1 ? chip(t, '', '모두', cs.every(function (c) { return my.indexOf(c) >= 0; }), function (e) { sel[t] = e.target.checked ? cs.slice() : []; draw(); see(); }) : null,
+            cs.map(function (c) { return chip(t, c, c, my.indexOf(c) >= 0, function (e) { sel[t] = (sel[t] || []).filter(function (x) { return x !== c; }).concat(e.target.checked ? [c] : []); draw(); see(); }); }))));
+        });
+        if (!list.firstChild) list.appendChild(h('li', h('p.empty', '그런 과목이 없습니다')));
+      };
+      var save = h('button.btn', { type: 'button', onclick: function () {
+        var v = UB.tt.text(out());
+        if (v.length > 1000) return UB.toast('고른 수업이 너무 많습니다. 가르치는 수업만 골라 주세요.', true);
+        UB.busy(save, UB.api('t.settingsSave', { values: { '내 시간표': v } })).then(function (x) {
+          if (x.me) me = Object.assign(me || {}, x.me);
+          UB.stale('t.timetable', 't.settings'); UB.toast('내 시간표를 저장했습니다'); go('#time');
+        }).catch(UB.oops);
+      } }, '저장');
+      draw(); see();
+      page(ttTabs('#time/pick'), card('내 수업 고르기', cnt, h('p.small', '가르치는 과목에서 내가 들어가는 반을 누르세요. 한 번만 고르면 됩니다.' + (r.from === UB.tt.mon(UB.today()) ? '' : ' (수업이 있던 ' + UB.md(r.from, true) + ' 주의 시간표로 보여 드립니다)')),
+        h('div.ttpick', h('div', find, list, h('div.ttsave', save)), side)));
+    }, { always: false, fresh: 600000 });
+  }
+  /** 홈 [오늘 시간표] : 오늘 내 수업. 오늘 없으면 이 주의 다음 수업 날 */
+  function timeCard() {
+    var slot = h('div', UB.wait()), today = UB.today(), from = UB.tt.mon(today);
+    var draw = function (r) {
+      var no = ttEmpty(r), picks = UB.tt.parse(r.mine);
+      slot.textContent = '';
+      if (no) return slot.appendChild(no);
+      if (!picks.length) return slot.appendChild(h('div', h('p.empty', '가르치는 과목과 반을 고르면 오늘 수업이 여기에 나옵니다'), h('div.btns.mid', h('a.btn.small', { href: '#time/pick' }, '내 수업 고르기'))));
+      var cell = UB.tt.mine(r, picks), max = ttMax(r), day = '', rows = [];
+      for (var i = 0; i < 5 && !rows.length; i++) {
+        day = UB.addDays(from, i);
+        if (day < today || UB.tt.dayOff(r, day)) continue;
+        for (var p = 1; p <= max; p++) cell(day, p).forEach(function (x) { rows.push([p, x]); });
+      }
+      if (!rows.length) return slot.appendChild(h('p.empty', UB.tt.dayOff(r, today) || '이번 주에 남은 수업이 없습니다'));
+      if (day !== today) slot.appendChild(h('p.small', (UB.tt.dayOff(r, today) || '오늘은 수업이 없습니다') + ' · 다음 수업 : ' + UB.dayLabel(day)));
+      slot.appendChild(h('ul.list.ttday', rows.map(function (x) { return h('li', h('div.row', h('span.p', x[0] + '교시'), h('div.t', x[1].tag ? h('span.tag.yel', x[1].tag) : null, x[1].tag ? ' ' : null, h('b', x[1].t), h('span.small', x[1].c.join(' · '))))); })));
+    };
+    UB.get('t.timetable', { from: from }, draw, { fresh: 600000 }).catch(function (e) { if (e && e.login) return; slot.textContent = ''; slot.appendChild(h('p.empty', '시간표를 불러오지 못했습니다')); });
+    return card('오늘 시간표', h('a.small', { href: '#time' }, '이번 주'), slot);
+  }
   /* 홈 안내 (학생 명단 넣기 · 이 기기 알림 · 앱 설치) : 한 번 고르면 다시 안 뜬다 (2026-12-22 선생님 요청).
    * 서버 설정 '닫은 홈 안내'에 적으므로 다른 기기에서도 안 뜬다. [설정 → 홈 꾸미기]에서 다시 켠다 */
   var TIPS = [['명단', '학생 명단 넣기 안내', '명단이 비어 있을 때만 보입니다'], ['알림', '이 기기에서 알림 받기 안내', '이 기기의 알림이 꺼져 있을 때만 보입니다'], ['설치', '앱으로 설치하기 안내', '앱으로 설치하지 않았을 때만 보입니다']];
@@ -1098,6 +1225,7 @@
       memo: function () { if (!P.memo) P.memo = memoCard(); else P.memo.sync(); P.memo.classList.add('s4'); return P.memo; },
       link: function () { if (!P.link) P.link = linksCard(); else P.link.sync(); P.link.classList.add('s4'); return P.link; },
       meal: function () { var c = mealCard(r); c.classList.add('s4'); return c; },
+      time: function () { var c = timeCard(); c.classList.add('s4'); return c; },
       today: function () {
         var rows = [
           featOn('chat') ? h('li', h('a.row', { href: '#chat' }, h('span.mic', UB.icon('talk')), h('div.t', h('b', '학생 · 학부모 대화')), h('span.tag' + (r.chatNew ? '.red' : '.gray'), '안 읽음 ' + (r.chatNew || 0)))) : null,
@@ -4358,16 +4486,17 @@
   function neisSet(r) {
     var key = (r.list.filter(function (x) { return x.key === '나이스 인증키'; })[0] || {}).value;
     var c = card('나이스 연결 · 인증키', h('span.tag' + (key ? '.green' : '.yel'), key ? '인증키 넣음' : '인증키 없음'),
-      h('p.small', '나이스에서 우리 학교 학사일정과 급식을 가져와 달력과 홈에 보여 줍니다.'),
+      h('p.small', '나이스에서 우리 학교 학사일정 · 급식 · 수업 시간표를 가져와 보여 줍니다.'),
       setForm(r, [['학교 이름', '학교 이름', '나이스에 있는 정식 이름'], ['나이스 인증키', '나이스 인증키', '받은 글자를 그대로 붙여 넣으세요', { type: 'password' }]], settings),
       h('div.why', h('h3', '인증키를 왜 넣나요?'),
-        h('p', '나이스는 학사일정과 급식 자료를 공개하지만, 인증키가 없으면 맛보기로 ', h('b', '한 달에 5개까지만'), ' 줍니다. 인증키는 자료를 모두 받겠다고 신청한 사람에게 주는 번호입니다.'),
+        h('p', '나이스는 학사일정 · 급식 · 시간표 자료를 공개하지만, 인증키가 없으면 맛보기로 ', h('b', '한 달에 5개까지만'), ' 줍니다. 인증키는 자료를 모두 받겠다고 신청한 사람에게 주는 번호입니다.'),
         h('div.scroll', h('table.t', h('thead', h('tr', h('th', ''), h('th', '인증키 없음'), h('th', '인증키 있음'))), h('tbody',
           h('tr', h('td', '학사일정'), h('td', '한 달에 5개까지만 (나머지는 빠짐)'), h('td', '모두 나옴')),
           h('tr', h('td', '방학'), h('td', '끝나는 날을 알 수 없음'), h('td', '시작과 끝이 나옴')),
-          h('tr', h('td', '급식'), h('td', '한 달에 5번까지만'), h('td', '모두 나옴'))))),
+          h('tr', h('td', '급식'), h('td', '한 달에 5번까지만'), h('td', '모두 나옴')),
+          h('tr', h('td', '수업 시간표'), h('td', '나오지 않음'), h('td', '모두 나옴'))))),
         h('h3', '넣어도 안전한가요?'),
-        h('p', '학교가 이미 공개한 일정과 급식만 읽는 번호입니다. 학생 이름 · 성적 같은 나이스 업무 자료와는 이어지지 않습니다. 인증키는 선생님 구글 시트에 저장하고, 학생 · 학부모 화면에는 보내지 않습니다.'),
+        h('p', '학교가 이미 공개한 일정 · 급식 · 시간표만 읽는 번호입니다. 학생 이름 · 성적 같은 나이스 업무 자료와는 이어지지 않습니다. 인증키는 선생님 구글 시트에 저장하고, 학생 · 학부모 화면에는 보내지 않습니다.'),
         h('h3', '어디서 받나요?'),
         h('p', h('a', { href: 'https://open.neis.go.kr/', target: '_blank', rel: 'noopener' }, '나이스 교육정보 개방 포털'), ' → 로그인 → 마이페이지 → 인증키 신청 (무료)')));
     c.id = 'neis';

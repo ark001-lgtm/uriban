@@ -87,7 +87,7 @@ if (!ONLY || ONLY === '공지') {
 if (!ONLY || ONLY === '홈') {
   const o = make(); for (let i = 1; i <= 9; i++) ev(o, '2027-03-' + String(i + 3).padStart(2, '0'), '일정 ' + i); ev(o, '2027-06-10', '먼 일정');
   const p = await open(o.srv, 't', PC, '#home', o.T); await p.waitForSelector('.soon li'); await p.waitForTimeout(600);
-  check((await home(p)).join() === 'cal,memo,link,meal,today,soon,quick,cls,notices,subj', 'PC 홈 칸 : 오늘의 업무 · 다가오는 일정이 따로 (' + (await home(p)).join() + ')');
+  check((await home(p)).join() === 'cal,memo,link,meal,time,today,soon,quick,cls,notices,subj', 'PC 홈 칸 : 오늘의 업무 · 다가오는 일정이 따로 (' + (await home(p)).join() + ')');
   check(!(await p.$('[data-hc=today] .soon')) && !/다가오는/.test(await text(p, '[data-hc=today]')), '오늘의 업무 칸에는 일정이 없음');
   const rows = () => p.$$eval('.soon li b', (l) => l.map((x) => x.textContent));
   check((await rows()).length === 7 && !(await rows()).some((x) => /개교기념일|재량휴업일/.test(x)) && (await rows())[0] === '진단평가', '처음 : 7개, 휴일은 빠짐 (' + (await rows()).join() + ')');
@@ -99,12 +99,12 @@ if (!ONLY || ONLY === '홈') {
   await p.click('#side a[href="#home"]'); await p.waitForSelector('main .bento:not(.pv) .soon li'); check((await rows()).length === 13 && (await rows()).includes('먼 일정') && (await rows()).includes('재량휴업일'), '진짜 홈도 15개까지 · 휴일도');
   // 예전에 정한 홈 : 새 칸은 저절로, 크기는 너비만
   live(o, 't.settingsSave', { values: { '홈 칸': '메모, 오늘의 업무, 달력', '홈 크기': '오늘의 업무:6x500, 메모:6', '다가오는 일정': '' } }); await p.evaluate(() => UB.stale('t.home')); await p.reload(); await p.waitForSelector('.soon li'); await p.waitForTimeout(500);
-  check(await until(async () => (await home(p)).join() === 'memo,link,today,soon,cal,subj'), '예전에 고른 칸 : 다가오는 일정은 오늘의 업무 뒤에, 링크는 메모 뒤에 (' + (await home(p)).join() + ')');
+  check(await until(async () => (await home(p)).join() === 'memo,link,today,soon,cal,subj,time'), '예전에 고른 칸 : 다가오는 일정은 오늘의 업무 뒤에, 링크는 메모 뒤에 (' + (await home(p)).join() + ')');
   check(await p.evaluate(() => ['today', 'soon'].every((k) => { const c = document.querySelector('.bento [data-hc=' + k + ']'); return c.style.gridColumnEnd === 'span 6' && !c.style.height; })), '예전 크기 : 두 칸 모두 너비는 그대로, 높이는 내용만큼');
   // 뺀 칸은 되살아나지 않는다
   await p.goto(HH + 't/#settings/home'); await p.waitForSelector('.pv .calcard .cell'); await p.locator('#home .olist li', { hasText: '교과 업무' }).first().locator('input').uncheck(); await p.locator('#home .olist li', { hasText: '다가오는 일정' }).first().locator('input').uncheck(); check(await p.locator('#soonset').isHidden(), '다가오는 일정을 빼면 그 설정도 숨김');
   await p.click('button:has-text("홈 저장")'); check(await until(() => /-교과 업무/.test(val(o, '홈 칸')) && /-다가오는 일정/.test(val(o, '홈 칸'))), '뺀 칸을 적어 둠 (' + val(o, '홈 칸') + ')');
-  await p.reload(); await p.goto(HH + 't/#home'); await p.waitForSelector('main .bento:not(.pv) .calcard .cell'); check((await home(p)).join() === 'memo,link,today,cal', '다시 열어도 뺀 칸은 없음 (' + (await home(p)).join() + ')');
+  await p.reload(); await p.goto(HH + 't/#home'); await p.waitForSelector('main .bento:not(.pv) .calcard .cell'); check((await home(p)).join() === 'memo,link,today,cal,time', '다시 열어도 뺀 칸은 없음 (' + (await home(p)).join() + ')');
   // 오늘의 업무 높이를 새로 정해도 그대로
   await p.goto(HH + 't/#settings/home'); await p.waitForSelector('.pv .calcard .cell'); await p.waitForTimeout(400); await p.click('#home button:has-text("처음대로")'); await until(() => val(o, '홈 칸') === ''); await p.waitForTimeout(700);
   await p.locator('.pv [data-hc=today] .pvov').click({ position: { x: 20, y: 20 } }); for (let i = 0; i < 3; i++) await p.click('.pvbar button[aria-label="오늘의 업무 높이 늘리기"]'); await p.click('button:has-text("홈 저장")');

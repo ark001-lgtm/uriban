@@ -426,6 +426,41 @@ body.fetching #top::after { top: auto; bottom: -2px; height: 3px; width: 34%; an
 @media (min-width: 1500px) {
   .vlayout { grid-template-columns: minmax(260px, 320px) minmax(0, 1fr) minmax(360px, 440px); grid-template-areas: 'a f b'; grid-template-rows: auto; }
 }
+/* 수업 시간표 */
+.ttbar { display: flex; align-items: center; gap: 8px; margin: 2px 0 12px; }
+.ttbar b { min-width: 104px; text-align: center; }
+.ttbar .btn { min-width: 44px; }
+.ttbox { border: 1px solid var(--border); border-radius: var(--r-input); overflow: hidden; }
+table.tt { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.tt th, .tt td { border: 0; border-bottom: 1px solid var(--border); border-left: 1px solid var(--border); padding: 6px; text-align: center; vertical-align: middle; }
+.tt tr > :first-child { border-left: 0; width: 34px; padding: 6px 0; color: var(--muted); font-weight: 600; font-size: 14px; }
+.tt tbody tr:last-child > *, .tt td.off { border-bottom: 0; }
+.tt thead th { background: var(--soft); font-size: 15px; font-weight: 700; }
+.tt thead th span { display: block; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.tt thead th.now, .tt thead th.now span { background: var(--selected); color: var(--action); }
+.tt td { height: 56px; font-size: 14.5px; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
+.tt td.off { color: var(--muted); background: var(--soft); }
+.tt td b { font-weight: 600; }
+.tt .sj + .sj { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border); }
+.tt .sj > span { display: block; font-size: 12.5px; color: var(--muted); }
+.tt .sj > .tg { color: var(--warn); font-weight: 600; }
+.tt .sj.my { background: var(--highlight); border-radius: 10px; padding: 7px 4px; }
+.tt .sj.my b { font-weight: 700; }
+@media (max-width: 767px) {
+  .tt th, .tt td { padding: 5px 2px; } .tt tr > :first-child { width: 22px; font-size: 12.5px; }
+  .tt td { font-size: 12.5px; height: 52px; padding: 5px 1px; letter-spacing: -.05em; } .tt .sj > span { font-size: 11.5px; } .tt .sj.my { padding: 5px 0; border-radius: 8px; }
+}
+.ttgrades { margin: 4px 0 8px; }
+.ttpick { display: grid; gap: 16px; align-items: start; }
+@media (min-width: 1360px) { .ttpick { grid-template-columns: minmax(360px, 5fr) minmax(0, 7fr); } }
+.ttsubs { max-height: 60vh; overflow-y: auto; margin-top: 10px; }
+.ttsubs li { padding: 10px 2px; }
+.ttsubs .seg, .ttgrades .seg { flex-wrap: wrap; }
+.ttsave { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.ttday { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); column-gap: 24px; }
+.list.ttday > li, .list.ttday > li + li { border: 0; }
+.ttday li .p { flex: none; min-width: 52px; font-weight: 700; color: var(--action); }
+
 /* 연습의 알림 흉내 */
 #vnote { position: fixed; z-index: 70; top: 10px; left: 10px; right: 10px; margin: 0 auto; max-width: 460px; display: flex; align-items: center; gap: 12px; padding: 12px 14px; text-align: left; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 8px 28px rgba(20, 16, 30, .22); cursor: pointer; }
 #vnote img { width: 34px; height: 34px; border-radius: 9px; flex: none; }
