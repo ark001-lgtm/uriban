@@ -266,7 +266,7 @@
       for (var i = box.length - 1; i >= 0; i--) { var k = box.key(i); if (k && k.indexOf(SKEY) === 0 && fn(k.slice(SKEY.length))) box.removeItem(k); }
     } catch (e) { /* 없어도 된다 */ }
   }
-  if (!UB.view) drop(LS, function (key) { return TEACHER || PRIV.test(key); });   // 예전 판(화면 25 까지)이 기기에 남긴 것을 지운다
+  if (!UB.view) drop(LS, function (key) { return TEACHER || PRIV.test(key) || /^timetable/.test(key); });   // 예전 판(화면 25 까지)이 기기에 남긴 것을 지운다
   function same(p) { return p; }
   /**
    * 읽기 : 저장해 둔 것이 있으면 바로 draw(내용, true). 서버에서 새것이 오면 다를 때만 draw(내용, false).

@@ -109,3 +109,12 @@ test('이름 보호 : 켜지 않으면 지금과 같고, 되돌리면 그 학년
   ok(srv.call('t.yearBack', { id: y0.year.years[0].id }, T)); assert.equal(ok(srv.call('me', {}, T)).me.tok, ''); assert.deepEqual(ok(srv.call('t.students', {}, T)).list.map((s) => s.name), ['김하나', '이두리', '박세나', '최네모']); ok(studentLogin(srv, '20303'));
   assert.deepEqual(srv.errors, []);
 });
+
+test('이름 보호 : 우리 반 명단이 비어 있어도 켤 수 있고, 명단은 나중에 넣어도 이름이 서버에 가지 않는다 (12-28)', () => {
+  const { srv, T, r } = begin({ text: '' });
+  assert.equal(r.year.tok, '2027'); assert.equal(ok(srv.call('t.students', {}, T)).list.length, 0);
+  ok(srv.call('t.studentsPaste', { text: HAKS.join('\n') }, T));
+  const list = ok(srv.call('t.students', {}, T)).list; assert.equal(list.length, 3); list.forEach((s) => assert.match(s.sid, TOK));
+  const s = ok(srv.call('login', { sid: '20301', h: clientHash('20301', '1234'), first: '1234' })); assert.ok(s.token);
+  clean(srv, [...NAMES, ...HAKS]); assert.deepEqual(srv.errors, []);
+});
