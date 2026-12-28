@@ -563,7 +563,7 @@ function myCounselEvents_(who, from, to) {
 function calEditors_() {
   var out = {};
   String(settings_()['학급 달력 지정인'] || '').split(/[\s,·/]+/).filter(String).forEach(function (t) {
-    var st = /^\d{4,10}$/.test(t) ? student_(t) : studentByNo_(parseInt(t, 10));
+    var st = isSid_(t) ? student_(t) : studentByNo_(parseInt(t, 10));
     if (st) out[st.sid] = 1;
   });
   return out;

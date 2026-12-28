@@ -73,6 +73,7 @@
       UB.forgetSaved();
       try { sessionStorage.removeItem('uriban:synced'); } catch (e) { /* 다시 로그인하면 알림도 다시 등록하게 */ }
     }
+    if (!t) { if (UB.names) UB.names.shut(); if (!UB.view) keepHak(''); }
     if (UB.view || TEACHER) return;   // 선생님 로그인은 다른 곳(Cache)에 적어 두지 않는다
     // 서비스 워커도 알 수 있게 (알림 등록이 바뀔 때 다시 등록하려고). 로그인을 한 번 더 적어 두는 곳도 된다
     if ('caches' in self) caches.open(LOG).then(function (c) { return t ? c.put('token', new Response(t)) : c.delete('token'); }).catch(function () {});
@@ -87,10 +88,10 @@
   /** 앱을 열 때 : localStorage 가 비었으면 적어 둔 다른 곳(Cache)에서 로그인을 되살린다 */
   UB.restoreToken = function () {
     var t = UB.token();
-    if (t || UB.view || TEACHER || !('caches' in self)) return Promise.resolve(t);
+    if (t || UB.view || TEACHER || !('caches' in self)) return Promise.resolve(t).then(checkHak);
     return caches.open(LOG).then(function (c) { return c.match('token'); }).then(function (r) { return r ? r.text() : ''; })
       .then(function (x) { if (x) { try { LS.setItem(KEY, x); } catch (e) { /* 그래도 이번에는 쓴다 */ } } return x || ''; })
-      .catch(function () { return ''; });
+      .catch(function () { return ''; }).then(checkHak);
   };
 
   /** 로그인한 사람 ('s:20301', 'p:20301', 't:t') — 저장해 둔 내용이 그 사람 것인지 확인하려고 */
@@ -98,6 +99,37 @@
     var p = UB.token().split('.')[1];
     if (!p) return '';
     try { var o = JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/'))); return o.r + ':' + o.u; } catch (e) { return ''; }
+  }
+
+  /* ───────── 이름 보호를 켠 학년의 학생 · 학부모 화면 (2026-12-28, gas/Token.js) ─────────
+   * 서버는 토큰만 안다. 학생 화면은 이 기기가 기억하는 내 학번으로 바꿔 보이고, 다른 학생은 '학생', 학부모 화면의 아이는 '우리 아이'로 보인다 */
+  var HAK = 'uriban:' + (UB.APP || 's') + ':hak', TOK = /@{0,2}S-[A-HJKMNP-Z2-9]{7}/g;
+  function ownTok() { var u = owner().slice(2); return /^S-/.test(u) ? u : ''; }
+  /** 내 학번을 기기에 (로그인 표와 같은 두 곳에) */
+  function keepHak(v) {
+    try { if (v) LS.setItem(HAK, v); else LS.removeItem(HAK); } catch (e) { /* 이번만 */ }
+    if (!TEACHER && 'caches' in self) caches.open(LOG).then(function (c) { return v ? c.put('hak', new Response(v)) : c.delete('hak'); }).catch(function () {});
+  }
+  function ownHak(t) {
+    try { if (UB.view) { var l = JSON.parse(self.sessionStorage.getItem('uriban:t:names') || '{}')[t]; return l ? l.h : ''; } return LS.getItem(HAK) || ''; } catch (e) { return ''; }
+  }
+  /** 학번을 잃어버린 학생 기기는 다시 로그인한다 (비밀번호를 바꿀 때 학번이 있어야 한다) */
+  function checkHak(t) {
+    if (!t || TEACHER || UB.view || UB.APP === 'p' || !ownTok() || ownHak()) return t;
+    var lost = function () { UB.setToken(''); return ''; };
+    if (!('caches' in self)) return lost();
+    return caches.open(LOG).then(function (c) { return c.match('hak'); }).then(function (r) { return r ? r.text() : ''; }).then(function (v) { if (!v) return lost(); keepHak(v); return t; }, lost);
+  }
+  UB.anon = function () { return !!ownTok(); };
+  function mine(action, j, body) {
+    var own = TEACHER ? '' : ownTok();
+    if (!own) return j;
+    if (action === 'login' && body && body.sid) keepHak(String(body.sid));
+    var hak = action === 'login' && body && body.sid ? String(body.sid) : ownHak(own), me = UB.APP === 'p' ? '우리 아이' : hak || '나';
+    return JSON.parse(JSON.stringify(j).replace(TOK, function (t) {
+      var b = t.replace(/^@+/, '');
+      return b === own ? (b === t ? hak || b : me) : b === t ? b : '학생';
+    }));
   }
 
   /* ───────── 서버 부르기 ───────── */
@@ -115,8 +147,9 @@
       no.view = true;
       return Promise.reject(no);
     }
-    var used = UB.token(), mine = owner(), again = arguments[2] === true;
-    var req = Object.assign({ rid: UB.rid() }, body || {}, { action: action, token: used });
+    var used = UB.token(), was = owner(), again = arguments[2] === true;
+    var req = Object.assign({ rid: UB.rid() }, (UB.lens ? UB.lens.out(action, body) : body) || {}, { action: action, token: used });
+    var names = function (j) { return UB.lens ? UB.lens.into(action, j, body) : mine(action, j, body); };
     var once = function () {
       return fetch(self.UB_EXEC, { method: 'POST', body: JSON.stringify(req), headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
         .then(function (r) { if (!r.ok) throw new Error('서버에 닿지 못했습니다 (' + r.status + ')'); return r.json(); });
@@ -134,7 +167,8 @@
       var changed = UB.token() !== used;
       if (j.token && !changed) UB.setToken(j.token);
       if (!j.ok) {
-        if (j.login && changed && UB.token() && owner() === mine && !again) return UB.api(action, body, true);   // 새 로그인으로 한 번 더
+        if (j.login && changed && UB.token() && owner() === was && !again) return api(action, body, true);   // 새 로그인으로 한 번 더
+        j = names(j);
         var err = new Error(j.error || '오류가 났습니다.');
         err.data = j; err.busy = !!j.busy;
         err.login = !!j.login && !changed;
@@ -142,9 +176,10 @@
         throw err;
       }
       if (UB.view && VIEW_DO.indexOf(action) >= 0) self.parent.postMessage({ type: 'ub-did' }, location.origin);   // 옆의 [선생님 쪽] 칸이 바로 받아 오게
-      return j;
+      return names(j);
     });
   };
+  var api = UB.api;
 
   /**
    * 한꺼번에 몰리는 일(상담 예약) : 차례가 오지 않았거나(busy) 서버에 닿지 못하면(net) 저절로 다시 보낸다.

@@ -49,6 +49,7 @@ function bookCounts_() {
 }
 function tYear_() {
   return {
+    tok: tokSalt_(), tokAble: !!pepper_(),   // 이름 보호 (Token.js)
     label: yearLabel_(), term: termLabel_(), cls: hello_().cls, students: roster_().length, url: book_().getUrl(), counts: bookCounts_(), accounts: acctCount_(),
     years: years_().slice().reverse().map(function (y) {
       return { id: y.id, k: pastKey_(y), name: y.name, at: y.at, saved: pastSaved_(y), students: y.n, kind: y.kind || '학년', copy: !!y.copy, url: sheetUrl_(y.copy || y.id) };
@@ -256,7 +257,14 @@ function tYearStart_(req) {
   var label = cleanLabel_(req.label) || yearLabel_();
   var grade = parseInt(req.grade, 10), cls = parseInt(req.cls, 10), day = today_(), now = stamp_(), accounts = null;
   if (!(grade >= 1 && grade <= 6) || !(cls >= 1 && cls <= 30)) fail_('새 학년과 반을 숫자로 적어 주세요.');
-  var ros = rosterLines_(req.text), seen = {};
+  var tok = req.tok === undefined ? tokOn_() : req.tok === true, salt = '';   // 이름 보호 : 켜고 끄는 것은 여기서만
+  if (tok) {
+    if (!pepper_()) fail_('서버의 비밀 열쇠가 없어 이름 보호를 켤 수 없습니다.');
+    var used = {}, base = tokYear_(), i = 1;
+    Object.keys(tokMap_()).forEach(function (k) { used[tokMap_()[k]] = 1; });
+    for (salt = base; used[salt]; ) salt = base + '-' + (++i);   // 한 해에 두 번 시작해도 섞이지 않게
+  }
+  var ros = tok ? tokLines_(req.text, salt) : rosterLines_(req.text), seen = {};
   if (str_(req.text) && !ros.list.length) fail_('새 명단을 읽지 못했습니다. 한 줄에 "번호 이름 학번" 으로 넣어 주세요.');
   if (ros.skipped.length) fail_('읽지 못한 줄이 있습니다 : ' + ros.skipped.slice(0, 5).join(' / '));
   ros.list.forEach(function (p) { if (seen[p.sid]) fail_('학번이 두 번 들어 있습니다 : ' + p.sid); seen[p.sid] = 1; });
@@ -282,7 +290,8 @@ function tYearStart_(req) {
     };
     var ss = newBook_(data, old, copy, null);
     var no = (+props_().getProperty('yrn') || 1) + 1;
-    yearTurn_(ss, String(no), { yrn: String(no) }, years_().concat([{ id: old.getId(), yr: oldYr, name: label, at: day, n: n, kind: '학년', copy: copy, saved: now }]));
+    var toks = {}; Object.keys(tokMap_()).forEach(function (k) { toks[k] = tokMap_()[k]; }); toks[String(no)] = salt;
+    yearTurn_(ss, String(no), { yrn: String(no), tok: JSON.stringify(toks) }, years_().concat([{ id: old.getId(), yr: oldYr, name: label, at: day, n: n, kind: '학년', copy: copy, saved: now }]));
     yearNames_(ss, old, label);
     accounts = schoolTurn_(req.accounts);
     // 두 해보다 오래된 읽은 곳(대화) 표시는 지운다

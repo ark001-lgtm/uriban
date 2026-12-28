@@ -185,6 +185,7 @@ if (!ONLY || ONLY === '새학년') {
   check(/지우지 않고/.test(await text(p)), '무엇이 바뀌는지 먼저 알려 줌'); await shot(p, 'g1-새학년-PC');
   await p.fill('#year .two label:nth-child(1) input', '3'); await p.fill('#year .two label:nth-child(2) input', '7'); await p.click('#year summary'); await p.fill('#year textarea', '1\t새하늘\t30701\n2\t한바다\t30702'); await p.click('#year button:has-text("이 명단으로")');
   await p.waitForSelector('.yrgot'); check(await p.$eval('#year .btn[disabled]', (x) => /3학년 7반 시작하기/.test(x.textContent)), '확인 칸을 켜기 전에는 못 누름');
+  await p.click('.yrcheck:has-text("이름 보호") input'); check(!(await p.$('.yrcheck:has-text("이름 보호") input:checked')), '이름 보호를 끄고 시작 (켠 것은 ui-270)');
   await p.click('.yrcheck:has-text("위 내용을 읽었습니다") input'); await shot(p, 'g2-새학년-명단-PC');
   await p.click('#year button:has-text("시작하기")'); check(live(o, 't.students').list.some((s) => s.name === '김하나'), '한 번 눌러서는 안 바뀜');
   await p.click('#year button:has-text("한 번 더")'); await p.waitForSelector('h2:has-text("새 학년을 시작했습니다")');

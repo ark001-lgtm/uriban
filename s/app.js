@@ -137,7 +137,7 @@
     app.textContent = '';
     app.appendChild(h('small', me.role === 'k' ? '수업 (학업 관리 · 수행평가)' : me.app));
     app.appendChild(document.createTextNode(UB.dayLabel()));
-    $('who').textContent = me.role === 'p' ? me.name + ' 학부모' : (me.no ? me.no + '번 ' : '') + me.name;
+    $('who').textContent = me.role === 'p' ? (UB.anon() ? '학부모' : me.name + ' 학부모') : (me.no ? me.no + '번 ' : '') + me.name;
     var bell = $('bell');
     bell.textContent = '';
     bell.appendChild(UB.icon('bell', '새 소식'));
@@ -974,7 +974,7 @@
     if (me.role === 'k') {
       return page(card(null, null, h('ul.list', item('#home', 'book', '내 수업'), me.tt ? item('#time', 'table', '시간표', ttName()) : null, off('lesson') ? null : item('#lessons', 'screen', '수업 자료', '수업 때 쓴 화면'), me.contact ? item('#alerts', 'bell', '알림') : null, item('#pw', 'lock', '비밀번호 바꾸기'))),
         card('화면 밝기', null, UB.theme.picker()), UB.installCard(),
-        card(null, null, h('p.small', '수업 학생 · ', me.sid, ' ', me.name), out));
+        card(null, null, h('p.small', '수업 학생 · ', me.sid, me.name === me.sid ? '' : ' ' + me.name), out));
     }
     var s = me.role === 's';
     page(card(null, null, h('ul.list',

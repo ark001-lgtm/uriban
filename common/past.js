@@ -156,7 +156,7 @@
       });
       if (r.att) right.push(card('출결', null, totals(r.att), r.att.length ? h('ul.list.pastlines', r.att.map(function (a) { return h('li', h('div.t', h('b', UB.dayLabel(a.date)), h('span.small', a.reason + ' ' + a.type + (a.period ? ' · ' + a.period + '교시' : '') + (a.doc ? ' · 서류 ' + a.doc : '') + (a.memo ? ' · ' + a.memo : '')))); })) : none('기록이 없습니다 (모두 출석)')));
       if (r.hand) right.push(card('안 낸 것', null, r.hand.length ? h('ul.list', r.hand.map(function (x) { return h('li', h('b', x.title)); })) : none('모두 냈습니다')));
-      return [h('p', h('a', { href: o.to('one') }, '← 학생 고르기')), card((w.no ? w.no + '번 ' : '') + w.name, null, h('p.small', '학번 ' + w.sid + (w.subjects.length ? ' · ' + w.subjects.join(', ') : '')), w.memo ? UB.para(w.memo) : null), h('div.cols.onecols', h('div', left), h('div', right))];
+      return [h('p', h('a', { href: o.to('one') }, '← 학생 고르기')), card((w.no ? w.no + '번 ' : '') + w.name, null, h('p.small', '학번 ' + UB.names.hak(w.sid) + (w.subjects.length ? ' · ' + w.subjects.join(', ') : '')), w.memo ? UB.para(w.memo) : null), h('div.cols.onecols', h('div', left), h('div', right))];
     });
   }
 

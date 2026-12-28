@@ -461,4 +461,4 @@ function student_(sid) {
 }
 function studentByNo_(no) { return roster_().filter(function (s) { return s.no === +no; })[0] || null; }
 /** 화면에 보일 이름 '3번 박세나' */
-function label_(st) { return st ? (st.no ? st.no + '번 ' : '') + st.name : ''; }
+function label_(st) { return st ? (String(st.name).indexOf('@S-') === 0 ? '@' : st.no ? st.no + '번 ' : '') + st.name : ''; }   // '@@S-…' : 선생님 화면이 번호와 이름으로 (Token.js)

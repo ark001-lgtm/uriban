@@ -234,6 +234,7 @@ function hello_() {
 function login_(req) {
   var sid = str_(req.sid, 20).replace(/\s+/g, '');
   if (!sid) fail_('학번을 넣어 주세요.');
+  sid = sidIn_(sid);   // 이름 보호를 켰으면 여기서부터는 토큰 (Token.js)
   limit_('s:' + sid);
   var st = student_(sid);
   if (!st && schoolOn_() && !person_(sid)) return schoolLogin_(sid, req.sh);   // 수업만 듣는 학생 (School.js). 우리 반에서 전출 · 자퇴한 학생은 들어올 수 없다
@@ -307,7 +308,7 @@ function meOf_(who) {
   if (who.r === 't') {
     var past = pastList_();   // 열어 볼 수 있는 지난 학기 (Past.js)
     if (past.length) me.past = past;
-    me.name = '선생님'; me.otp = !!who.otp; me.school = schoolOn_(); me.tt = ttOn_();
+    me.name = '선생님'; me.otp = !!who.otp; me.school = schoolOn_(); me.tt = ttOn_(); me.tok = tokSalt_();
   } else if (who.r === 'k') {   // 수업만 듣는 학생 : 우리 반 기능 없이 교과 앱만
     me.sid = who.sid; me.no = ''; me.name = who.name; me.cls = '';
     me.first = who.ku.hash === SCHOOL_DEFAULT_HASH_;

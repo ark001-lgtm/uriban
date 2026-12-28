@@ -11,7 +11,7 @@ function teacherActions_() {
     't.contacts': tContacts_, 't.contactReply': tContactReply_,
     't.board': tBoard_, 't.postAnswer': tPostAnswer_, 't.postState': tPostState_, 't.commentState': tCommentState_,
     't.seatsShuffle': tSeatsShuffle_, 't.seatsApply': tSeatsApply_,
-    't.students': tStudents_, 't.studentSave': tStudentSave_, 't.studentState': tStudentState_, 't.studentDel': tStudentDel_, 't.acadFeats': tAcadFeats_, 't.studentsPaste': tStudentsPaste_, 't.tels': tTels_, 't.telSave': tTelSave_, 't.resetPw': tResetPw_, 't.newParent': tNewParent_,
+    't.students': tStudents_, 't.studentSave': tStudentSave_, 't.studentState': tStudentState_, 't.studentDel': tStudentDel_, 't.acadFeats': tAcadFeats_, 't.studentsPaste': tStudentsPaste_, 't.tokens': tTokens_, 't.tels': tTels_, 't.telSave': tTelSave_, 't.resetPw': tResetPw_, 't.newParent': tNewParent_,
     't.settings': tSettings_, 't.settingsSave': tSettingsSave_, 't.refresh': tRefresh_,
     't.viewAs': tViewAs_, 't.try': tTry_, 't.school': tSchool_, 't.schoolAll': tSchoolAll_, 't.done': tDone_, 't.doneList': tDoneList_, 't.neisFix': tNeisFix_, 't.timetable': tTimetable_,
     't.inbox': tInbox_, 't.inboxSet': tInboxSet_, 't.inboxPull': inboxPull_,
@@ -537,7 +537,7 @@ function rosterLines_(text) {
 }
 /** 명단 붙여넣기 : 한 줄에 '번호 이름 학번' (엑셀에서 복사해도 됨). 학번이 같으면 번호 · 이름을 고친다 */
 function tStudentsPaste_(req) {
-  var read = rosterLines_(req.text), parsed = read.list, skipped = read.skipped;
+  var read = tokOn_() ? tokLines_(req.text) : rosterLines_(req.text), parsed = read.list, skipped = read.skipped;
   if (!parsed.length) fail_('읽은 줄이 없습니다. 한 줄에 "번호 이름 학번" 으로 넣어 주세요.');
   var added = 0, updated = 0;
   withLock_(function () {
@@ -574,16 +574,17 @@ function tStudentSave_(req) {
   var sid = str_(req.sid, 30), st = student_(sid);
   var ku = schoolOn_() ? schoolUser_(sid, true) : null;
   if (!st && !ku) fail_('없는 학생입니다. 새로 고쳐 주세요.');
-  var name = str_(req.name, 20).replace(/[^가-힣A-Za-z\s·]/g, '').trim();
-  if (!name) fail_('이름을 적어 주세요.');
-  if (st) {
+  var name = str_(req.name, 20).replace(/[^가-힣A-Za-z\s·]/g, '').trim(), tok = tokOn_();   // 이름 보호 : 우리 반의 이름 · 번호는 선생님 기기에서 고친다. 여기 오는 이름은 교과 계정에만 쓴다
+  if (!name && !(st && tok)) fail_('이름을 적어 주세요.');
+  if (st && !tok) {
     var no = parseInt(req.no, 10);
     if (!(no > 0 && no < 100)) no = 0;
     withLock_(function () { update_('students', sid, { no: no ? String(no) : '', name: name }); delete MEMO_.roster; delete MEMO_.seats; });
     CacheService.getScriptCache().remove('seats');
   }
-  if (Array.isArray(req.subjects) && schoolOn_()) tAccountsSave_({ how: 'set', list: [{ sid: sid, name: name, subjects: req.subjects }] });
-  else if (ku && ku.name !== name) tAccountsSave_({ how: 'add', list: [{ sid: sid, name: name, subjects: [] }] });
+  var acc = tok ? str_(req.hak, 12) || hak_(sid) : sid;
+  if (Array.isArray(req.subjects) && schoolOn_()) tAccountsSave_({ how: 'set', list: [{ sid: acc, name: name, subjects: req.subjects }] });
+  else if (ku && name && (tok ? ku.real : ku.name) !== name) tAccountsSave_({ how: 'add', list: [{ sid: acc, name: name, subjects: [] }] });
   return peopleOut_();
 }
 /** { sid, state : 전출 · 자퇴 · '' (되돌리기) } → 우리 반 명단과 교과 계정 모두. 학업 관리의 등수에서도 빠진다 */
@@ -638,11 +639,13 @@ function telRead_(v) {
 }
 function tTels_() {
   var out = {};
+  if (tokOn_()) return { tels: out };   // 이름 보호 : 전화는 선생님 기기에만 있다
   rows_('students').forEach(function (s) { if (!s.sid || leftWord_(s.state)) return; var l = telRead_(s.tel); if (l.length) out[s.sid] = l; });
   return { tels: out };
 }
 /** { list : [{ sid, tels : [{ who, tel }] }] } 비우면 지운다 */
 function tTelSave_(req) {
+  if (tokOn_()) fail_('이름 보호를 켠 학년에는 전화번호를 서버로 보내지 않습니다. 앱을 새로 고친 뒤 다시 해 주세요.');
   var patch = {}, bad = [], n = 0;
   (Array.isArray(req.list) ? req.list : []).slice(0, 60).forEach(function (x) {
     var st = student_(str_(x && x.sid, 30));

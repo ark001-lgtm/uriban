@@ -197,7 +197,7 @@ function tCollectMark_(req) {
     if (!c) fail_('없는 것입니다. 새로 고쳐 주세요.');
     var d = marks_(c.done), s = marks_(c.skip);
     Object.keys(m).slice(0, 400).forEach(function (sid) {
-      if (!/^\d{4,10}$/.test(sid)) return;
+      if (!isSid_(sid)) return;
       if (m[sid] === 'O') { if (d[sid] === undefined) d[sid] = day; } else delete d[sid];
       if (m[sid] === '-') s[sid] = ''; else delete s[sid];
     });

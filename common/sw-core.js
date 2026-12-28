@@ -62,6 +62,8 @@ function saveSeen(list) {
   return caches.open(C.log).then(function (c) { return c.put('seen', new Response(JSON.stringify(list.slice(0, 30)))); }).catch(function () {});
 }
 function show(m) {
+  // 이름 보호 : 알림에는 누구인지 적지 않는다 (이름표는 앱 안에만 있다)
+  ['title', 'body'].forEach(function (k) { if (m[k]) m[k] = String(m[k]).replace(/@{0,2}S-[A-HJKMNP-Z2-9]{7}/g, '학생'); });
   return self.registration.showNotification(m.title || GENERIC.title, {
     body: m.body || GENERIC.body,
     icon: 'icons/icon-192.png',

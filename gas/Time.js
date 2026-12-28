@@ -20,6 +20,7 @@ function ttClass_(who) {
   var c = settings_(), g = parseInt(c['학년'], 10), n = parseInt(c['반'], 10), mine = g && n ? g + '-' + n : '';
   if (who.sid === DEMO_SID_) return mine || '1-1';
   if (who.r !== 'k') return mine;
+  if (who.ku && who.ku.cls !== undefined) return who.ku.cls;   // 이름 보호 : 토큰에는 반이 없다
   var m = /^([1-6])(\d{2})\d{2}$/.exec(String(who.sid));
   return m && +m[2] ? m[1] + '-' + (+m[2]) : '';
 }
