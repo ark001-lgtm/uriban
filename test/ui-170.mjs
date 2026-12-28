@@ -2,7 +2,7 @@
 //   node test/ui-170.mjs [홈|설정|일정]   (안 적으면 모두)
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
 import { readyClass, studentLogin, withSchool } from './fake-gas.mjs';
-const { chromium } = createRequire('C:/Users/user/work/test/package.json')('playwright-core');
+const { chromium } = createRequire(import.meta.url)('./one-browser.cjs');
 const ONLY = process.argv[2] || '';
 const ROOT = new URL('../', import.meta.url), EXEC = 'https://exec.test/run';
 const TY = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
@@ -14,7 +14,7 @@ const fail = [], check = (c, w) => { console.log((c ? '✓ ' : '✗ ') + w); if 
 const until = async (fn, ms = 6000) => { const t = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t > ms) return false; await new Promise((r) => setTimeout(r, 80)); } };
 const val = (k) => (S(srv.call('t.settings', {}, T)).list.find((x) => x.key === k) || {}).value;
 const events = () => S(srv.call('calendar', { month: '2027-03' }, T));
-const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+const b = await chromium.launch();
 async function open(size, hash, touch) {
   const ctx = await b.newContext({ viewport: size, hasTouch: !!touch, locale: 'ko-KR', timezoneId: 'Asia/Seoul', permissions: ['clipboard-read', 'clipboard-write'] });
   await ctx.addInitScript((now) => { const real = Date.now.bind(Date), off = now - real(); Date.now = () => real() + off; }, srv.now);

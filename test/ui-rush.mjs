@@ -2,7 +2,7 @@
 //   node test/ui-rush.mjs <사진 폴더> [학생|몰림|바꾸기|기다리기|선생님]
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
 import { readyClass, studentLogin, parentCode } from './fake-gas.mjs';
-const { chromium } = createRequire('C:/Users/user/work/test/package.json')('playwright-core');
+const { chromium } = createRequire(import.meta.url)('./one-browser.cjs');
 const OUT = process.argv[2], ONLY = process.argv[3] || '';
 if (!OUT) { console.log('쓰는 법 : node test/ui-rush.mjs <사진 폴더> [부분]'); process.exit(1); }
 fs.mkdirSync(OUT, { recursive: true });
@@ -11,7 +11,7 @@ const TY = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; chars
 const S = (r) => { if (!r.ok) throw new Error(r.error); return r; };
 const fail = [], check = (c, w) => { console.log((c ? '✓ ' : '✗ ') + w); if (!c) fail.push(w); };
 const until = async (fn, ms = 6000) => { const t = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t > ms) return false; await new Promise((r) => setTimeout(r, 80)); } };
-const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+const b = await chromium.launch();
 const PC = { width: 1920, height: 1080 }, IPAD = { width: 1180, height: 820 }, PHONE = { width: 390, height: 844 };
 function make(open) {
   const o = readyClass({ hideAlerts: true });

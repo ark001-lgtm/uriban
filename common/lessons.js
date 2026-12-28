@@ -115,6 +115,7 @@
       frame = h('iframe', { name: 'suup', title: l.title + ' 수업 화면', allow: 'fullscreen', src: BASE + url });
       frame.addEventListener('load', function () {
         // 다 열렸으면 닫기 단추는 치운다 (수업 화면 안에 [목록]이 있다). 못 열었으면 남겨 둔다
+        UB.blockDev(frame.contentWindow);   // 수업 화면을 누른 뒤에도 F12 막기
         try { x.hidden = !!frame.contentDocument.querySelector('[data-suup-list]'); frame.contentWindow.focus(); } catch (e) { x.hidden = false; }
       });
       box = h('div#lessonbox', { role: 'dialog', 'aria-modal': 'true', 'aria-label': l.title }, h('p.lwait', UB.spin(), '여는 중…'), frame, x);

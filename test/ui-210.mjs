@@ -2,7 +2,7 @@
 //   node test/ui-210.mjs <사진 폴더> [공지|홈|아이패드|링크|달력|클로드|교과]
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
 import { readyClass, studentLogin, withSchool, sha } from './fake-gas.mjs';
-const { chromium } = createRequire('C:/Users/user/work/test/package.json')('playwright-core');
+const { chromium } = createRequire(import.meta.url)('./one-browser.cjs');
 const OUT = process.argv[2], ONLY = process.argv[3] || '';
 if (!OUT) { console.log('쓰는 법 : node test/ui-210.mjs <사진 폴더> [부분]'); process.exit(1); }
 fs.mkdirSync(OUT, { recursive: true });
@@ -11,7 +11,7 @@ const TY = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; chars
 const S = (r) => { if (!r.ok) throw new Error(r.error); return r; };
 const fail = [], check = (c, w) => { console.log((c ? '✓ ' : '✗ ') + w); if (!c) fail.push(w); };
 const until = async (fn, ms = 6000) => { const t = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t > ms) return false; await new Promise((r) => setTimeout(r, 80)); } };
-const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+const b = await chromium.launch();
 const PC = { width: 1920, height: 1080 }, IPAD = { width: 1180, height: 820 }, TALL = { width: 820, height: 1180 }, PHONE = { width: 390, height: 844 };
 const HH = 'https://app.test/uriban/';
 const LIST = { subjects: [['phys', '물리학'], ['energy', '역학과 에너지'], ['em', '전자기와 양자']].map(([id, name]) => ({ id, name, units: [{ name: '1단원', lessons: [1, 2, 3].map((i) => ({ id: 'l' + i, no: '0' + i, title: name + ' 소단원 ' + i, href: id + i + '.html', sims: [] })) }] })) };

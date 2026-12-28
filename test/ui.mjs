@@ -7,7 +7,7 @@ import path from 'node:path';
 import { readyClass, makeServer, totp, parentCode, withSchool } from './fake-gas.mjs';
 
 const require = createRequire('C:/Users/user/work/test/package.json');
-const { chromium } = require('playwright-core');
+const { chromium } = createRequire(import.meta.url)('./one-browser.cjs');
 const ROOT = new URL('..', import.meta.url);
 const OUT = process.argv[2] || 'shots';
 fs.mkdirSync(OUT, { recursive: true });
@@ -49,7 +49,7 @@ const fail = [];
 const check = (cond, what) => { console.log((cond ? '✓ ' : '✗ ') + what); if (!cond) fail.push(what); };
 
 async function dump(page, e) { console.log('--- 화면 ---\n' + (await page.innerText('body').catch(() => '?')).slice(0, 1500) + '\n--- 오류 --- ' + page.errors.join(' | ')); throw e; }
-const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+const browser = await chromium.launch();
 async function open(kind, size, opt = {}) {
   const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 1, isMobile: !!opt.mobile, hasTouch: !!opt.mobile, userAgent: opt.ua, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
   await ctx.addInitScript((now) => { const real = Date.now.bind(Date); const off = now - real(); Date.now = () => real() + off; }, srv.now);
@@ -150,8 +150,8 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   // 기다림 없이 : 한 번 본 화면 · 미리 받아 둔 화면은 서버가 안 되어도 바로 보인다
   await page.goto('https://app.test/uriban/s/#home'); await settle(page);
   await page.waitForTimeout(1500);   // 뒤에서 미리 받기
-  const keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.indexOf('uriban:s:s:') === 0).map((k) => k.slice(11)));
-  check(['me', 'home', 'notices', 'attendance', 'chat'].every((k) => keys.includes(k)), '미리 받기 : 다른 화면 내용도 기기에 (' + keys.length + '개)');
+  const keys = await page.evaluate(() => [...new Set([...Object.keys(localStorage), ...Object.keys(sessionStorage)])].filter((k) => k.indexOf('uriban:s:s:') === 0).map((k) => k.slice(11)));
+  check(['me', 'home', 'notices', 'attendance', 'chat'].every((k) => keys.includes(k)), '미리 받기 : 다른 화면 내용도 이 창에 (' + keys.length + '개)');
   srv.down = true;
   await page.reload();
   await page.waitForFunction(() => /새 소식/.test(document.body.innerText), null, { timeout: 5000 }).catch((e) => dump(page, e));

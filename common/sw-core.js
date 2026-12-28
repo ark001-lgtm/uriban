@@ -12,7 +12,8 @@ self.addEventListener('install', function (e) {
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
     return Promise.all(keys.filter(function (k) { return k.indexOf(C.prefix) === 0 && k !== C.cache && k !== C.log; }).map(function (k) { return caches.delete(k); }));
-  }).then(function () { return self.clients.claim(); }));
+  }).then(function () { return caches.open(C.log).then(function (c) { return c.delete('log'); }).catch(function () {}); })   // 예전 판이 적어 둔 알림 글을 지운다 (12-28)
+    .then(function () { return self.clients.claim(); }));
 });
 
 // 앱 화면 파일(글자 · 버튼 · 모양)은 기기에 둔 것을 바로 쓴다 → 인터넷을 기다리지 않고 열린다.
@@ -86,7 +87,7 @@ self.addEventListener('push', function (e) {
         var mids = list.map(function (m) { return m.mid; });
         return saveSeen(mids.concat(seen.filter(function (x) { return mids.indexOf(x) < 0; })))
           .then(function () { return post({ action: 'pushAck', endpoint: sub.endpoint, mids: mids, shown: true }).catch(function () {}); })
-          .then(function () { return logEvent('화면에 띄움 : ' + list.map(function (m) { return m.body; }).join(' / ')); });
+          .then(function () { return logEvent('화면에 띄움 ' + list.length + '개'); });
       });
     }, function (err) {
       return show(GENERIC).then(function () { return logEvent('알림함을 못 가져옴 (' + ((err && err.message) || err) + ') → "새 소식"'); });

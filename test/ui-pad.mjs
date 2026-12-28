@@ -2,14 +2,14 @@
 //   node test/ui-pad.mjs <사진 폴더> [11형|13형|세로|버전]
 import http from 'node:http'; import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
 import { readyClass } from './fake-gas.mjs';
-const { chromium } = createRequire('C:/Users/user/work/test/package.json')('playwright-core');
+const { chromium } = createRequire(import.meta.url)('./one-browser.cjs');
 const OUT = process.argv[2], ONLY = process.argv[3] || '';
 if (!OUT) { console.log('쓰는 법 : node test/ui-pad.mjs <사진 폴더> [부분]'); process.exit(1); }
 fs.mkdirSync(OUT, { recursive: true });
 const ROOT = new URL('../', import.meta.url), EXEC = 'https://exec.test/run', TY = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webmanifest': 'application/json', '.png': 'image/png' };
 const fail = [], check = (c, w) => { console.log((c ? '✓ ' : '✗ ') + w); if (!c) fail.push(w); }, S = (r) => { if (!r.ok) throw new Error(r.error); return r; };
 const until = async (fn, ms = 6000) => { const t = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t > ms) return false; await new Promise((r) => setTimeout(r, 80)); } };
-const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+const b = await chromium.launch();
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';   // 아이패드 사파리는 맥이라고 한다
 let swNo = 0;   // 올라간 서비스 워커 번호 (0 : 지금 파일 그대로)
 /** 서비스 워커까지 진짜로 돌려 보려고 이 컴퓨터 안에서만 여는 작은 서버 */

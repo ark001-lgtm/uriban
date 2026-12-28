@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { readyClass, studentLogin, withSchool } from './fake-gas.mjs';
 const require = createRequire('C:/Users/user/work/test/package.json');
-const { chromium } = require('playwright-core');
+const { chromium } = createRequire(import.meta.url)('./one-browser.cjs');
 const OUT = process.argv[2] || 'shots'; fs.mkdirSync(OUT, { recursive: true });
 const ROOT = new URL('../', import.meta.url);
 const EXEC = 'https://exec.test/run';
@@ -36,7 +36,7 @@ S(srv.call('attReqSend', { date: '2027-03-03', type: '조퇴', why: '아파서',
 const fail = [];
 const check = (c, w) => { console.log((c ? '✓ ' : '✗ ') + w); if (!c) fail.push(w); };
 const until = async (fn, ms = 6000) => { const t = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t > ms) return false; await new Promise((r) => setTimeout(r, 80)); } };
-const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+const browser = await chromium.launch();
 async function open(kind, size, token, touch) {
   const ctx = await browser.newContext({ viewport: size, hasTouch: !!touch, isMobile: !!touch, locale: 'ko-KR', timezoneId: 'Asia/Seoul', permissions: ['clipboard-read', 'clipboard-write'] });
   await ctx.addInitScript((now) => { const real = Date.now.bind(Date); const off = now - real(); Date.now = () => real() + off; }, srv.now);

@@ -28,8 +28,40 @@
     try { self.localStorage.removeItem(KEY); } catch (e) { /* 없어도 된다 */ }
     if ('caches' in self) caches.open('uriban-t-log').then(function (c) { return c.delete('token'); }).catch(function () {});
   }
+  /* 기기에 남는 개인정보 줄이기 (2026-12-28 선생님 요청 : F12 로 볼 수 있는 것은 최대한 막기, 개인정보가 제일 중요)
+   *  · 선생님 앱에서 받아 둔 내용(명단 · 상담 · 출결 …)은 모두 이 창에만 둔다 → 창을 닫으면 사라진다
+   *  · 학생 · 학부모 앱도 대화 · 출결 · 상담 · 자리표(친구 이름) · 글 내용은 이 창에만. 기기에는 처음 화면을 바로 띄울 것만 남긴다 (홈은 출결 · 상담을 빼고) */
+  var PS = UB.view ? LS : (function () { try { return self.sessionStorage; } catch (e) { return memStore(); } })();
+  var PRIV = /^(chat|att|counsel|contacts|post|board|seats|notice(\{|$))/;
   var VIEW_READ = ['hello', 'me', 'home', 'notices', 'notice', 'calendar', 'board', 'post', 'seats', 'attendance', 'contacts', 'file', 'many', 'chat', 'attReqs', 'counsel', 'timetable'];
   var VIEW_DO = ['answer', 'chatSend', 'attReqSend', 'attReqCancel', 'counselBook', 'counselCancel', 'counselWait', 'calSave', 'calDel', 'password'];
+
+  /* ───────── F12 (개발자 도구) 막기 (2026-12-28 선생님 요청) ─────────
+   * F12 · Ctrl+Shift+I/J/C(맥은 ⌘⌥) · 소스 보기(Ctrl+U) · 페이지 저장(Ctrl+S)을 막는다. 학생 · 학부모 화면은 마우스 오른쪽 단추(검사)도 막는다.
+   * 브라우저 메뉴로는 여전히 열 수 있다 → 볼 수 있는 것 자체를 줄이는 것(위의 PS, 서버의 권한 확인)이 먼저고 이것은 덤이다 */
+  UB.devKey = function (ev) {
+    var c = ev.code || '', n = ev.keyCode;
+    if (c === 'F12' || ev.key === 'F12' || n === 123) return 'F12';
+    if (!ev.ctrlKey && !ev.metaKey) return '';
+    if (ev.shiftKey || (ev.metaKey && ev.altKey)) return /^Key[IJCKE]$/.test(c) || (!c && /^(73|74|67|75|69)$/.test(String(n))) || (ev.altKey && c === 'KeyU') ? '도구' : '';
+    return ev.altKey ? '' : c === 'KeyU' || (!c && n === 85) ? '소스' : c === 'KeyS' || (!c && n === 83) ? '저장' : '';
+  };
+  /** w : 이 창, 또는 안에 띄운 같은 주소의 창(수업 자료) */
+  UB.blockDev = function (w) {
+    try {
+      w.addEventListener('keydown', function (ev) {
+        var k = UB.devKey(ev);
+        if (!k) return;
+        ev.preventDefault();
+        if (k !== '저장') ev.stopImmediatePropagation();
+      }, true);
+    } catch (e) { /* 주소가 다른 창에는 넣을 수 없다 */ }
+  };
+  UB.blockDev(self);
+  if (UB.APP !== 't') self.addEventListener('contextmenu', function (ev) {   // 손가락 · 펜슬로 길게 누르는 것(글 고르기 · 붙여넣기)은 그대로
+    if (ev.pointerType ? ev.pointerType === 'mouse' : !!(self.matchMedia && self.matchMedia('(pointer: fine)').matches)) ev.preventDefault();
+  }, true);
+  if (!UB.view && self.console) console.log('%c멈추세요', 'font-size:28px;font-weight:700;color:#b3261e', '\n남이 알려 준 글을 여기에 붙여 넣으면 내 정보가 새어 나갈 수 있습니다.');
 
   /* ───────── 로그인 표 ───────── */
   UB.token = function () { try { return TS.getItem(KEY) || ''; } catch (e) { return ''; } };
@@ -139,52 +171,67 @@
   var SKEY = 'uriban:' + (UB.APP || 's') + ':s:';
   UB.keyOf = function (action, body) { return action + (body && Object.keys(body).length ? JSON.stringify(body) : ''); };
   UB.saved = function (key) {
-    try { var s = JSON.parse(LS.getItem(SKEY + key) || 'null'); return s && s.o === owner() ? s : null; } catch (e) { return null; }
+    try { var s = JSON.parse(PS.getItem(SKEY + key) || (TEACHER ? '' : LS.getItem(SKEY + key)) || 'null'); return s && s.o === owner() ? s : null; } catch (e) { return null; }
   };
   UB.save = function (key, data) {
     var clean = Object.assign({}, data);
     delete clean.token; delete clean.ok; delete clean.now;
-    var rec = JSON.stringify({ o: owner(), at: Date.now(), data: clean });
-    try { LS.setItem(SKEY + key, rec); } catch (e) {
+    var now = Date.now(), put = function () {
+      var rec = function (d, at) { return JSON.stringify({ o: owner(), at: at, data: d }); };
+      if (PS === LS) return LS.setItem(SKEY + key, rec(clean, now));   // 화면 보기 : 기억에만
+      var priv = TEACHER || PRIV.test(key);
+      if (priv || key === 'home') PS.setItem(SKEY + key, rec(clean, now));
+      // 홈 : 기기에는 출결 · 상담을 뺀 것만. at 이 0 이라 다음에 열 때 꼭 새로 받는다
+      if (!priv) LS.setItem(SKEY + key, key === 'home' ? rec(Object.assign({}, clean, { att: [], attWait: 0, counsel: null, counselSoon: '' }), 0) : rec(clean, now));
+    };
+    try { put(); } catch (e) {
       UB.forgetSaved();   // 기기 저장 공간이 차면 비우고 다시
-      try { LS.setItem(SKEY + key, rec); } catch (x) { /* 저장 못 해도 화면은 된다 */ }
+      try { put(); } catch (x) { /* 저장 못 해도 화면은 된다 */ }
     }
     return clean;
   };
   /** prefix 로 시작하는 저장해 둔 것 모두 [{ key, data }] (찾기에서 씀) */
   UB.savedAll = function (prefix) {
-    var out = [];
-    try {
-      for (var i = 0; i < LS.length; i++) {
-        var k = LS.key(i);
-        if (!k || k.indexOf(SKEY + prefix) !== 0) continue;
-        var s = UB.saved(k.slice(SKEY.length));
-        if (s) out.push({ key: k.slice(SKEY.length), data: s.data });
-      }
-    } catch (e) { /* 없어도 된다 */ }
+    var out = [], seen = {};
+    boxes().forEach(function (box) {
+      try {
+        for (var i = 0; i < box.length; i++) {
+          var k = box.key(i);
+          if (!k || seen[k] || k.indexOf(SKEY + prefix) !== 0) continue;
+          var s = UB.saved(k.slice(SKEY.length));
+          seen[k] = 1;
+          if (s) out.push({ key: k.slice(SKEY.length), data: s.data });
+        }
+      } catch (e) { /* 없어도 된다 */ }
+    });
     return out;
   };
   /** 방금 바꾼 것 : 저장해 둔 것은 그대로 바로 보이되, 다음에 열 때 서버에 꼭 다시 묻게 (key 로 시작하는 것 모두) */
   UB.stale = function () {
     var pre = Array.prototype.slice.call(arguments);
-    try {
-      for (var i = 0; i < LS.length; i++) {
-        var k = LS.key(i);
-        if (!k || k.indexOf(SKEY) !== 0) continue;
-        var name = k.slice(SKEY.length);
-        if (!pre.some(function (p) { return name.indexOf(p) === 0; })) continue;
-        var s = JSON.parse(LS.getItem(k) || 'null');
-        if (s && s.at) { s.at = 0; LS.setItem(k, JSON.stringify(s)); }
-      }
-    } catch (e) { /* 없어도 된다 */ }
+    boxes().forEach(function (box) {
+      try {
+        for (var i = 0; i < box.length; i++) {
+          var k = box.key(i);
+          if (!k || k.indexOf(SKEY) !== 0) continue;
+          var name = k.slice(SKEY.length);
+          if (!pre.some(function (p) { return name.indexOf(p) === 0; })) continue;
+          var s = JSON.parse(box.getItem(k) || 'null');
+          if (s && s.at) { s.at = 0; box.setItem(k, JSON.stringify(s)); }
+        }
+      } catch (e) { /* 없어도 된다 */ }
+    });
   };
   /** 저장해 둔 내용을 바로 고친다 (방금 쓴 것을 기다림 없이 보이게) */
   UB.patchSaved = function (key, fn) { var s = UB.saved(key); if (s) { fn(s.data); UB.save(key, s.data); } };
-  UB.forgetSaved = function () {
+  UB.forgetSaved = function () { boxes().forEach(function (box) { drop(box, function () { return true; }); }); };
+  function boxes() { return PS === LS ? [LS] : [PS, LS]; }
+  function drop(box, fn) {
     try {
-      for (var i = LS.length - 1; i >= 0; i--) { var k = LS.key(i); if (k && k.indexOf(SKEY) === 0) LS.removeItem(k); }
+      for (var i = box.length - 1; i >= 0; i--) { var k = box.key(i); if (k && k.indexOf(SKEY) === 0 && fn(k.slice(SKEY.length))) box.removeItem(k); }
     } catch (e) { /* 없어도 된다 */ }
-  };
+  }
+  if (!UB.view) drop(LS, function (key) { return TEACHER || PRIV.test(key); });   // 예전 판(화면 25 까지)이 기기에 남긴 것을 지운다
   function same(p) { return p; }
   /**
    * 읽기 : 저장해 둔 것이 있으면 바로 draw(내용, true). 서버에서 새것이 오면 다를 때만 draw(내용, false).

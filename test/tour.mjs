@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { readyClass, studentLogin, parentCode, withSchool } from './fake-gas.mjs';
 const require = createRequire('C:/Users/user/work/test/package.json');
-const { chromium } = require('playwright-core');
+const { chromium } = createRequire(import.meta.url)('./one-browser.cjs');
 const OUT = process.argv[2] || 'shots'; fs.mkdirSync(OUT, { recursive: true });
 const ROOT = new URL('../', import.meta.url), EXEC = 'https://exec.test/run';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
@@ -54,7 +54,7 @@ T9('t.collectSave', { row: { title: '물리학 실험 보고서', due: '2027-03-
 const m9 = {}; NAMES.forEach((n, i) => { if (i % 5 !== 1 && i % 7 !== 3) m9['203' + String(i + 1).padStart(2, '0')] = 'O'; }); m9['20304'] = '-'; T9('t.collectMark', { id: c9.id, marks: m9 });
 T9('t.chatSend', { sid: '20301', who: 's', text: '내일 체육복 입고 와도 돼요.' });
 
-const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+const browser = await chromium.launch();
 async function open(kind, size, token, touch) {
   const ctx = await browser.newContext({ viewport: size, hasTouch: !!touch, isMobile: !!touch, locale: 'ko-KR', timezoneId: 'Asia/Seoul', colorScheme: process.env.DARK ? 'dark' : 'light' });
   await ctx.addInitScript((now) => { const real = Date.now.bind(Date); const off = now - real(); Date.now = () => real() + off; }, srv.now);

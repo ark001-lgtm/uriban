@@ -1,14 +1,14 @@
 // 화면 시험 : 1.6.1 다듬기 (홈 쌓기 · 설정 갈래와 스위치 · 휴대폰 명단)  node test/ui-polish.mjs
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
 import { readyClass, studentLogin } from './fake-gas.mjs';
-const { chromium } = createRequire('C:/Users/user/work/test/package.json')('playwright-core');
+const { chromium } = createRequire(import.meta.url)('./one-browser.cjs');
 const ROOT = new URL('../', import.meta.url), EXEC = 'https://exec.test/run', TY = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 const { srv, T } = readyClass({}); const S = (r) => { if (!r.ok) throw new Error(r.error); return r; };
 S(studentLogin(srv, '20301')); S(srv.call('t.counselOpen', { date: '2027-03-04', time: '16:30', len: 20, count: 2, place: '교실' }, T));
 const fail = [], check = (c, w) => { console.log((c ? '✓ ' : '✗ ') + w); if (!c) fail.push(w); };
 const until = async (fn, ms = 6000) => { const t = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t > ms) return false; await new Promise((r) => setTimeout(r, 80)); } };
 const val = (k) => (S(srv.call('t.settings', {}, T)).list.find((x) => x.key === k) || {}).value;
-const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+const b = await chromium.launch();
 async function open(size, kind = 't', token = T) {
   const ctx = await b.newContext({ viewport: size, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
   await ctx.addInitScript((now) => { const real = Date.now.bind(Date), off = now - real(); Date.now = () => real() + off; }, srv.now);
