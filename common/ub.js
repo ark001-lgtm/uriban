@@ -254,6 +254,9 @@
     var a = document.activeElement;
     if (UB.lessons && UB.lessons.isOpen()) return true;   // 수업 화면을 펴 둔 동안에는 저절로 새로 고치지 않는다 (필기가 사라지지 않게)
     if (!m) return false;
+    // 로그인 화면 : 칸에 커서만 있고 아직 안 적었으면 쓰는 중이 아니다 (새 판이 바로 들어오게. 2026-12-28)
+    var lf = m.querySelector('form[data-login]');
+    if (lf) return !!m.dataset.dirty && [].some.call(lf.querySelectorAll('input'), function (x) { return !!x.value; });
     if (m.dataset.dirty) return true;
     return !!(a && m.contains(a) && !free(a) && a.tagName !== 'SELECT' && typing(a));
   };
@@ -262,6 +265,9 @@
    *  · 앱을 켜 두어도 5분마다 · 다시 볼 때마다 · 인터넷이 돌아올 때마다 새 판이 있는지 묻고 ([새 버전 확인]을 누르면 바로)
    *  · 새 판이 깔리면 한 번 저절로 새로 고친다 (글을 쓰는 중이면 위에 띠를 보이고, 누르면 새로 고침)
    */
+  UB.waiting = false;
+  /** 로그인을 막 마쳤을 때 : 기다리던 새 판이 있으면 그것으로 다시 연다 (로그인은 그대로 남는다). 다시 열면 true */
+  UB.renew = function () { if (!UB.waiting) return false; UB.waiting = false; location.reload(); return true; };
   UB.swStart = function () {
     if (!('serviceWorker' in navigator)) return;
     var sw = navigator.serviceWorker;
@@ -271,6 +277,7 @@
       if (!had || done) return;
       done = true;
       if (!UB.dirty()) return location.reload();
+      UB.waiting = true;   // 로그인하던 중이면 로그인이 끝나는 대로 새 판으로 (UB.renew)
       var bar = document.getElementById('newer') || document.body.appendChild(UB.h('button#newer', { type: 'button' }));
       bar.textContent = '↻ 앱이 새로 바뀌었습니다 · 눌러서 새로 고침';
       bar.hidden = false;
@@ -511,12 +518,18 @@
   /**
    * 폼 안의 칸을 Tab · Shift+Tab · Enter 로 차례대로 옮긴다. 브라우저에 맡기지 않고 직접 옮긴다
    * (아이패드 + 블루투스 키보드는 Tab 이 칸을 못 찾거나, 키가 칸이 아닌 화면으로 가는 일이 있다).
-   * fields : 칸들 (차례대로). o = { button : 보내기 단추, otp : 6자리 칸 }
+   * 기기마다 Tab 이 오는 길이 달라서 네 가지를 모두 받는다 (2026-12-28 선생님 요청) :
+   *  ① keydown (key · code · keyCode 가운데 하나라도 Tab. 한글을 치는 중에는 key 가 'Process' 로 온다)
+   *  ② keydown 없이 keyup 만 오는 기기  ③ 키 대신 탭 글자(\t)가 칸에 들어오는 자판  ④ 기기가 스스로 옮기는 것과 겹치면 한 칸만
+   * fields : 칸들 (차례대로). o = { button : 보내기 단추, otp : 6자리 칸, login : 로그인 화면이면 true }
    */
   UB.formKeys = function (form, fields, o) {
     o = o || {};
     fields = fields.filter(Boolean);
     var btn = o.button || form.querySelector('button[type=submit]'), otp = o.otp;
+    if (o.login) form.dataset.login = '1';
+    // 화상 키보드의 줄바꿈 키 : 다음 칸이 있으면 [다음], 마지막 칸은 [이동]
+    fields.forEach(function (f, i) { f.setAttribute('enterkeyhint', i < fields.length - 1 ? 'next' : 'go'); });
     // 이름(라벨)을 눌러도 그 칸으로
     fields.forEach(function (f) {
       var l = f.previousElementSibling;
@@ -525,15 +538,44 @@
     var focus = function (x) { try { x.focus({ preventScroll: true }); if (x.select && x.value) x.select(); if (x.scrollIntoView) x.scrollIntoView({ block: 'nearest' }); } catch (e) { x.focus(); } };
     var send = function () { if (btn.disabled) return; if (form.requestSubmit) form.requestSubmit(btn); else btn.click(); };
     var empty = function () { return fields.filter(function (f) { return !f.value; })[0]; };
+    var isTab = function (e) { return e.key === 'Tab' || e.code === 'Tab' || e.keyCode === 9; };
+    var since = 0, tabAt = 0, turn = 0;   // 지금 칸에 들어온 때 · Tab 을 마지막으로 다룬 때 · 몇 번째로 옮긴 것인지
+    // hop : 손으로 누르거나 글자를 친 적 없이 다른 칸에서 건너온 때 (기기가 스스로 옮겼는지 알아보려고)
+    var hop = 0, tap = 0;
+    form.addEventListener('focusin', function (e) { since = Date.now(); hop = fields.indexOf(e.relatedTarget) >= 0 && since - tap > 700 ? since : 0; });
+    form.addEventListener('pointerdown', function () { turn++; tap = Date.now(); });   // 손으로 다른 칸을 눌렀으면 되돌리지 않는다
+    /** Tab 으로 옮긴다. 기기가 스스로 한 번 더 옮기면 (Tab 한 번에 두 칸) 제자리로 되돌린다 */
+    var go = function (to) {
+      var my = ++turn;
+      tabAt = Date.now(); focus(to);
+      [40, 130].forEach(function (ms) { setTimeout(function () { if (my === turn && form.isConnected && document.activeElement !== to) focus(to); }, ms); });
+    };
+    fields.forEach(function (f, i) {
+      var put = function (e) {   // 탭 글자가 들어왔다 : 지우고 다음 칸으로
+        if (e.type === 'beforeinput' ? !(e.data && e.data.indexOf('\t') >= 0) : f.value.indexOf('\t') < 0) return;
+        if (e.type === 'beforeinput') e.preventDefault(); else f.value = f.value.replace(/\t/g, '');
+        if (Date.now() - tabAt > 300) go(fields[i + 1] || btn);
+      };
+      f.addEventListener('beforeinput', put); f.addEventListener('input', put);
+    });
+    var onUp = function (e) {
+      if (!form.isConnected) { document.removeEventListener('keyup', onUp, true); return; }
+      if (!isTab(e) || e.ctrlKey || e.metaKey || e.altKey || Date.now() - tabAt < 1500 || Date.now() - since < 400) return;   // 이미 옮겼거나 막 들어온 칸이다
+      var i = fields.indexOf(document.activeElement);
+      if (i >= 0) go(e.shiftKey ? fields[i - 1] || fields[i] : fields[i + 1] || btn);
+    };
+    document.addEventListener('keyup', onUp, true);
     var onKey = function (e) {
       if (!form.isConnected) { document.removeEventListener('keydown', onKey, true); return; }
       if (e.ctrlKey || e.metaKey || e.altKey || form.offsetParent === null) return;
       var t = e.target, i = fields.indexOf(t), out = i < 0 && !form.contains(t) && !(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(t.tagName || '')));
-      if (e.key === 'Tab') {
+      if (isTab(e)) {
+        if (i >= 0 && Date.now() - hop < 25 && Date.now() - tabAt > 300) { e.preventDefault(); tabAt = Date.now(); return; }   // 기기가 이미 옮겨 놓고 나서 알려 준 것
         var to = i >= 0 ? (e.shiftKey ? fields[i - 1] : fields[i + 1] || btn) : t === btn && e.shiftKey ? fields[fields.length - 1] : out ? (e.shiftKey ? btn : empty() || fields[0]) : null;
-        if (to) { e.preventDefault(); focus(to); }
+        if (to) { e.preventDefault(); go(to); } else tabAt = Date.now();
         return;
       }
+      hop = 0;
       if (e.key === 'Enter' && !e.isComposing) {
         if (i >= 0 && !e.shiftKey) { var no = fields.slice(i + 1).filter(function (f) { return !f.value; })[0]; if (no && t.value) { e.preventDefault(); focus(no); } }   // 다음 칸이 비었으면 그리로, 다 찼으면 보내기
         else if (out) { e.preventDefault(); if (empty()) focus(empty()); else send(); }

@@ -1,5 +1,5 @@
-// 화면 시험 : 1.15.0 (로그인 칸을 Tab · Enter 로 옮기기 · 아이패드 블루투스 키보드 · 제출함 이름)
-//   node test/ui-240.mjs <사진 폴더> [탭|아이패드|학생탭|제출함]
+// 화면 시험 : 1.15.0 (로그인 칸을 Tab · Enter 로 옮기기 · 아이패드 블루투스 키보드 · 제출함 이름) · 화면 23 (Tab 이 오는 여러 길 · 로그인 화면의 새 판)
+//   node test/ui-240.mjs <사진 폴더> [탭|탭길|새판|아이패드|학생탭|제출함]
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
 import { readyClass, totp, parentCode } from './fake-gas.mjs';
 const { chromium } = createRequire('C:/Users/user/work/test/package.json')('playwright-core');
@@ -63,6 +63,34 @@ if (!ONLY || ONLY === '탭') {
   o.srv.now += 61000; p = await open(o.srv, 't', PC); await p.waitForSelector('input[type=password]'); await until(async () => (await at(p)) === '비밀번호');
   await p.keyboard.type(pwOf); await p.keyboard.press('Enter'); check((await at(p)) === 'OTP' && !p.calls.some((c) => c[0] === 'tlogin'), '비밀번호에서 Enter : 보내지 않고 OTP 로');
   await p.keyboard.type(totp(o.srv.otpSecret, o.srv.now)); check(await until(async () => !!(await p.$('#side a[data-k="#home"]')) && !(await p.$('.login'))), '마우스 없이 비밀번호 → Enter → 6자리 만으로 로그인'); check(p.calls.filter((c) => c[0] === 'tlogin').length === 1, '한 번만 보냄'); await p.context().close();
+}
+
+// Tab 이 오는 길이 다른 기기들 (진짜 아이패드 대신 사건을 흉내 낸다)
+if (!ONLY || ONLY === '탭길') {
+  const o = await ready(), OTP = 'input[maxlength="6"]', PW = 'input[type=password]'; const p = await open(o.srv, 't', IPAD); await p.waitForSelector(PW); await p.waitForTimeout(250);
+  const send = (type, init, sel) => p.evaluate(([t, i, s]) => { const e = new KeyboardEvent(t, Object.assign({ bubbles: true, cancelable: true }, i)); if (i.keyCode) Object.defineProperty(e, 'keyCode', { get: () => i.keyCode }); (s ? document.querySelector(s) : document.activeElement).dispatchEvent(e); return e.defaultPrevented; }, [type, init, sel || '']);
+  const on = async (sel) => { await p.evaluate(() => document.activeElement.blur()); await p.focus(sel); await p.waitForTimeout(450); };
+  check((await p.$$eval('main form input', (l) => l.map((x) => x.enterKeyHint).join())) === 'next,go', '화상 키보드의 줄바꿈 키 : 비밀번호는 [다음], OTP 는 [이동]');
+  await on(PW); await send('keydown', { key: 'Unidentified', keyCode: 9 }); check((await at(p)) === 'OTP', '번호(9)만 오는 Tab');
+  await p.waitForTimeout(1600); await on(PW); await send('keydown', { key: 'Process', code: 'Tab' }); check((await at(p)) === 'OTP', '한글을 치던 중의 Tab');
+  await p.waitForTimeout(1600); await on(PW); await send('keyup', { key: 'Tab', code: 'Tab' }); check((await at(p)) === 'OTP', '뗄 때만 알려 주는 Tab');
+  await p.waitForTimeout(1600); await on(PW); await p.keyboard.type('ab'); await p.keyboard.insertText('\t'); check((await at(p)) === 'OTP' && (await p.inputValue(PW)) === 'ab', '탭 글자를 넣는 자판 : 글자는 지우고 다음 칸으로');
+  await p.waitForTimeout(400); await on(PW); await p.evaluate((s) => { const i = document.querySelector(s); i.value += '\t'; i.dispatchEvent(new Event('input', { bubbles: true })); }, PW); check((await at(p)) === 'OTP' && (await p.inputValue(PW)) === 'ab', '이미 들어온 탭 글자도 지우고 다음 칸으로');
+  // 기기가 스스로 한 칸 더 옮기는 때 · 기기가 먼저 옮기고 나서 알려 주는 때 : 어느 쪽이든 OTP 한 칸만
+  await p.waitForTimeout(400); await on(PW); await p.evaluate(() => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true })); setTimeout(() => document.querySelector('main form button[type=submit]').focus(), 5); }); await p.waitForTimeout(250); check((await at(p)) === 'OTP', '기기가 한 칸 더 옮겨도 OTP 에');
+  await p.waitForTimeout(400); await on(PW); await p.evaluate((s) => { const i = document.querySelector(s); i.focus(); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true })); }, OTP); check((await at(p)) === 'OTP', '기기가 먼저 옮기고 알려 줘도 OTP 에');
+  await p.waitForTimeout(400); await on(PW); for (const k of ['Tab', 'Tab']) await p.keyboard.press(k); await p.waitForTimeout(120); check((await at(p)).startsWith('단추 로그인'), '빠르게 두 번 : 로그인 단추까지');
+  await p.waitForTimeout(400); await p.evaluate((s) => { document.activeElement.blur(); const i = document.querySelector(s); i.focus(); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true })); }, PW); check((await at(p)) === 'OTP', '칸을 누르자마자 Tab 을 눌러도 OTP 로'); await end(p, 'Tab 의 길');
+}
+
+// 로그인 화면에서 새 판이 올라왔을 때 : 빈 칸이면 바로, 적는 중이면 로그인을 마친 뒤에
+if (!ONLY || ONLY === '새판') {
+  const o = await ready();
+  const fresh = async () => { const p = await open(o.srv, 't', PC); await p.context().addInitScript(() => { const sw = new EventTarget(); sw.controller = {}; sw.register = () => Promise.resolve({ update: () => Promise.resolve() }); sw.ready = new Promise(() => {}); Object.defineProperty(navigator, 'serviceWorker', { get: () => sw, configurable: true }); }); await p.reload(); await until(async () => (await at(p)) === '비밀번호'); await p.evaluate(() => { self.old = 1; }); return p; };
+  const gone = (p) => until(() => p.evaluate(() => !self.old), 3000), up = (p) => p.evaluate(() => { navigator.serviceWorker.dispatchEvent(new Event('controllerchange')); });
+  let p = await fresh(); await up(p); check(await gone(p), '비밀번호 칸에 커서만 있을 때 : 새 판으로 바로 바뀜'); await p.waitForSelector('input[type=password]'); await end(p, '새 판 1');
+  p = await fresh(); await p.keyboard.type(pwOf); await up(p); await p.waitForTimeout(500); check(await p.evaluate(() => self.old === 1 && !document.getElementById('newer').hidden), '적는 중 : 지우지 않고 띠만'); check((await p.inputValue('input[type=password]')) === pwOf, '적은 것도 그대로');
+  await p.keyboard.press('Tab'); await p.keyboard.type(totp(o.srv.otpSecret, o.srv.now)); check(await gone(p), '로그인을 마치면 새 판으로 다시 열림'); check(await until(async () => !!(await p.$('#side a[data-k="#home"]')) && !(await p.$('.login'))), '로그인은 그대로 (다시 묻지 않음)'); check(p.calls.filter((c) => c[0] === 'tlogin').length === 1, '로그인은 한 번만'); await end(p, '새 판 2');
 }
 
 if (!ONLY || ONLY === '아이패드') {

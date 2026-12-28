@@ -206,6 +206,7 @@ table.t th { font-size: 13.5px; color: var(--sub); font-weight: 600; background:
 .login .logo { width: 72px; height: 72px; border-radius: 18px; display: block; margin: 0 auto 10px; }
 .login h1 { text-align: center; font-size: 24px; }
 .login .cls { text-align: center; color: var(--sub); margin-bottom: 16px; }
+.login .ver { text-align: center; margin: 10px 0 0; }
 .qr { display: flex; justify-content: center; margin: 10px 0; }
 .qr img, .qr canvas { width: 200px; height: 200px; image-rendering: pixelated; }
 .mono { font-family: ui-monospace, Consolas, monospace; word-break: break-all; }

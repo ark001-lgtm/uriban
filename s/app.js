@@ -243,7 +243,7 @@
         // 우리 반 명단에 없는 학번 : 교과 앱(학업 관리 · 수행평가) 계정의 비밀번호로 (그 앱과 같은 방식으로 바꿔 보낸다)
         if (!r.school) return r;
         return UB.schoolHash(p).then(function (sh) { return UB.api('login', { sid: s, h: 'school', sh: sh }); });
-      })).then(function (r) { UB.setToken(r.token); me = r.me; if (me.first) location.hash = '#pw'; enter(); })
+      })).then(function (r) { UB.setToken(r.token); me = r.me; if (me.first) location.hash = '#pw'; if (!UB.renew()) enter(); })
         .catch(function (e) { err.textContent = e.message; });
     } }, h('label.f', '학번'), sid, h('label.f', '비밀번호'), pw, h('div.btns', sBtn),
       h('p.small', '한 번 로그인하면 이 기기에서는 로그아웃을 누르기 전까지 계속 로그인되어 있습니다.'),
@@ -262,7 +262,7 @@
       title.textContent = r.app; cls.textContent = [r.cls, r.teacher].filter(Boolean).join(' · '); $('appname').textContent = r.app;
     }).catch(function () {});
     page(h('div.login', h('img.logo', { src: 'icons/icon-192.png', alt: '' }), title, P ? h('p.cls', h('b', '학부모')) : null, cls, card(null, null, err, P ? pForm : sForm)), UB.installCard());
-    if (P) UB.formKeys(pForm, [code], { button: pBtn }); else UB.formKeys(sForm, [sid, pw], { button: sBtn });
+    if (P) UB.formKeys(pForm, [code], { button: pBtn, login: true }); else UB.formKeys(sForm, [sid, pw], { button: sBtn, login: true });
   }
 
   function parentLogin(code, fromForm) {

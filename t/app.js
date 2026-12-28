@@ -123,7 +123,7 @@
       if (!st.set) return firstSetup(msg);
       var err = h('p.err', msg || '');
       var pw = h('input', { type: 'password', autocomplete: 'current-password' });
-      var btn = h('button.btn.wide', { type: 'submit' }, '로그인'), form = null;
+      var btn = h('button.btn.wide', { type: 'submit' }, '로그인'), form = null, ver = h('p.small.ver');
       var otp = UB.otpInput(function () { if (pw.value && !btn.disabled && form.isConnected) { if (form.requestSubmit) form.requestSubmit(btn); else btn.click(); } });   // 여섯 자리가 차면 바로 로그인
       page(h('div.login', h('img.logo', { src: 'icons/icon-192.png', alt: '' }), h('h1', '우리 반 선생님'),
         card(null, null, form = h('form', { onsubmit: function (e) {
@@ -132,12 +132,13 @@
           err.textContent = '';
           UB.busy(btn, hashPw(pw.value).then(function (x) { return UB.api('tlogin', { h: x, otp: otp.value }); }))
             .then(function (r) { UB.setToken(r.token); return UB.api('me'); })
-            .then(function (r) { me = r.me; UB.save('me', r); if (!me.otp) return otpSetup(); enter(); })
+            .then(function (r) { me = r.me; UB.save('me', r); if (!me.otp) return otpSetup(); if (!UB.renew()) enter(); })
             .catch(function (e2) { err.textContent = e2.message; if (!form.isConnected) return; if (/OTP/.test(e2.message) && otp.isConnected) { otp.value = ''; otp.focus(); } else { pw.focus(); pw.select(); } });
         } }, h('label.f', '선생님 비밀번호'), pw, st.otp ? [h('label.f', '구글 OTP (Google Authenticator 의 "우리 반" 6자리)'), otp] : null, err, h('div.btns', btn),
           h('p.small', '안전을 위해 선생님 앱은 앱(창)을 닫았다 다시 열면 로그인을 한 번 더 합니다. 학생 · 학부모 앱은 한 번 로그인하면 계속 됩니다.'),
-          h('p.small', '비밀번호나 OTP 를 잃어버렸으면 Apps Script 편집기에서 resetTeacher 를 실행하세요. 학생 자료는 그대로입니다.')))));
-      UB.formKeys(form, [pw, st.otp ? otp : null], { button: btn, otp: st.otp ? otp : null });
+          h('p.small', '비밀번호나 OTP 를 잃어버렸으면 Apps Script 편집기에서 resetTeacher 를 실행하세요. 학생 자료는 그대로입니다.'), ver))));
+      UB.formKeys(form, [pw, st.otp ? otp : null], { button: btn, otp: st.otp ? otp : null, login: true });
+      UB.swVer().then(function (v) { if (v) ver.textContent = '화면 ' + v; });
     }).catch(function (e) { page(h('div.card.warn', h('b', '서버에 닿지 못했습니다'), h('p', e.message), h('button.btn', { onclick: function () { showLogin(); } }, '다시 해 보기'))); });
   }
 
