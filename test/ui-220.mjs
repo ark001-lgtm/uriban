@@ -1,4 +1,4 @@
-// 화면 시험 : 1.12.0 (홈 링크 칸 · 하루 안의 차례 끌기 · 공지와 걷을 것 합치기 · 학생 학부모 홈 차례)
+// 화면 시험 : 1.12.0 (홈 링크 칸 · 하루 안의 차례 끌기 · 공지와 제출함 합치기 · 학생 학부모 홈 차례)
 //   node test/ui-220.mjs <사진 폴더> [링크|차례|펜슬|걷기|학생홈]
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
 import { readyClass, studentLogin, parentCode, withSchool, sha } from './fake-gas.mjs';
@@ -145,10 +145,10 @@ if (!ONLY || ONLY === '펜슬') {   // 아이패드 : 꾹 눌러 끌기 (손가�
 
 if (!ONLY || ONLY === '걷기') {
   const o = make(); const st = S(studentLogin(o.srv, '20301')).token, mom = S(o.srv.call('parent', { code: parentCode(o.srv, '20302') })).token;
-  let p = await open(o.srv, 't', PC, '#home', o.T); await p.waitForSelector('#side a'); check(!(await p.$('#side a[data-k="#collect"]')), '옆 메뉴에서 [걷을 것]이 빠짐');
-  await p.click('#side a[data-k="#n"]'); await p.waitForSelector('.subnav a'); check((await p.$$eval('.subnav a', (x) => x.map((y) => y.textContent.trim()))).join() === '공지 · 가정통신문,걷을 것,알림만 보내기', '공지 · 알림 안에 세 칸');
-  await p.click('.subnav a[href="#collect"]'); await p.waitForSelector('.colnew'); check((await p.getAttribute('#side a[data-k="#n"]', 'aria-current')) === 'page' || !!(await p.$('#side a[data-k="#n"].on')), '걷을 것을 볼 때 메뉴는 [공지 · 알림]');
-  await p.click('button:has-text("공지로 알리고 걷기")'); await p.waitForSelector('form label:has-text("종이로 걷기")'); check(/저절로 들어갑니다/.test(await text(p)), '[종이로 걷기]가 골라진 채 새 공지'); 
+  let p = await open(o.srv, 't', PC, '#home', o.T); await p.waitForSelector('#side a'); check(!(await p.$('#side a[data-k="#collect"]')), '옆 메뉴에서 [제출함]이 빠짐');
+  await p.click('#side a[data-k="#n"]'); await p.waitForSelector('.subnav a'); check((await p.$$eval('.subnav a', (x) => x.map((y) => y.textContent.trim()))).join() === '공지 · 가정통신문,제출함,알림만 보내기', '공지 · 알림 안에 세 칸');
+  await p.click('.subnav a[href="#collect"]'); await p.waitForSelector('.colnew'); check((await p.getAttribute('#side a[data-k="#n"]', 'aria-current')) === 'page' || !!(await p.$('#side a[data-k="#n"].on')), '제출함을 볼 때 메뉴는 [공지 · 알림]');
+  await p.click('button:has-text("공지로 알리고 받기")'); await p.waitForSelector('form label:has-text("종이로 받기")'); check(/저절로 들어갑니다/.test(await text(p)), '[종이로 받기]가 골라진 채 새 공지'); 
   await p.locator('main form input[type=text]').first().fill('개인정보 활용 동의서'); await p.locator('main form textarea').first().fill('서명해서 내 주세요.'); await p.fill('main form input[type=date]', '2027-03-08'); await p.click('label:has-text("알림 안 보내기")'); await shot(p, 'd1-새 공지', true); await p.click('main form button[type=submit]');
   await p.waitForSelector('.hands .qpill'); check((await p.$$('.hands .qpill')).length === 4 && /누가 냈나/.test(await text(p)), '올리면 그 공지에서 바로 낸 사람 표시'); await shot(p, 'd2-공지와 걷기', true);
   await p.click('.hands .qpill:has-text("김하나")'); const col = () => live(o, 't.collects').list[0]; check(await until(() => !!col().done['20301']), '누르면 저장'); check(await until(async () => /저장됨/.test(await text(p))), '저장됨 표시');
@@ -157,14 +157,14 @@ if (!ONLY || ONLY === '걷기') {
   q = await open(o.srv, 's', PHONE, '#home', st); await q.waitForSelector('.shome'); await q.waitForFunction(() => /개인정보/.test(document.querySelector('main').innerText)); check(!(await q.$('#hand')) && /냈음/.test(await text(q)), '낸 학생 : [낼 것]이 없고 냈음'); await end(q, '걷기 학생');
   // 앱에서 답 받는 공지도 함께 모인다
   const n2 = live(o, 't.noticeSave', { notice: { title: '체험학습 참가 여부', target: '전체', ack: '동의', due: '2027-03-09', important: false } }).notice; S(o.srv.call('answer', { id: n2.id, answer: '동의' }, mom));
-  await p.context().close(); p = await open(o.srv, 't', PC, '#collect', o.T); await p.waitForSelector('.colh'); const tx = await text(p); check(/앱에서 답 받는 중/.test(tx) && /1 \/ 4명 답함/.test(tx) && /종이로 걷는 중/.test(tx), '걷을 것 : 앱 답 · 종이를 한곳에서'); await shot(p, 'd4-걷을 것'); 
+  await p.context().close(); p = await open(o.srv, 't', PC, '#collect', o.T); await p.waitForSelector('.colh'); const tx = await text(p); check(/앱에서 답 받는 중/.test(tx) && /1 \/ 4명 답함/.test(tx) && /종이로 받는 중/.test(tx), '제출함 : 앱 답 · 종이를 한곳에서'); await shot(p, 'd4-제출함'); 
   await p.click('a.row:has-text("체험학습 참가 여부")'); await p.waitForSelector('table.t'); check(/누가 답했나/.test(await text(p)), '누르면 누가 답했나');
   // 알림 없이 표만 (예전 방식) · 끝내기 · 공지 보기
   await p.goto(HH + 't/#collect'); await p.click('button:has-text("알림 없이 표만")'); await p.waitForSelector('.mbox input'); await p.locator('.mbox input').first().fill('우유 신청서'); await p.click('.mbox button:has-text("만들기")'); check(await until(() => live(o, 't.collects').list.some((x) => x.title === '우유 신청서' && !x.nid)), '표만 만들기도 그대로'); await p.waitForFunction(() => /^#collect\/./.test(location.hash));   // 만든 것으로 넘어간 다음에
-  await p.goto(HH + 't/#collect/' + live(o, 't.collects').list.find((x) => x.nid).id); await p.waitForSelector('a:has-text("공지 보기")'); check(true, '걷을 것에서 [공지 보기 · 고치기]'); await p.click('button:has-text("끝내기")'); check(await until(() => live(o, 't.collects').list.find((x) => x.nid).closed), '끝내기'); await end(p, '걷기');
+  await p.goto(HH + 't/#collect/' + live(o, 't.collects').list.find((x) => x.nid).id); await p.waitForSelector('a:has-text("공지 보기")'); check(true, '제출함에서 [공지 보기 · 고치기]'); await p.click('button:has-text("끝내기")'); check(await until(() => live(o, 't.collects').list.find((x) => x.nid).closed), '끝내기'); await end(p, '걷기');
   // 예전에 옆 메뉴를 꾸며 둔 사람 · 기능을 끈 사람
-  live(o, 't.settingsSave', { values: { '메뉴 칸': '대화, 걷을 것, 학급 달력' } }); p = await open(o.srv, 't', PC, '#collect', o.T); await p.waitForSelector('.colnew'); check(!!(await p.$('#side a[data-k="#n"]')), '예전 메뉴 설정의 [걷을 것]은 [공지 · 알림]으로'); await end(p, '걷기 메뉴');
-  live(o, 't.settingsSave', { values: { '메뉴 칸': '', '숨긴 기능': '걷을 것' } }); p = await open(o.srv, 't', PC, '#n', o.T); await p.waitForSelector('main form'); check(!(await p.$('.subnav a[href="#collect"]')) && !/종이로 걷기/.test(await text(p)), '걷을 것을 숨기면 칸과 [종이로 걷기]도 없음'); await end(p, '걷기 숨김');
+  live(o, 't.settingsSave', { values: { '메뉴 칸': '대화, 걷을 것, 학급 달력' } }); p = await open(o.srv, 't', PC, '#collect', o.T); await p.waitForSelector('.colnew'); check(!!(await p.$('#side a[data-k="#n"]')), '예전 메뉴 설정의 [제출함]은 [공지 · 알림]으로'); await end(p, '걷기 메뉴');
+  live(o, 't.settingsSave', { values: { '메뉴 칸': '', '숨긴 기능': '걷을 것' } }); p = await open(o.srv, 't', PC, '#n', o.T); await p.waitForSelector('main form'); check(!(await p.$('.subnav a[href="#collect"]')) && !/종이로 받기/.test(await text(p)), '제출함을 숨기면 칸과 [종이로 받기]도 없음'); await end(p, '걷기 숨김');
   // 폰
   live(o, 't.settingsSave', { values: { '숨긴 기능': '' } }); p = await open(o.srv, 't', PHONE, '#collect', o.T); await p.waitForSelector('.colnew'); await shot(p, 'd5-폰'); await end(p, '걷기 폰');
 }

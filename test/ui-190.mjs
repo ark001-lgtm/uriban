@@ -1,4 +1,4 @@
-// 화면 시험 : 1.9.0 (공지 대상 고르기 · 상담 기록 · 한 명 모아 보기 · 걷을 것 · 대화 빨간 점 · 낼 것 · 수업 공지 · 새 학년)
+// 화면 시험 : 1.9.0 (공지 대상 고르기 · 상담 기록 · 한 명 모아 보기 · 제출함 · 대화 빨간 점 · 낼 것 · 수업 공지 · 새 학년)
 //   node test/ui-190.mjs <사진 폴더> [공지|상담|모아|걷기|학생|수업|새학년]
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
 import { readyClass, studentLogin, parentCode, withSchool, sha, clientHash } from './fake-gas.mjs';
@@ -132,7 +132,7 @@ if (!ONLY || ONLY === '모아') {
 
 if (!ONLY || ONLY === '걷기') {
   const o = full(); const p = await open(o.srv, 't', PC, '#home', o.T); await p.waitForSelector('a.row[href="#collect"]');
-  check(/현장체험학습 동의서/.test(await text(p, 'a.row[href="#collect"]')), '홈 [오늘의 업무]에 걷을 것'); await shot(p, 'd0-홈-걷을것-PC');
+  check(/현장체험학습 동의서/.test(await text(p, 'a.row[href="#collect"]')), '홈 [오늘의 업무]에 제출함'); await shot(p, 'd0-홈-제출함-PC');
   await p.click('#side a[data-k="#n"]'); await p.click('.subnav a[href="#collect"]'); await p.waitForSelector('.hands .qpill');
   const sids = live(o, 't.students').list.map((s) => s.name);
   let calls = 0; p.on('request', (r) => { if (/collectMark/.test(r.postData() || '')) calls++; });
@@ -140,20 +140,20 @@ if (!ONLY || ONLY === '걷기') {
   check((await p.$$('.hands .qpill.on')).length === 2, '이름을 누르면 바로 냄으로');
   await p.click('label:has-text("해당 없는 사람")'); await p.click('.hands .qpill:has-text("' + sids[2] + '")');
   check(await until(() => { const c = live(o, 't.collects').list.find((x) => /동의서/.test(x.title)); return Object.keys(c.done).length === 2 && Object.keys(c.skip).length === 1; }), '모아서 저장 (서버에 2명 냄 · 1명 해당 없음)');
-  check(calls <= 2, '누를 때마다 보내지 않고 모아 보냄 (' + calls + '번)'); await until(async () => /저장됨/.test(await text(p, '.saved'))); await shot(p, 'd1-걷을것-PC');
+  check(calls <= 2, '누를 때마다 보내지 않고 모아 보냄 (' + calls + '번)'); await until(async () => /저장됨/.test(await text(p, '.saved'))); await shot(p, 'd1-제출함-PC');
   // 누르자마자 다른 화면으로 가도 저장된다
   await p.click('label:has-text("낸 사람")'); await p.click('.hands .qpill:has-text("' + sids[1] + '")'); await p.click('#side a[data-k="#home"]');
   check(await until(() => Object.keys(live(o, 't.collects').list.find((x) => /동의서/.test(x.title)).done).length === 1), '표시하고 바로 다른 화면으로 가도 저장됨');
   await p.click('#side a[data-k="#n"]'); await p.click('.subnav a[href="#collect"]'); await p.waitForSelector('.hands .qpill'); await p.click('button:has-text("명에게 알림 보내기")'); check(/한 번 더/.test(await text(p, '.ringbox .btn')), '알림은 한 번 더 눌러야');
-  await p.click('button:has-text("한 번 더 누르면")'); check(await until(async () => /알림을 켜지 않은 사람/.test(await text(p, '.ringbox'))), '안 낸 사람에게만 · 알림을 켜지 않은 사람도 알려 줌'); await shot(p, 'd2-걷을것-알림-PC');
+  await p.click('button:has-text("한 번 더 누르면")'); check(await until(async () => /알림을 켜지 않은 사람/.test(await text(p, '.ringbox'))), '안 낸 사람에게만 · 알림을 켜지 않은 사람도 알려 줌'); await shot(p, 'd2-제출함-알림-PC');
   await p.click('button:has-text("알림 없이 표만")'); await p.waitForSelector('.modal form'); await p.fill('.modal input[type=text]', '우유 신청서'); await p.click('.modal label:has-text("과목별 학생")'); await p.click('.modal .subjp .qpill:has-text("통합과학")'); await p.click('.modal .switch'); await shot(p, 'd3-새로걷기-PC');
   await p.click('.modal button[type=submit]'); check(await until(async () => /우유 신청서/.test(await text(p, '.colcols > :last-child h2'))), '알림 없이 표만 → 바로 표시할 수 있게');
   const mk = live(o, 't.collects').list.find((x) => x.title === '우유 신청서'); check(mk.target === '수업:통합과학' && mk.share, '과목 · 보이기');
   await p.click('.colcols > :last-child button:has-text("끝내기")'); check(await until(() => live(o, 't.collects').list.find((x) => x.title === '우유 신청서').closed), '끝내기 (자료는 남음)');
   await p.click('a[href="#collect/docs"]'); await p.waitForSelector('button:has-text("필요 없음")'); await shot(p, 'd4-출결서류-PC'); await p.click('.colcols > :last-child button:has-text("제출")');
-  check(await until(() => live(o, 't.collects').docs.length === 0), '출결 서류 : 여기서 바로 제출로'); await end(p, '걷을 것');
-  for (const [s, w] of [[IPAD, '아이패드'], [PHONE, '폰']]) { const q = await open(o.srv, 't', s, '#collect', o.T); await q.waitForSelector('.collist .row'); await shot(q, 'd5-걷을것-' + w); if (s === PHONE) { await q.click('.collist .row[href^="#collect/"]'); await q.waitForSelector('.hands .qpill'); await shot(q, 'd6-걷을것-표시-폰'); } await end(q, '걷을 것 ' + w); }
-  const f = await open(o.srv, 't', PC, '#settings/feat', o.T); await f.waitForSelector('.switch[aria-label="걷을 것"]'); await f.click('.switch[aria-label="걷을 것"]'); await f.waitForTimeout(400); await f.click('#side a[data-k="#n"]'); await f.waitForSelector('main form'); check(await until(async () => !(await f.$('.subnav a[href="#collect"]'))), '기능을 끄면 [공지 · 알림]에서 빠짐'); await end(f, '걷을 것 끄기');
+  check(await until(() => live(o, 't.collects').docs.length === 0), '출결 서류 : 여기서 바로 제출로'); await end(p, '제출함');
+  for (const [s, w] of [[IPAD, '아이패드'], [PHONE, '폰']]) { const q = await open(o.srv, 't', s, '#collect', o.T); await q.waitForSelector('.collist .row'); await shot(q, 'd5-제출함-' + w); if (s === PHONE) { await q.click('.collist .row[href^="#collect/"]'); await q.waitForSelector('.hands .qpill'); await shot(q, 'd6-제출함-표시-폰'); } await end(q, '제출함 ' + w); }
+  const f = await open(o.srv, 't', PC, '#settings/feat', o.T); await f.waitForSelector('.switch[aria-label="제출함"]'); await f.click('.switch[aria-label="제출함"]'); await f.waitForTimeout(400); await f.click('#side a[data-k="#n"]'); await f.waitForSelector('main form'); check(await until(async () => !(await f.$('.subnav a[href="#collect"]'))), '기능을 끄면 [공지 · 알림]에서 빠짐'); await end(f, '제출함 끄기');
 }
 
 if (!ONLY || ONLY === '학생') {

@@ -1,8 +1,9 @@
 /*
  * 수업 자료 (2026-12-23 선생님 요청 : 수업 자료 웹앱을 우리 반 앱에 합치기)
- *  · 수업 화면과 시뮬레이션은 같은 깃허브 주소의 /class/ 에 있다 (ark001-lgtm/class). 목록은 거기 list.json 을 읽는다.
+ *  · 수업 화면은 같은 깃허브 주소의 /class/ 에 있다 (ark001-lgtm/class). 목록은 거기 list.json 을 읽는다.
  *  · 목록은 앱 화면 모양대로 그리고, 누르면 앱을 떠나지 않고 전체 화면으로 덮어 연다. 닫으면 보던 목록 그대로.
- *  · 주소 : #lessons/<과목>  ·  #lessons/<과목>/<소단원>  ·  #lessons/<과목>/<소단원>/s0 (시뮬레이션)
+ *  · 주소 : #lessons/<과목>  ·  #lessons/<과목>/<소단원>
+ *  · 따로 있던 시뮬레이션은 없앴다 (2026-12-28 선생님 요청 : 수업 화면 안에 녹임). 예전 주소(…/s0)는 그 소단원의 수업 화면으로
  *  · 개인 정보는 하나도 오가지 않는다 (수업 화면은 누구인지 모른다).
  */
 (function () {
@@ -27,20 +28,16 @@
     var mineOf = function (s) { return m.indexOf(squash(s.name)) >= 0; };
     return { list: d.subjects.filter(mineOf).concat(d.subjects.filter(function (s) { return !mineOf(s); })), mine: d.subjects.filter(mineOf) };
   }
-  function href(sub, l, sim) { return '#lessons/' + sub.id + '/' + l.id + (sim === undefined ? '' : '/s' + sim); }
+  function href(sub, l) { return '#lessons/' + sub.id + '/' + l.id; }
   function lessonRow(sub, l) {
     var name = [h('span.lno', l.no), h('span.ltt', l.title)];
-    return h('li.lsn', { 'data-id': l.id },
-      l.href ? h('a.lgo', { href: href(sub, l) }, name) : h('span.lgo.off', name),
-      h('span.lacts', (l.sims || []).map(function (x, i) {
-        return h('a.btn.small.gray', { href: href(sub, l, i), title: x.label + ' 시뮬레이션' }, UB.icl('flask', l.sims.length > 1 ? x.label : '시뮬레이션'));
-      })));
+    return h('li.lsn', { 'data-id': l.id }, l.href ? h('a.lgo', { href: href(sub, l) }, name) : h('span.lgo.off', name));
   }
   function units(subs, q) {
     var out = [];
     subs.forEach(function (sub) {
       sub.units.forEach(function (u) {
-        var ls = u.lessons.filter(function (l) { return !q || squash([sub.name, u.name, l.no, l.title].concat((l.sims || []).map(function (x) { return x.label; })).join(' ')).indexOf(q) >= 0; });
+        var ls = u.lessons.filter(function (l) { return !q || squash([sub.name, u.name, l.no, l.title].join(' ')).indexOf(q) >= 0; });
         if (ls.length) out.push(h('div.card.lunit', h('div.head', h('h2', u.name), h('span.small', q ? sub.name : ls.length + '개')), h('ul.list', ls.map(function (l) { return lessonRow(sub, l); }))));
       });
     });
@@ -51,11 +48,11 @@
    */
   function view(o) {
     var want = o.parts[1] || '';
-    if (o.parts[2]) {   // 수업 화면 · 시뮬레이션 열기
+    if (o.parts[2]) {   // 수업 화면 열기
       var main = document.getElementById('main');
       viaList = !!main.querySelector('.lessons[data-sub="' + want + '"]') || !!main.querySelector('.lessons.finding');
       if (!viaList) draw(want);
-      return openAt(want, o.parts[2], o.parts[3]);
+      return openAt(want, o.parts[2]);
     }
     close();
     var here = document.querySelector('#main .lessons');
@@ -71,9 +68,9 @@
         var cur = find(first) || (ord.mine.length ? ord.mine.filter(function (s) { return s.id === last; })[0] || ord.mine[0] : find(last)) || subs[0];
         if (!cur) return o.page(h('div.card', h('p.empty', '아직 수업 자료가 없습니다')));
         var wrap = h('div.lessons', { 'data-sub': cur.id }), body = h('div.lgrid'), note = h('p.small');
-        var tabs = h('div.seg.lsubs', { role: 'radiogroup', 'aria-label': '과목' }, subs.map(function (s) {
-          return h('label', h('input', { type: 'radio', name: 'lsub', checked: s === cur, onchange: function () { input.value = query = ''; pick(s); } }), s.name);
-        }));
+        // 과목은 설정처럼 왼쪽 메뉴로 (2026-12-24 선생님 요청). 휴대폰은 위에 한 줄
+        var tabs = UB.subnav('과목', subs.map(function (s) { return ['#lessons/' + s.id, 'book', s.name]; }), '#lessons/' + cur.id), links = tabs.querySelectorAll('a');
+        Array.prototype.forEach.call(links, function (a, i) { a.addEventListener('click', function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); input.value = query = ''; pick(subs[i]); }); });
         var input = h('input.lfind', { type: 'search', placeholder: '소단원 찾기 (예 : 축전기)', 'aria-label': '소단원 찾기', autocomplete: 'off', value: query });
         var fill = function () {
           var q = squash(query), list = units(q ? subs : [cur], q);
@@ -85,14 +82,14 @@
         };
         var pick = function (s) {
           cur = s; wrap.setAttribute('data-sub', s.id);
+          Array.prototype.forEach.call(links, function (a, i) { var on = subs[i] === s; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
           try { localStorage.setItem(LAST, s.id); } catch (e) { /* 다음에 처음 과목부터 */ }
           try { history.replaceState(null, '', '#lessons/' + s.id); } catch (e) { /* 주소만 그대로 */ }
           fill();
         };
         input.addEventListener('input', function (e) { if (!e.isComposing) { query = input.value; fill(); } });
         input.addEventListener('compositionend', function () { query = input.value; fill(); });
-        wrap.appendChild(h('div.card.lbar', tabs, input, note));
-        wrap.appendChild(body);
+        wrap.appendChild(h('div.setwrap.subwrap', h('div.card.setcard', tabs), h('div.setpane.subpane', h('div.card.lbar', input, note), body)));
         fill();
         o.page(o.top || null, wrap, o.note ? h('p.small', o.note) : null);
       });
@@ -100,22 +97,22 @@
   }
 
   /** 전체 화면으로 덮어 열기 */
-  function openAt(subId, id, sim) {
-    var key = [subId, id, sim || ''].join('/');
+  function openAt(subId, id) {
+    var key = subId + '/' + id;
     if (box && at === key) return;
     load(function (d) {
       if (at === key && box) return;
       var sub = d && d.subjects.filter(function (s) { return s.id === subId; })[0], l = null;
       if (sub) sub.units.forEach(function (u) { u.lessons.forEach(function (x) { if (x.id === id) l = x; }); });
-      var s = sim ? l && l.sims[+sim.slice(1)] : null, url = s ? s.href : l && !sim ? l.href : '';
+      var url = l ? l.href : '';
       if (!url) { if (!d) return; UB.toast('없는 수업 화면입니다', true); location.replace('#lessons'); return; }
       close();
       at = key;
-      remember(subId + '/' + id);
+      remember(key);
       // 화면 밝기는 앱에서 고른 것을 따른다 (같은 기기 저장소를 쓴다)
       try { var t = UB.theme.get(); if (t === 'system') localStorage.removeItem('suup-theme'); else localStorage.setItem('suup-theme', t); } catch (e) { /* 기기 밝기대로 */ }
       var x = h('button.lclose', { type: 'button', onclick: leave }, UB.icon('x'), '닫기');
-      frame = h('iframe', { name: 'suup', title: l.title + (s ? ' 시뮬레이션' : ' 수업 화면'), allow: 'fullscreen', src: BASE + url });
+      frame = h('iframe', { name: 'suup', title: l.title + ' 수업 화면', allow: 'fullscreen', src: BASE + url });
       frame.addEventListener('load', function () {
         // 다 열렸으면 닫기 단추는 치운다 (수업 화면 안에 [목록]이 있다). 못 열었으면 남겨 둔다
         try { x.hidden = !!frame.contentDocument.querySelector('[data-suup-list]'); frame.contentWindow.focus(); } catch (e) { x.hidden = false; }

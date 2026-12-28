@@ -914,7 +914,7 @@ body.sizing, body.sizing * { -webkit-user-select: none !important; user-select: 
 @media (min-width: 1024px) { .lookcols { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
 @media (max-width: 767px) { .pvwrap { max-height: 56vh; overflow: auto; } }
 
-/* ── 받는 사람 고르기 · 상담 기록 · 모아 보기 · 걷을 것 (2026-12-22) ── */
+/* ── 받는 사람 고르기 · 상담 기록 · 모아 보기 · 제출함 (2026-12-22) ── */
 .whobox { margin: 4px 0 10px; padding: 4px 14px 12px; border-radius: var(--r-input); background: var(--soft); }
 .whobox .small { margin: 8px 0 0; }
 .pickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 0 4px; }
@@ -980,7 +980,6 @@ div.rec { padding: 12px 0; }
 }
 
 /* 수업 자료 : 과목 고르기 · 단원 카드 · 전체 화면으로 덮는 칸 (2026-12-23) */
-.lbar .seg { margin: 0 0 10px; }
 .lbar .lfind { width: 100%; max-width: 420px; }
 .lbar p.small { margin: 8px 0 0; }
 .lgrid { display: grid; gap: 16px; }
@@ -994,7 +993,6 @@ a.lgo:hover { background: var(--soft); }
 .lno { flex: none; min-width: 40px; color: var(--main); font-weight: 700; font-variant-numeric: tabular-nums; }
 .lgo.off .lno { color: var(--muted); }
 .ltt { word-break: keep-all; }
-.lacts { display: flex; flex-wrap: wrap; gap: 6px; }
 @media (min-width: 1024px) {
   .lgrid { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); align-items: start; }
   main:has(> .lessons) { max-width: 1560px; }
@@ -1066,7 +1064,7 @@ body.lessonopen { overflow: hidden; }
 /* 달력 칸 안에서 끌 때 들어갈 자리 */
 .cal7 .it.ins-b { box-shadow: 0 -3px 0 0 var(--main); }
 .cal7 .it.ins-a { box-shadow: 0 3px 0 0 var(--main); }
-/* 공지 · 알림 안의 걷을 것 */
+/* 공지 · 알림 안의 제출함 */
 .colnew { margin: 0 0 6px; }
 .colh { font-size: 14.5px; color: var(--sub); margin: 14px 0 2px; }
 .readbox { margin-top: 12px; }

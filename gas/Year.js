@@ -45,7 +45,7 @@ function cleanLabel_(v) { return str_(v, 40).replace(/[\\\/:*?"<>|]/g, ' ').trim
 function sheetUrl_(id) { return 'https://docs.google.com/spreadsheets/d/' + id + '/edit'; }
 function bookCounts_() {
   var n = function (k) { return rows_(k).length; };
-  return [['학생', roster_().length + left_().length], ['출결', n('attendance')], ['상담 기록', tCrecs_().total], ['대화', n('chat')], ['공지', n('notices')], ['걷을 것', n('collects')]];
+  return [['학생', roster_().length + left_().length], ['출결', n('attendance')], ['상담 기록', tCrecs_().total], ['대화', n('chat')], ['공지', n('notices')], ['제출함', n('collects')]];
 }
 function tYear_() {
   return {

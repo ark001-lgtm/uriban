@@ -64,27 +64,33 @@ if (!ONLY || ONLY === '선생님') {
   const o = make(); const p = await open(o.srv, 't', PC, '#home', o.T); await withClass(p); await p.waitForSelector('#side a[data-k="#lessons"]');
   const side = await p.$$eval('#side a', (l) => l.map((x) => x.textContent.trim())); check(side.indexOf('수업 자료') === side.indexOf('학업 관리') - 1, '메뉴 : 교과 업무 맨 앞에 [수업 자료]');
   await p.click('#side a[data-k="#lessons"]'); await p.waitForSelector('.lsn'); check(await p.$eval('#side a[data-k="#lessons"]', (x) => x.classList.contains('on')), '메뉴에 지금 자리 표시');
-  const subs = await p.$$eval('.lsubs label', (l) => l.map((x) => x.textContent)); check(subs.length >= 3, '과목 ' + subs.join(' · '));
-  await p.click('.lsubs label:has-text("역학과 에너지")'); check(await until(async () => (await p.evaluate(() => location.hash)) === '#lessons/mechanics-energy'), '과목을 고르면 주소도 그 과목'); await shot(p, 'l1-선생님-목록-PC');
+  const subs = await p.$$eval('.lessons .subnav a', (l) => l.map((x) => x.textContent)); check(subs.length >= 3, '과목 ' + subs.join(' · '));
+  await p.click('.lessons .subnav a:has-text("역학과 에너지")'); check(await until(async () => (await p.evaluate(() => location.hash)) === '#lessons/mechanics-energy'), '과목을 고르면 주소도 그 과목'); await shot(p, 'l1-선생님-목록-PC');
   await p.evaluate(() => scrollTo(0, 300)); const y0 = await p.evaluate(() => scrollY);
   await p.click('.lsn[data-id="2-3"] a.lgo'); let f = await inLesson(p); await p.waitForTimeout(700);
   check(await until(() => p.$eval('.lclose', (x) => x.hidden)), '수업 화면이 열리면 바깥 닫기 단추는 없음 (안에 [목록])'); check(await footOk(p), '아래 띠 : 도구 · 쪽 번호 · 제목이 겹치지 않음'); await shot(p, 'l2-선생님-수업화면-PC');
   await f.click('[data-suup-list]'); check(await gone(p), '[목록] → 닫힘'); check((await p.evaluate(() => location.hash)) === '#lessons/mechanics-energy' && Math.abs((await p.evaluate(() => scrollY)) - y0) < 4, '보던 자리 그대로');
-  await p.click('.lsn[data-id="2-3"] .lacts a'); f = await inLesson(p); check(/sim/.test(f.url()), '시뮬레이션도 같은 방법으로'); await p.waitForTimeout(700); await shot(p, 'l3-선생님-시뮬-PC');
+  check(!/시뮬/.test(await text(p)), '시뮬레이션 단추는 없음'); await go(p, '#lessons/mechanics-energy/2-3/s0'); f = await inLesson(p); check(/lesson/.test(f.url()) && !/sim/.test(f.url()), '예전 시뮬레이션 주소는 그 소단원의 수업 화면으로');
   await p.goBack(); check(await gone(p), '뒤로 가기로도 닫힘');
-  await p.click('.lsn[data-id="1-1"] a.lgo'); await inLesson(p); await p.keyboard.press('Escape'); check(await gone(p), 'Esc 로도 닫힘');
+  await p.click('.lsn[data-id="1-1"] a.lgo'); f = await inLesson(p); await p.waitForTimeout(700);
+  // PC : 마우스로 끌어서 쪽 넘기기 (앱 안에서 열었을 때도)
+  const nth = () => f.evaluate(() => (document.body.innerText.match(/(\d+)\s*\/\s*(\d+)/) || [])[1]);
+  const pull = async (y1, y2) => { await p.mouse.move(1400, y1); await p.mouse.down(); await p.mouse.move(1400, (y1 + y2) / 2, { steps: 5 }); await p.mouse.move(1400, y2, { steps: 5 }); await p.mouse.up(); };
+  const n0 = await nth(); await pull(800, 300); check(n0 === '1' && await until(async () => (await nth()) === '2'), '마우스로 위로 끌면 다음 쪽 (' + n0 + ' → ' + (await nth()) + ')');
+  await p.waitForTimeout(700); await pull(300, 800); check(await until(async () => (await nth()) === '1'), '아래로 끌면 앞 쪽'); await p.waitForTimeout(500);
+  await p.keyboard.press('Escape'); check(await gone(p), 'Esc 로도 닫힘');
   await p.fill('.lfind', '열효율'); check(await until(async () => (await p.$$('.lsn')).length >= 2), '찾기는 모든 과목에서'); await shot(p, 'l4-선생님-찾기-PC');
   await p.click('.lsn a.lgo'); f = await inLesson(p); await f.click('[data-suup-list]'); await gone(p); check((await p.inputValue('.lfind')) === '열효율', '닫으면 찾던 말 그대로');
   await p.keyboard.press('Control+k'); await p.waitForSelector('#finder input'); await p.fill('#finder input', '단진동'); await p.waitForSelector('#finder a.row:has-text("단진동")'); await p.click('#finder a.row:has-text("단진동")'); await inLesson(p); check(true, '찾기(Ctrl+K)에서도 바로 열기');
   await p.keyboard.press('Escape'); check(await gone(p), '바로 연 것도 닫힘'); await p.waitForSelector('.lsn'); check((await p.evaluate(() => location.hash)).startsWith('#lessons/mechanics-energy'), '그 과목 목록으로');
   await go(p, '#lessons/none/9-9'); check(await until(async () => /없는 수업/.test(await text(p, '#toast'))), '없는 주소는 알려 줌'); await p.waitForSelector('.lsn'); check(!(await p.$('#lessonbox')), '빈 화면이 남지 않음');
   await end(p, '선생님 PC');
-  const q = await open(o.srv, 't', IPAD, '#home', o.T); await withClass(q); await go(q, '#lessons'); await q.waitForSelector('.lsn'); await shot(q, 'l5-선생님-아이패드'); await q.click('.lsubs label:has-text("역학과 에너지")'); await q.click('.lsn[data-id="3-1"] a.lgo'); await inLesson(q); await q.waitForTimeout(700); check(await footOk(q), '아이패드 아래 띠도 겹치지 않음'); await shot(q, 'l6-선생님-수업화면-아이패드'); await end(q, '선생님 아이패드');
+  const q = await open(o.srv, 't', IPAD, '#home', o.T); await withClass(q); await go(q, '#lessons'); await q.waitForSelector('.lsn'); await shot(q, 'l5-선생님-아이패드'); await q.click('.lessons .subnav a:has-text("역학과 에너지")'); await q.click('.lsn[data-id="3-1"] a.lgo'); await inLesson(q); await q.waitForTimeout(700); check(await footOk(q), '아이패드 아래 띠도 겹치지 않음'); await shot(q, 'l6-선생님-수업화면-아이패드'); await end(q, '선생님 아이패드');
 }
 if (!ONLY || ONLY === '학생') {
   const o = make(); const p = await open(o.srv, 's', PHONE, '#home', S(studentLogin(o.srv, '20301')).token); await withClass(p); await p.waitForSelector('a.row[href="#lessons"]'); await shot(p, 'm1-학생-홈-폰');
-  await p.click('a.row[href="#lessons"]'); await p.waitForSelector('.lsn'); console.log('  과목 차례 : ' + (await p.$$eval('.lsubs label', (l) => l.map((x) => x.textContent).join(' · ')))); await shot(p, 'm2-학생-목록-폰');
-  await p.click('.lsubs label:has-text("역학과 에너지")'); await p.click('.lsn[data-id="1-2"] a.lgo'); await inLesson(p); await p.waitForTimeout(700); await shot(p, 'm3-학생-수업화면-폰'); check(await p.isVisible('.lclose'), '세로 휴대폰 : 큰 닫기 단추'); await p.click('.lclose'); check(await gone(p), '닫기 단추로 닫힘'); await p.click('.lsn[data-id="1-2"] a.lgo'); await inLesson(p); await p.goBack(); check(await gone(p), '뒤로 가기로 닫힘');
+  await p.click('a.row[href="#lessons"]'); await p.waitForSelector('.lsn'); console.log('  과목 차례 : ' + (await p.$$eval('.lessons .subnav a', (l) => l.map((x) => x.textContent).join(' · ')))); await shot(p, 'm2-학생-목록-폰');
+  await p.click('.lessons .subnav a:has-text("역학과 에너지")'); await p.click('.lsn[data-id="1-2"] a.lgo'); await inLesson(p); await p.waitForTimeout(700); await shot(p, 'm3-학생-수업화면-폰'); check(await p.isVisible('.lclose'), '세로 휴대폰 : 큰 닫기 단추'); await p.click('.lclose'); check(await gone(p), '닫기 단추로 닫힘'); await p.click('.lsn[data-id="1-2"] a.lgo'); await inLesson(p); await p.goBack(); check(await gone(p), '뒤로 가기로 닫힘');
   await go(p, '#more'); await p.waitForSelector('a.row[href="#lessons"]'); check(true, '[전체]에도 있음'); await end(p, '학생 폰');
   const k = await open(o.srv, 's', PHONE, '#home', kTok(o, '10101', 'k-pass-123')); await withClass(k); await k.waitForSelector('a.row[href="#lessons"]'); await shot(k, 'm4-수업학생-홈-폰'); await k.click('a.row[href="#lessons"]'); await k.waitForSelector('.lsn'); check(true, '수업만 듣는 학생도 봄'); await end(k, '수업 학생');
 }

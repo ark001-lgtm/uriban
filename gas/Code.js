@@ -7,11 +7,11 @@
  *  · 비밀 값(서명 열쇠 · 알림 열쇠 · 비밀번호 잠근 값 · OTP 키)은 스크립트 속성에만 둔다. 시트에는 두지 않는다.
  *
  *  파일 : Code.js(입구 · 공통) · Data.js(시트) · Auth.js(로그인) · Room.js(학급 기능) · Teacher.js(선생님 기능) · School.js(교과 앱 잇기)
- *         Class.js(1:1 대화 · 출결 신청 · 상담 예약 · 학급 달력 지정인) · Care.js(상담 기록 · 한 명 모아 보기 · 걷을 것) · Year.js(새 학기 · 새 학년 준비) · Past.js(지난 학기 열어 보기)
+ *         Class.js(1:1 대화 · 출결 신청 · 상담 예약 · 학급 달력 지정인) · Care.js(상담 기록 · 한 명 모아 보기 · 제출함) · Year.js(새 학기 · 새 학년 준비) · Past.js(지난 학기 열어 보기)
  *         Notify.js(휴대폰 알림) · Push.js(알림 서명) · Seats.js(자리 바꾸기) · Neis.js(나이스 학사일정 · 급식)
  *  주의 : Apps Script 는 0n 같은 BigInt 글자, ?. · ?? · ** 를 쓰지 않는다 (시험으로 막아 둠).
  */
-var VERSION = '1.14.1';
+var VERSION = '1.15.0';
 var SHELL_URL = 'https://ark001-lgtm.github.io/uriban/';
 var PARENT_URL = SHELL_URL + 'p/';   // 학부모 앱 (2026-12-24 선생님 요청 : 학생과 주소를 따로)
 var TZ = 'Asia/Seoul';

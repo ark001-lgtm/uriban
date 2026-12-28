@@ -262,6 +262,7 @@
       title.textContent = r.app; cls.textContent = [r.cls, r.teacher].filter(Boolean).join(' · '); $('appname').textContent = r.app;
     }).catch(function () {});
     page(h('div.login', h('img.logo', { src: 'icons/icon-192.png', alt: '' }), title, P ? h('p.cls', h('b', '학부모')) : null, cls, card(null, null, err, P ? pForm : sForm)), UB.installCard());
+    if (P) UB.formKeys(pForm, [code], { button: pBtn }); else UB.formKeys(sForm, [sid, pw], { button: sBtn });
   }
 
   function parentLogin(code, fromForm) {
@@ -413,7 +414,7 @@
     c.count = function (n) { tiles.forEach(function (t) { if (t.id === 'att') { t.s.textContent = attWord(n); t.b.classList.toggle('has', !!n); } }); };
     return c;
   }
-  /** 낼 것 : 선생님이 걷고 있는데 아직 안 낸 것 (없으면 칸도 없다) */
+  /** 낼 것 : 선생님이 받고 있는데 아직 안 낸 것 (없으면 칸도 없다) */
   function handCard(list) {
     if (!list || !list.length) return null;
     var c = card('낼 것', h('span.tag.yel', list.length + '개'), h('ul.list', list.map(function (x) {
@@ -474,7 +475,7 @@
   function subjectsCard(title) {
     var list = (me && me.subjects) || [];
     var mine = !off('lesson') && (me.lessons || []).length ? me.lessons : null;   // 수업 자료 : 듣는 과목이 있을 때만 홈에 (없어도 [전체]에는 있다)
-    var row = mine || (me.role === 'k' && !off('lesson')) ? h('ul.list', h('li', h('a.row', { href: '#lessons' }, h('span.mic', UB.icon('screen')), h('div.t', h('b', '수업 자료'), h('span.small', '수업 화면 · 시뮬레이션 다시 보기')))) ) : null;
+    var row = mine || (me.role === 'k' && !off('lesson')) ? h('ul.list', h('li', h('a.row', { href: '#lessons' }, h('span.mic', UB.icon('screen')), h('div.t', h('b', '수업 자료'), h('span.small', '수업 때 쓴 화면 다시 보기')))) ) : null;
     if (!list.length) return row ? card(title || '수업', null, row) : null;
     var slot = h('div.subjslot');
     return card(title || (row ? '수업' : '수업 (학업 관리 · 수행평가)'), null, row,
@@ -941,7 +942,7 @@
     return { el: el, take: take };
   }
 
-  /* ───────── 수업 자료 (수업 화면 · 시뮬레이션) ───────── */
+  /* ───────── 수업 자료 (수업 때 쓴 화면) ───────── */
 
   function lessons() {
     var hash = (location.hash || '').slice(1).split('/');
@@ -954,7 +955,7 @@
     var out = UB.view ? null : h('button.btn.danger.wide', { onclick: function (e) { logout(e.currentTarget); } }, '로그아웃');
     var item = function (href, icon, text, sub) { return h('li', h('a.row', { href: href }, h('span.mic', UB.icon(icon)), h('div.t', h('b', text), sub ? h('span.small', sub) : null))); };
     if (me.role === 'k') {
-      return page(card(null, null, h('ul.list', item('#home', 'book', '내 수업'), off('lesson') ? null : item('#lessons', 'screen', '수업 자료', '수업 화면 · 시뮬레이션'), me.contact ? item('#alerts', 'bell', '알림') : null, item('#pw', 'lock', '비밀번호 바꾸기'))),
+      return page(card(null, null, h('ul.list', item('#home', 'book', '내 수업'), off('lesson') ? null : item('#lessons', 'screen', '수업 자료', '수업 때 쓴 화면'), me.contact ? item('#alerts', 'bell', '알림') : null, item('#pw', 'lock', '비밀번호 바꾸기'))),
         card('화면 밝기', null, UB.theme.picker()), UB.installCard(),
         card(null, null, h('p.small', '수업 학생 · ', me.sid, ' ', me.name), out));
     }
@@ -962,7 +963,7 @@
     page(card(null, null, h('ul.list',
       !off('att') ? item('#att', 'att', (me.att ? '출결 알리기 · ' : '') + (s ? '내 출결' : '우리 아이 출결'), me.att ? '오늘 · 내일 결석 · 지각 · 조퇴 · 결과' : null) : null,
       me.counsel ? item('#counsel', 'clock', '상담 예약') : null,
-      s && !off('lesson') ? item('#lessons', 'screen', '수업 자료', '수업 화면 · 시뮬레이션') : null,
+      s && !off('lesson') ? item('#lessons', 'screen', '수업 자료', '수업 때 쓴 화면') : null,
       UB.view ? null : item('#alerts', 'bell', '알림'),
       s && !UB.view ? item('#pw', 'lock', '비밀번호 바꾸기') : null)),
     card('화면 밝기', null, UB.theme.picker()),

@@ -1,9 +1,9 @@
 /**
- * Care.js — 상담 기록 · 학생 한 명 모아 보기 · 걷을 것 (2026-12-22 선생님 요청)
+ * Care.js — 상담 기록 · 학생 한 명 모아 보기 · 제출함 (2026-12-22 선생님 요청)
  *  · 상담 기록 : 예약과 상관없이 선생님이 학생 · 학부모와 이야기한 것을 적는다. 선생님만 본다 (학생 · 학부모 기능에서는 읽는 길이 없다).
  *    예약한 상담에 적은 기록(상담 탭의 메모)도 같은 목록에 함께 보인다. 예약을 풀거나 시간을 지우면 그 메모는 상담 기록으로 옮겨 남긴다.
- *  · 한 명 모아 보기 : 한 학생의 출결 · 상담 · 대화 · 걷을 것 · 답 안 한 공지를 한 번에. 대화는 읽음으로 하지 않는다.
- *  · 걷을 것 : 동의서 · 신청서를 누가 냈는지 표시하고, 안 낸 사람에게만 알림. 출결의 서류 '미제출'도 여기서 챙긴다.
+ *  · 한 명 모아 보기 : 한 학생의 출결 · 상담 · 대화 · 제출물 · 답 안 한 공지를 한 번에. 대화는 읽음으로 하지 않는다.
+ *  · 제출함 (12-24 까지의 이름은 걷을 것) : 동의서 · 신청서를 누가 냈는지 표시하고, 안 낸 사람에게만 알림. 출결의 서류 '미제출'도 여기서 챙긴다.
  */
 
 /* ───────── 상담 기록 ───────── */
@@ -104,7 +104,7 @@ function tOne_(req) {
   return out;
 }
 
-/* ───────── 걷을 것 ───────── */
+/* ───────── 제출함 ───────── */
 
 var COLLECT_ALL_ = '우리 반';
 /** '20301 12/22, 20302' → { 20301 : '12/22', 20302 : '' } */
@@ -119,7 +119,7 @@ function groupPeople_(target) {
   var subs = subjTarget_(target);
   return subs ? subjPeople_(subs) : roster_().map(function (s) { return { sid: s.sid, no: s.no, name: s.name, k: false }; });
 }
-/* 공지와 이어진 것 (2026-12-24 선생님 요청) : 공지에서 [종이로 걷기]를 고르면 저절로 생긴다. 걷을 사람 = 그 공지를 받은 사람. nid = 공지 ID */
+/* 공지와 이어진 것 (2026-12-24 선생님 요청) : 공지에서 [종이로 받기]를 고르면 저절로 생긴다. 걷을 사람 = 그 공지를 받은 사람. nid = 공지 ID */
 function paperOf_(nid) { return rows_('collects').filter(function (c) { return c.nid === String(nid); })[0] || null; }
 function colPeople_(c) {
   if (!c.nid) return groupPeople_(c.target || COLLECT_ALL_);
@@ -127,8 +127,8 @@ function colPeople_(c) {
   return n ? noticePeople_(n) : [];
 }
 function colKey_(c) { return c.nid ? 'n:' + c.nid : c.target || COLLECT_ALL_; }
-/** 공지를 올리거나 고친 뒤 (잠금 안에서) : 걷을 것을 만들거나 맞춘다. 종이로 걷지 않게 바꾸면 표시가 없을 때만 지우고, 있으면 끝낸 것으로 남긴다 */
-function paperSync_(n, fresh) {   // fresh : 이번에 [종이로 걷기]를 켰다 (전에 끄면서 끝난 것이 있으면 다시 연다)
+/** 공지를 올리거나 고친 뒤 (잠금 안에서) : 제출함에 만들거나 맞춘다. 종이로 받지 않게 바꾸면 표시가 없을 때만 지우고, 있으면 끝낸 것으로 남긴다 */
+function paperSync_(n, fresh) {   // fresh : 이번에 [종이로 받기]를 켰다 (전에 끄면서 끝난 것이 있으면 다시 연다)
   var c = paperOf_(n.id);
   if (n.paper === 'O') {
     if (c) update_('collects', c.id, fresh ? { title: n.title, due: n.due, state: '', doneAt: '' } : { title: n.title, due: n.due });
@@ -138,7 +138,7 @@ function paperSync_(n, fresh) {   // fresh : 이번에 [종이로 걷기]를 켰
     else remove_('collects', c.id);
   }
 }
-/** 앱에서 답을 받는 공지 가운데 아직 답이 덜 온 것 (걷을 것 목록에 함께 보인다). 한 집에서 한 명이라도 답하면 온 것으로 센다 */
+/** 앱에서 답을 받는 공지 가운데 아직 답이 덜 온 것 (제출함 목록에 함께 보인다). 한 집에서 한 명이라도 답하면 온 것으로 센다 */
 function askRows_() {
   var day = today_(), ans = {};
   var list = rows_('notices').filter(function (n) { return n.ack && noticeLive_(n); });
@@ -178,10 +178,10 @@ function tCollects_() {
 /** { row : { id?, title, due, note, target, share } } */
 function tCollectSave_(req) {
   var r = req.row || {}, id = str_(r.id, 20), title = str_(r.title, 60);
-  if (!title) fail_('무엇을 걷을지 적어 주세요.');
+  if (!title) fail_('무엇을 받을지 적어 주세요.');
   var row = { title: title, due: isDay_(r.due) ? r.due : '', note: text_(r.note, 300), share: r.share ? 'O' : '', target: subjTarget_(r.target) ? cleanTarget_(r.target) : COLLECT_ALL_ };
   var saved = withLock_(function () {
-    if (id && (find_('collects', id) || {}).nid) fail_('공지와 함께 걷는 것입니다. 공지에서 고쳐 주세요.');
+    if (id && (find_('collects', id) || {}).nid) fail_('공지와 함께 받는 것입니다. 공지에서 고쳐 주세요.');
     if (id) { var u = update_('collects', id, row); if (!u) fail_('없는 것입니다. 새로 고쳐 주세요.'); return u; }
     row.done = ''; row.skip = ''; row.state = ''; row.doneAt = ''; row.created = stamp_();
     return insert_('collects', row);

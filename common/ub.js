@@ -507,6 +507,87 @@
     test: function () { return UB.push.endpoint().then(function (ep) { return UB.api('pushTest', { endpoint: ep }); }); },
   };
 
+  /* ───────── 로그인 칸 : 키보드 (2026-12-24 선생님 요청 : 비밀번호 → OTP 가 Tab 으로 안 넘어감) ───────── */
+  /**
+   * 폼 안의 칸을 Tab · Shift+Tab · Enter 로 차례대로 옮긴다. 브라우저에 맡기지 않고 직접 옮긴다
+   * (아이패드 + 블루투스 키보드는 Tab 이 칸을 못 찾거나, 키가 칸이 아닌 화면으로 가는 일이 있다).
+   * fields : 칸들 (차례대로). o = { button : 보내기 단추, otp : 6자리 칸 }
+   */
+  UB.formKeys = function (form, fields, o) {
+    o = o || {};
+    fields = fields.filter(Boolean);
+    var btn = o.button || form.querySelector('button[type=submit]'), otp = o.otp;
+    // 이름(라벨)을 눌러도 그 칸으로
+    fields.forEach(function (f) {
+      var l = f.previousElementSibling;
+      if (l && l.tagName === 'LABEL' && !l.htmlFor) { if (!f.id) f.id = 'f' + (++fid); l.htmlFor = f.id; }
+    });
+    var focus = function (x) { try { x.focus({ preventScroll: true }); if (x.select && x.value) x.select(); if (x.scrollIntoView) x.scrollIntoView({ block: 'nearest' }); } catch (e) { x.focus(); } };
+    var send = function () { if (btn.disabled) return; if (form.requestSubmit) form.requestSubmit(btn); else btn.click(); };
+    var empty = function () { return fields.filter(function (f) { return !f.value; })[0]; };
+    var onKey = function (e) {
+      if (!form.isConnected) { document.removeEventListener('keydown', onKey, true); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey || form.offsetParent === null) return;
+      var t = e.target, i = fields.indexOf(t), out = i < 0 && !form.contains(t) && !(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(t.tagName || '')));
+      if (e.key === 'Tab') {
+        var to = i >= 0 ? (e.shiftKey ? fields[i - 1] : fields[i + 1] || btn) : t === btn && e.shiftKey ? fields[fields.length - 1] : out ? (e.shiftKey ? btn : empty() || fields[0]) : null;
+        if (to) { e.preventDefault(); focus(to); }
+        return;
+      }
+      if (e.key === 'Enter' && !e.isComposing) {
+        if (i >= 0 && !e.shiftKey) { var no = fields.slice(i + 1).filter(function (f) { return !f.value; })[0]; if (no && t.value) { e.preventDefault(); focus(no); } }   // 다음 칸이 비었으면 그리로, 다 찼으면 보내기
+        else if (out) { e.preventDefault(); if (empty()) focus(empty()); else send(); }
+        return;
+      }
+      // 고른 칸이 없는데 글자를 치면 : 빈 칸이 받는다 (6자리 칸은 숫자를 직접 넣는다)
+      if (out && e.key && e.key.length === 1 && !e.isComposing) {
+        var f = empty() || (otp && otp.value.length < 6 ? otp : null);
+        if (!f) return;
+        if (f === otp) { var k = digit(e); if (k) { e.preventDefault(); otp.focus(); try { otp.setSelectionRange(otp.value.length, otp.value.length); } catch (x) { /* 커서는 그대로 */ } otp.addDigit(k); } } else focus(f);   // 숫자는 이어서 적는다 (칸을 고르면 앞의 숫자가 지워진다)
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    // 마우스가 있는 기기는 열리자마자 첫 칸에 (손가락 기기는 화상 키보드가 튀어나오지 않게 둔다)
+    if (self.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) setTimeout(function () { if (form.isConnected && (!document.activeElement || document.activeElement === document.body)) focus(empty() || fields[0]); }, 0);
+    return form;
+  };
+  var fid = 0;
+  function digit(e) { var m = /^(?:Digit|Numpad)(\d)$/.exec(e.code || ''); return m && !e.shiftKey ? m[1] : /^\d$/.test(e.key || '') ? e.key : ''; }
+  /**
+   * 구글 OTP 6자리 칸. full : 여섯 자리가 다 차면 부른다.
+   * 아이패드에서는 숫자 자판(inputmode) · 문자 자동 채우기(one-time-code)를 쓰지 않는다 : 블루투스 키보드 입력이 막히는 일이 있다 (교사 관리 사이트에서 겪은 일).
+   * 숫자 키를 눌렀는데 칸에 안 들어왔으면 직접 넣는다. 전각 숫자(１２３)도 받는다.
+   */
+  UB.otpInput = function (full) {
+    var ipad = UB.isIOS && !/iPhone|iPod/.test(ua);
+    var inp = UB.h('input', { type: 'text', inputMode: ipad ? null : 'numeric', autocomplete: ipad ? 'off' : 'one-time-code', autocapitalize: 'off', spellcheck: false, maxLength: 6, placeholder: '6자리' });
+    var had = '', queue = [], timer = 0;
+    var clean = function () {
+      var v = inp.value.replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/\D/g, '').slice(0, 6);
+      if (v !== inp.value) inp.value = v;
+      if (v.length === 6 && v !== had && full) { had = v; full(v); }
+      had = v;
+    };
+    inp.addDigit = function (k) {
+      var v = inp.value, a = typeof inp.selectionStart === 'number' ? inp.selectionStart : v.length, b = typeof inp.selectionEnd === 'number' ? inp.selectionEnd : v.length;
+      inp.value = v.slice(0, a) + k + v.slice(b);
+      try { inp.setSelectionRange(a + k.length, a + k.length); } catch (e) { /* 커서는 그대로 */ }
+      clean();
+    };
+    inp.addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      var k = digit(e);
+      if (!k) return;
+      if (inp.value.length >= 6 && inp.selectionStart === inp.selectionEnd) return;   // 이미 꽉 찼다
+      queue.push(k);
+      clearTimeout(timer);
+      timer = setTimeout(function () { if (queue.length) { var add = queue.join(''); queue = []; inp.addDigit(add); } }, 80);
+    });
+    inp.addEventListener('input', function (e) { if (e.data && e.data.length === 1) queue.shift(); else queue = []; if (!e.isComposing) clean(); });
+    inp.addEventListener('compositionend', function () { queue = []; clean(); });
+    return inp;
+  };
+
   /* ───────── 화면 도우미 ───────── */
   /** 한 메뉴 안의 여러 칸을 고르는 옆 메뉴 (2026-12-24 선생님 요청 : 위쪽 단추 대신 설정처럼 옆에). list = [[주소, 아이콘, 이름]] */
   UB.subnav = function (label, list, on) {

@@ -76,7 +76,7 @@ function subjNames_() {
   if (!schoolOn_()) return [];
   try { return schoolSubjects_(schoolUsers_()); } catch (e) { console.error('과목 이름', e); return []; }
 }
-/** 고를 수 있는 과목과 듣는 학생 수 [{ name, n }] (공지 · 알림 · 걷을 것의 받는 사람) */
+/** 고를 수 있는 과목과 듣는 학생 수 [{ name, n }] (공지 · 알림 · 제출함의 받는 사람) */
 function subjCounts_() {
   if (!schoolOn_() || !feat_('subj')) return [];
   var m = subjMap_(), n = {}, names = schoolSubjects_([]);

@@ -129,11 +129,11 @@
 
   function drawCols(o) {
     return ask(o.k, 't.collects').then(function (r) {
-      return [card('걷은 것 ' + r.list.length + '개', null, r.list.length ? h('ul.list', r.list.map(function (c) {
+      return [card('제출함 ' + r.list.length + '개', null, r.list.length ? h('ul.list', r.list.map(function (c) {
         var ppl = (r.groups[c.target] || []).filter(function (p) { return c.skip[p.sid] === undefined; }), left = ppl.filter(function (p) { return c.done[p.sid] === undefined; });
         return h('li', h('details', h('summary', h('b', c.title), h('span.small', ' · ' + (c.due ? UB.md(c.due) + '까지 · ' : '') + '냄 ' + (ppl.length - left.length) + ' / ' + ppl.length + (c.closed ? ' · 끝' : ''))),
           c.note ? h('p.small', c.note) : null, h('p', left.length ? ['안 낸 학생 : ', left.map(function (p) { return p.name; }).join(', ')] : '모두 냈습니다')));
-      })) : none('걷은 것이 없습니다'))];
+      })) : none('받은 제출물이 없습니다'))];
     });
   }
 
@@ -161,7 +161,7 @@
   }
 
   var TABS = [['n', 'notice', '공지', drawNotices], ['cal', 'cal', '달력', drawCal], ['att', 'att', '출결', drawAtt], ['rec', 'note', '상담 기록', drawRecs], ['chat', 'talk', '대화', drawChat],
-    ['col', 'task', '걷은 것', drawCols], ['one', 'person', '학생 모아 보기', drawOne], ['memo', 'link', '메모 · 링크', drawNotes]];
+    ['col', 'task', '제출함', drawCols], ['one', 'person', '학생 모아 보기', drawOne], ['memo', 'link', '메모 · 링크', drawNotes]];
 
   /** o = { list(me.past), page, parts(주소를 / 로 나눈 것) } */
   UB.past = function (o) {
