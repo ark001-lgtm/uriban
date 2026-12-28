@@ -408,26 +408,27 @@
     });
   }
 
-  /* ───────── 학생 · 학부모 화면 보기 (읽기만) ─────────
-   * 서버에서 2시간짜리 읽기 전용 표를 받아, 같은 주소의 학생 앱(iframe)에 postMessage 로만 건넨다 (주소 · 기기 저장소에 남기지 않음).
-   * 그 화면에서는 바꾸는 일을 할 수 없고, 공지를 열어도 학생 · 학부모의 '읽음'으로 남지 않는다. */
+  /* ───────── 학생 · 학부모 화면 보기 (누른 것은 연습으로만) ─────────
+   * 서버에서 2시간짜리 보기 표를 받아, 같은 주소의 학생 앱(iframe)에 postMessage 로만 건넨다 (주소 · 기기 저장소에 남기지 않음).
+   * 대화 · 출결 · 상담 · 공지 답까지 진짜처럼 눌러 볼 수 있다. 서버가 모두 '연습 상자'에만 적으므로(gas/Try.js) 진짜 자료 · 학생 · 학부모에게는 아무것도 남거나 가지 않는다.
+   * 옆의 [선생님 쪽] 칸(tryPanel)에서 선생님께 어떻게 오는지 보고 답장 · 확인까지 해 본다 (2026-12-28 선생님 요청). */
   var viewW = 390;
   var viewMsg = null;
   window.addEventListener('message', function (e) { if (viewMsg) viewMsg(e); });
   var DEMO = { sid: 'demo', no: 0, name: '예시 학생' };
   function viewAs(arg, asked) {
     var parts = String(arg || '').split('/');
-    var sid = parts[0] || '', as = parts[1] === 'p' ? 'p' : 's';
+    var as = parts[1] === 'p' || (parts[1] === 'k' && me.school) ? parts[1] : 's', sid = parts[0] || DEMO.sid;
     var st = UB.saved('t.students');
     var list = st ? st.data.list : roster;
     // 명단을 아직 안 받았으면 한 번만 받아 온다 (명단이 비어 있어도 다시 부르지 않게)
     if (!st && !asked) return show('t.students', null, function (r) { roster = r.list; viewAs(arg, true); });
     var empty = !list.length;
-    if (empty) { list = [DEMO]; if (!sid) sid = DEMO.sid; }
-    var s = list.filter(function (x) { return x.sid === sid; })[0];
-    var pickS = h('select', { 'aria-label': '학생', onchange: function () { go('#view/' + pickS.value + '/' + as); } },
-      h('option', { value: '' }, '학생을 고르세요'), list.map(function (x) { return h('option', { value: x.sid, selected: x.sid === sid }, (x.no ? x.no + '번 ' : '') + x.name); }));
-    var seg = h('div.seg', { role: 'radiogroup', 'aria-label': '누구 화면' }, [['s', '학생 화면'], ['p', '학부모 화면']].map(function (o) {
+    list = as === 'k' ? [DEMO] : [DEMO].concat(list);   // 수업만 듣는 학생의 화면은 예시 학생으로만
+    var s = as === 'k' ? DEMO : list.filter(function (x) { return x.sid === sid; })[0];
+    var pickS = h('select', { 'aria-label': '학생', disabled: list.length < 2, onchange: function () { go('#view/' + pickS.value + '/' + as); } },
+      s ? null : h('option', { value: '' }, '학생을 고르세요'), list.map(function (x) { return h('option', { value: x.sid, selected: !!s && x.sid === s.sid }, x === DEMO ? x.name + ' (연습용)' : (x.no ? x.no + '번 ' : '') + x.name); }));
+    var seg = h('div.seg', { role: 'radiogroup', 'aria-label': '누구 화면' }, [['s', '학생 화면'], ['p', '학부모 화면']].concat(me.school ? [['k', '수업 학생']] : []).map(function (o) {
       return h('label', h('input', { type: 'radio', name: 'vas', checked: as === o[0], onchange: function () { go('#view/' + sid + '/' + o[0]); } }), o[1]);
     }));
     var size = h('div.seg', { role: 'radiogroup', 'aria-label': '화면 크기' }, [[390, '휴대폰'], [768, '태블릿'], [0, '넓게']].map(function (o) {
@@ -435,15 +436,18 @@
     }));
     var tools = card('학생 · 학부모 화면 보기', null,
       h('div.vtools', h('div', h('label.f', '학생'), pickS), h('div', h('label.f', '누구 화면'), seg), h('div', h('label.f', '크기'), size)),
-      empty ? h('p.err', '학생 명단이 비어 있어서 "예시 학생"으로 보여 드립니다. 공지 · 일정처럼 반 모두가 보는 것만 나옵니다. ', h('a', { href: '#students' }, '학생 명단 넣기')) : null,
-      h('p.small', UB.icon('info'), ' 보기만 됩니다. 여기서 누른 것은 바뀌지 않고, 공지를 열어도 그 학생 · 학부모가 읽은 것으로 남지 않습니다. 2시간 뒤 끝납니다.'));
+      empty && as !== 'k' ? h('p.small', '학생 명단이 비어 있어 예시 학생으로 보여 드립니다. ', h('a', { href: '#students' }, '학생 명단 넣기')) : null,
+      as === 'k' ? h('p.small', '우리 반이 아니고 수업만 듣는 학생에게 보이는 화면입니다.') : null,
+      h('p.small', UB.icon('info'), ' 진짜처럼 보내고 눌러 보세요. 모두 ', h('b', '연습'), '이라서 진짜 자료에는 남지 않고, 학생 · 학부모에게 알림도 가지 않습니다.'));
     if (!s) { viewMsg = null; return page(tools, UB.state('empty', '학생을 고르면 그 학생(또는 학부모)이 보는 화면이 여기에 나옵니다.')); }
-    var viewUrl = '../' + as + '/?preview=1';   // 학생 앱 s/ · 학부모 앱 p/
-    var frame = h('iframe.vframe', { title: s.name + (as === 'p' ? ' 학부모' : ' 학생') + ' 화면 미리 보기', src: viewUrl });
+    var viewUrl = '../' + (as === 'p' ? 'p' : 's') + '/?preview=1';   // 학생 앱 s/ (수업 학생도) · 학부모 앱 p/
+    var whoName = s === DEMO ? (as === 'p' ? '예시 학부모' : as === 'k' ? '예시 수업 학생' : '예시 학생') : (s.no ? s.no + '번 ' : '') + s.name + (as === 'p' ? ' 학부모' : ' 학생');
+    var frame = h('iframe.vframe', { title: whoName + ' 화면 미리 보기', src: viewUrl });
     var frameBox = h('div.vbox', { style: { maxWidth: viewW ? viewW + 'px' : '100%' } }, frame);
     var status = h('p.small', { role: 'status' }, '여는 중…');
-    var label = (s.no ? s.no + '번 ' : '') + s.name + (as === 'p' ? ' 학부모' : ' 학생') + ' 화면';
+    var label = whoName + ' 화면';
     var tok = null, ready = false;
+    var panel = tryPanel(s, as, whoName, function (note) { if (ready && frame.contentWindow) frame.contentWindow.postMessage({ type: 'ub-news', note: note }, location.origin); }, function () { reopen(); });
     var send = function () {
       if (!tok || !ready || !frame.contentWindow) return;
       frame.contentWindow.postMessage({ type: 'ub-view', token: tok, label: label }, location.origin);
@@ -464,11 +468,92 @@
         }).catch(UB.oops);
         return;
       }
+      if (e.data.type === 'ub-did') return panel.pull();
       if (e.data.type !== 'ub-view-ready') return;
       ready = true; send();
     };
-    page(h('div.vlayout', h('div.vleft', tools, h('div.vhead', status, h('button.btn.small.gray', { type: 'button', onclick: reopen }, '다시 열기'))), frameBox));
+    page(h('div.vlayout', h('div.vleft', tools, h('div.vhead', status, h('button.btn.small.gray', { type: 'button', onclick: reopen }, '다시 열기'))), frameBox, panel.el));
     getTok();
+  }
+
+  /**
+   * [선생님 쪽] : 화면 보기에서 누른 일이 선생님께 어떻게 오는지 (대화 · 알림 · 예약 · 답). 답장 · 출결 확인 · 연습 공지 · 연습 상담 시간까지 여기서.
+   * 모두 t.try 로만 부른다 (서버 Try.js) → 진짜 대화 · 알림으로 나갈 수 없다. news(알림) : 옆 화면이 바로 새로 받게 · again() : 옆 화면을 처음부터
+   */
+  function tryPanel(s, as, whoName, news, again) {
+    var el = h('div.vright'), talk = h('div'), came = h('div'), box = null, seen = null, seq = 0, shown = 0;
+    var to = as === 'p' ? 'p' : 's', scr = as === 'p' ? '학부모 화면' : '학생 화면';
+    var call = function (act, body, rid) {
+      var n = ++seq, x = { sid: s.sid, as: as, act: act, body: body || {} };
+      if (rid) x.rid = rid;
+      return UB.api('t.try', x).then(function (r) {
+        if (n > shown && document.body.contains(el)) { shown = n; take(r.state, !!act); }   // 늦게 온 예전 모습으로 되돌아가지 않게
+        return r;
+      });
+    };
+    var pull = function () { call('').catch(function (e) { if (!box && !(e && e.login)) { came.textContent = ''; came.appendChild(h('p.err', (e && e.message) || String(e))); } }); };
+    var take = function (st, mine) {
+      var fresh = seen ? st.log.filter(function (l) { return !seen[l.id]; }) : [];
+      seen = {};
+      st.log.forEach(function (l) { seen[l.id] = 1; });
+      drawTalk(st); drawCame(st);
+      slotB.hidden = as === 'k' || !st.counsel;
+      clearB.disabled = !st.any;
+      if (mine) {
+        news(fresh.filter(function (l) { return l.r === to && l.u === s.sid; })[0] || null);
+        setTimeout(function () { if (document.body.contains(el)) pull(); }, 5000);   // 옆 화면이 읽었는지 (노란 1)
+      }
+    };
+    var acts = function (m) {   // 출결 카드 : 진짜 대화에서와 같은 일 (전화 걸기는 빼고)
+      var a = m.att;
+      if (a.state !== '신청') return [];
+      var btn = function (cls, text, body, word) {
+        var b = h('button.btn.small' + cls, { type: 'button', onclick: function () { UB.busy(b, call('att', Object.assign({ id: a.id }, body))).then(function () { UB.toast(word); }).catch(UB.oops); } }, text);
+        return b;
+      };
+      return [a.by === '학부모' ? null : btn('', '전화로 확인함', { ok: true, how: '전화' }, '전화로 확인한 것으로 했습니다'), btn(a.by === '학부모' ? '' : '.ghost', '확인', { ok: true }, '확인했습니다'),
+        btn('.gray', '돌려보내기', { ok: false }, '돌려보냈습니다')].filter(Boolean);
+    };
+    var drawTalk = function (st) {
+      if (!st.chat) { box = null; talk.textContent = ''; talk.appendChild(h('p.empty', '대화를 받지 않는 중입니다. [설정]에서 켜면 대화도 연습할 수 있습니다.')); return; }
+      if (box && talk.contains(box)) return box.update(st.chat);
+      box = UB.chatView({
+        teacher: true, list: st.chat.list, read: st.chat.read, placeholder: whoName + '에게 답장', attActs: acts,
+        empty: '아직 온 말이 없습니다. ' + scr + '의 [대화]에서 보내 보세요.',
+        send: function (t, rid) { return call('say', { text: t }, rid).then(function (r) { return r.msg; }); },
+      });
+      talk.textContent = '';
+      talk.appendChild(box);
+    };
+    var drawCame = function (st) {
+      var row = function (tag, cls, text, sub) { return h('li', h('div.row', h('div.t', h('div', h('span.tag' + cls, tag), ' ', text), sub ? h('span.small', sub) : null))); };
+      var list = st.book.map(function (c) { return row('상담 예약', '.green', UB.md(c.date) + ' ' + c.time + ' · ' + c.by, c.topic ? '이야기할 것 : ' + c.topic : ''); })
+        .concat(st.waits.map(function (w) { return row('상담 기다림', '.yel', w + '이 빈 시간을 기다립니다'); }))
+        .concat(st.answers.map(function (a) { return row(a.answer === '읽음' ? '공지 읽음' : '공지 답', a.answer === '읽음' ? '.gray' : '.green', (a.answer === '읽음' ? '' : a.answer + ' · ') + a.title, a.who); }))
+        .concat(st.cal.map(function (c) { return row('학급 달력', '', UB.md(c.date) + (c.time ? ' ' + c.time : '') + ' ' + c.title, '학생이 넣은 일정'); }));
+      var logs = st.log.slice(0, 8).map(function (l) { return row(l.r === 't' ? '선생님께' : l.r === 'p' ? '학부모께' : '학생에게', l.r === 't' ? '' : '.gray', l.body, l.at.slice(11, 16) + ' · ' + l.title); });
+      came.textContent = '';
+      if (list.length) { came.appendChild(h('h3', '들어온 것')); came.appendChild(h('ul.list', list)); }
+      if (logs.length) { came.appendChild(h('h3', '이때 가는 알림')); came.appendChild(h('ul.list', logs)); came.appendChild(h('p.small', '연습이라 진짜로 보내지는 않았습니다.')); }
+    };
+    var noticeB = h('button.btn.small.ghost', { type: 'button', onclick: function () {
+      UB.busy(noticeB, call('notice')).then(function () { UB.toast('연습 공지를 보냈습니다. ' + scr + '의 [' + (as === 'p' ? '가정통신문' : '공지') + ']에서 ' + (as === 'k' ? '열어' : '답해') + ' 보세요'); }).catch(UB.oops);
+    } }, UB.icl('letter', '연습 공지 보내기'));
+    var slotB = h('button.btn.small.ghost', { type: 'button', hidden: true, onclick: function () {
+      UB.busy(slotB, call('slots')).then(function (r) { UB.toast('연습 상담 시간 ' + r.made + '개를 열었습니다 (' + UB.md(r.date) + ' 16:00부터)'); }).catch(UB.oops);
+    } }, UB.icl('clock', '연습 상담 시간 열기'));
+    var clearB = h('button.btn.small.gray', { type: 'button', disabled: true, onclick: function () {
+      UB.busy(clearB, call('clear')).then(function () { UB.toast('연습한 것을 모두 지웠습니다'); clearB.disabled = true; again(); }).catch(UB.oops);
+    } }, '연습 지우기');
+    el.appendChild(h('div.card.chatcard.trycard', h('div.head', h('h2', '선생님 쪽'), clearB),
+      h('p.small', scr + '에서 보내면 선생님께 이렇게 옵니다. 답장하면 그 화면에 바로 보입니다.'), talk, h('div.btns.trybtns', noticeB, slotB), came));
+    talk.appendChild(UB.wait());
+    setTimeout(pull, 0);
+    var timer = setInterval(function () {
+      if (!document.body.contains(el)) { clearInterval(timer); return; }
+      if (document.visibilityState === 'visible') pull();
+    }, 15000);
+    return { el: el, pull: pull };
   }
 
   /* ───────── 교과 업무 (학업 관리 · 에세이 · 실험 · 학생 계정) ─────────

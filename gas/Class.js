@@ -18,9 +18,10 @@ function roomWord_(r) { return r === 'p' ? '학부모' : '학생'; }
 /** 너무 자주 보내지 못하게 (10분에 n 번) */
 function burst_(k, n) {
   var c = CacheService.getScriptCache();
-  var v = +c.get('burst:' + k) || 0;
+  k = tkey_('burst:' + k);
+  var v = +c.get(k) || 0;
   if (v >= n) fail_('잠깐 너무 많이 보냈습니다. 몇 분 뒤 다시 해 주세요.');
-  c.put('burst:' + k, String(v + 1), 600);
+  c.put(k, String(v + 1), 600);
 }
 
 /* ───────── 1:1 대화 ───────── */
@@ -72,12 +73,12 @@ function chatWho_(who) {
   // 수업만 듣는 학생 : 누구나 아는 처음 비밀번호(1234)로 남의 대화를 볼 수 없게, 비밀번호를 바꾼 뒤에만
   if (who.r === 'k' && who.ku.hash === SCHOOL_DEFAULT_HASH_) fail_('대화는 비밀번호를 바꾼 뒤에 쓸 수 있습니다. [비밀번호 바꾸기]를 먼저 해 주세요.');
 }
-/** 내 대화방 (학생 · 학부모 · 수업 학생). 열면 선생님 말을 읽은 것으로 (선생님의 화면 보기 · 미리 받아 두기는 빼고) */
+/** 내 대화방 (학생 · 학부모 · 수업 학생). 열면 선생님 말을 읽은 것으로 (미리 받아 두기는 빼고. 선생님의 화면 보기는 연습 상자에만) */
 function chat_(req, who) {
   chatWho_(who);
   var w = roomWord_(who.r);
   var list = roomRows_(who.sid, w);
-  if (!who.ro && !req.ahead) markRead_('u', who.sid, w, lastAt_(list, true));
+  if ((!who.ro || MEMO_.tryOn) && !req.ahead) markRead_('u', who.sid, w, lastAt_(list, true));
   return { on: chatOn_(), list: list.slice(-200).map(chatOut_), read: readAt_('t', who.sid, w), teacher: str_(settings_()['담임 이름'], 30), att: who.r !== 'k' && attReqOn_(), today: today_() };
 }
 function chatSend_(req, who) {
@@ -430,6 +431,7 @@ function tell_(match, body, url) {
 }
 /** 선생님께 예약 · 취소 알림 : 몰릴 때는 첫 번째만 바로, 1분 안의 나머지는 모아서 한 번 (서른 번 울리지 않게, 학생이 알림을 기다리지 않게) */
 function counselPush_(title, body) {
+  if (MEMO_.tryOn) { pushTeacher_(title, body, '#counsel'); return; }
   var c = CacheService.getScriptCache();
   if (c.get('cnspush')) { props_().setProperty('cnsLate', String(Date.now())); return; }
   c.put('cnspush', '1', 60);
@@ -566,7 +568,7 @@ function calEditors_() {
   });
   return out;
 }
-function canCal_(who) { return who.r === 's' && feat_('classcal') && !!calEditors_()[who.sid]; }
+function canCal_(who) { return who.r === 's' && feat_('classcal') && ((MEMO_.tryOn && who.sid === DEMO_SID_) || !!calEditors_()[who.sid]); }   // 예시 학생은 연습에서 지정인
 /** 지정인 : 학급 달력에 넣기 · 고치기 (자기가 넣은 것만) */
 function calSave_(req, who) {
   if (!canCal_(who)) fail_('선생님이 고른 학생만 학급 달력에 일정을 넣을 수 있습니다.');

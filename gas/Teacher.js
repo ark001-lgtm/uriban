@@ -13,7 +13,7 @@ function teacherActions_() {
     't.seatsShuffle': tSeatsShuffle_, 't.seatsApply': tSeatsApply_,
     't.students': tStudents_, 't.studentSave': tStudentSave_, 't.studentState': tStudentState_, 't.studentDel': tStudentDel_, 't.acadFeats': tAcadFeats_, 't.studentsPaste': tStudentsPaste_, 't.tels': tTels_, 't.telSave': tTelSave_, 't.resetPw': tResetPw_, 't.newParent': tNewParent_,
     't.settings': tSettings_, 't.settingsSave': tSettingsSave_, 't.refresh': tRefresh_,
-    't.viewAs': tViewAs_, 't.school': tSchool_, 't.schoolAll': tSchoolAll_, 't.done': tDone_, 't.doneList': tDoneList_, 't.neisFix': tNeisFix_,
+    't.viewAs': tViewAs_, 't.try': tTry_, 't.school': tSchool_, 't.schoolAll': tSchoolAll_, 't.done': tDone_, 't.doneList': tDoneList_, 't.neisFix': tNeisFix_,
     't.inbox': tInbox_, 't.inboxSet': tInboxSet_, 't.inboxPull': inboxPull_,
     't.accounts': tAccounts_, 't.accountsSave': tAccountsSave_, 't.accountsReset': tAccountsReset_, 't.accountReset': tAccountReset_, 't.accountsDel': tAccountsDel_,
     't.rooms': tRooms_, 't.chat': tChat_, 't.chatSend': tChatSend_, 't.attReqs': tAttReqs_, 't.attReqDo': tAttReqDo_,
@@ -29,6 +29,7 @@ function teacherActions_() {
 function devCount_() {
   var c = { s: {}, p: {}, q: {}, k: {}, t: 0 };   // q : 학번 + 이름으로 들어온 학부모, k : 수업만 듣는 학생
   if (!MEMO_.past) devices_().forEach(function (d) { if (d.r === 't') c.t++; else if (c[d.r]) c[d.r][d.u] = (c[d.r][d.u] || 0) + 1; });
+  if (MEMO_.tryOn) trySids_().forEach(function (sid) { c.s[sid] = c.s[sid] || 1; c.p[sid] = c.p[sid] || 1; });   // 연습 : 알림을 켠 것으로 친다
   return c;
 }
 function tHome_(req, who) {
@@ -716,11 +717,11 @@ function tRefresh_() {
   return {};
 }
 
-/* ───────── 학생 · 학부모 화면 보기 (읽기만) ───────── */
+/* ───────── 학생 · 학부모 화면 보기 (진짜 자료는 읽기만, 누른 것은 연습으로만 : Try.js) ───────── */
 
-/** { sid, as : 's' 학생 | 'p' 학부모 } → 2시간짜리 읽기 전용 표. 선생님 화면 안에서만 쓰고 주소에 넣지 않는다 */
+/** { sid, as : 's' 학생 | 'p' 학부모 | 'k' 수업만 듣는 학생(예시 학생만) } → 2시간짜리 보기 표. 선생님 화면 안에서만 쓰고 주소에 넣지 않는다 */
 function tViewAs_(req) {
-  var as0 = req.as === 'p' ? 'p' : 's';
+  var as0 = req.as === 'p' || req.as === 'k' ? req.as : 's';
   if (req.sid === DEMO_SID_) return { viewToken: viewToken_(as0, DEMO_SID_), as: as0, sid: DEMO_SID_, name: DEMO_ST_.name, no: 0, minutes: VIEW_SEC_ / 60 };
   var st = student_(str_(req.sid, 20));
   if (!st) fail_('학생을 골라 주세요.');

@@ -163,6 +163,7 @@ function match_(spec) {
  *  → { mid, sent, failed, results: [{ id, who, label, kind, ok, code, reason }] }
  */
 function pushTo_(match, title, body, url) {
+  if (MEMO_.tryOn) return tryPush_(match, title, body, url);   // 화면 보기의 연습 : 보내지 않고 적어 두기만 (Try.js)
   var msg = { mid: newId_(12), title: str_(title, 40) || appName_(), body: str_(body, 120), url: str_(url, 100), at: Date.now() };
   var targets = withLock_(function () {
     var list = devices_().filter(match);

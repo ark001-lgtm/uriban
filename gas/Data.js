@@ -207,6 +207,7 @@ function cell_(v) {
 
 /** 시트에서 바로 읽기 { sh, col: {코드이름: 열번호(0부터)}, values } */
 function readSheet_(key) {
+  if (MEMO_.tryOn) return trySheet_(key);   // 화면 보기의 연습 (Try.js)
   var T = TABS_[key];
   var sh = book_().getSheetByName(T.title) || (MEMO_.past ? null : tab_(key));
   for (var again = 0; ; again++) {
@@ -239,6 +240,7 @@ function toObjs_(key, r) {
 
 /** 탭의 모든 줄 (객체 목록). fresh : 기억한 것 말고 시트에서 */
 function rows_(key, fresh) {
+  if (MEMO_.tryOn) return tryRows_(key);   // 화면 보기의 연습 (Try.js)
   if (!fresh && MEMO_['t:' + key]) return MEMO_['t:' + key];
   var cache = CacheService.getScriptCache(), ck = (MEMO_.past ? 'p:' + MEMO_.past.k + ':' : 't:') + key;
   if (!fresh) {
@@ -254,6 +256,7 @@ function rows_(key, fresh) {
 
 /** 시트에 쓴 뒤 : 다시 읽지 않고 방금 쓴 모양으로 기억을 고친다 (다음 사람이 시트 읽기를 기다리지 않게) */
 function remember_(key, r) {
+  if (MEMO_.tryOn) return tryKeep_(key, r);   // 화면 보기의 연습 : 달라진 것만 상자에 (Try.js)
   var list = MEMO_['t:' + key] = toObjs_(key, r);
   var cache = CacheService.getScriptCache();
   if (MEMO_.held) (MEMO_.late = MEMO_.late || {})[key] = 1;   // 잠금 안 : 시트에 다 쓴 다음에 한 번만 기억한다 (held_ → late_)
@@ -364,11 +367,13 @@ function insertRows_(key, r, objs) {
     T.cols.forEach(function (c) { var j = r.col[c[0]]; if (j >= 0 && obj[c[0]] !== undefined) row[j] = String(obj[c[0]]); });
     return row;
   });
-  var at = r.sh.getLastRow() + 1;
-  roomFor_(r.sh, at + rows.length - 1);
-  var rng = r.sh.getRange(at, 1, rows.length, width);
-  rng.setNumberFormat('@');
-  rng.setValues(rows);
+  if (!MEMO_.tryOn) {
+    var at = r.sh.getLastRow() + 1;
+    roomFor_(r.sh, at + rows.length - 1);
+    var rng = r.sh.getRange(at, 1, rows.length, width);
+    rng.setNumberFormat('@');
+    rng.setValues(rows);
+  }
   rows.forEach(function (row) { r.values.push(row); });
   remember_(key, r);
   return objs;
@@ -386,9 +391,11 @@ function patchRows_(key, r, patches) {
     if (!id || !patch || out[id]) continue;
     var row = r.values[i].map(cell_);
     T.cols.forEach(function (c) { var j = r.col[c[0]]; if (j >= 0 && patch[c[0]] !== undefined) row[j] = String(patch[c[0]]); });
-    var rng = r.sh.getRange(i + 1, 1, 1, row.length);
-    rng.setNumberFormat('@');
-    rng.setValues([row]);
+    if (!MEMO_.tryOn) {
+      var rng = r.sh.getRange(i + 1, 1, 1, row.length);
+      rng.setNumberFormat('@');
+      rng.setValues([row]);
+    }
     r.values[i] = row;
     var o = {};
     T.cols.forEach(function (c) { var j = r.col[c[0]]; o[c[0]] = j >= 0 ? row[j] : ''; });
@@ -404,7 +411,7 @@ function remove_(key, id) {
   var r = readSheet_(key);
   var idCol = r.col[T.id || 'id'];
   for (var i = r.values.length - 1; i >= 1; i--) {
-    if (idCol >= 0 && cell_(r.values[i][idCol]) === String(id)) { r.sh.deleteRow(i + 1); r.values.splice(i, 1); remember_(key, r); return true; }
+    if (idCol >= 0 && cell_(r.values[i][idCol]) === String(id)) { if (!MEMO_.tryOn) r.sh.deleteRow(i + 1); r.values.splice(i, 1); remember_(key, r); return true; }
   }
   return false;
 }
@@ -445,7 +452,11 @@ function roster_() {
   list.sort(function (a, b) { return a.no - b.no || (a.sid < b.sid ? -1 : 1); });
   return (MEMO_.roster = list);
 }
-function student_(sid) { return roster_().filter(function (s) { return s.sid === String(sid); })[0] || null; }
+/** 예시 학생은 화면 보기의 연습에서만 안다 */
+function student_(sid) {
+  if (MEMO_.tryOn && String(sid) === DEMO_SID_) return DEMO_ST_;
+  return roster_().filter(function (s) { return s.sid === String(sid); })[0] || null;
+}
 function studentByNo_(no) { return roster_().filter(function (s) { return s.no === +no; })[0] || null; }
 /** 화면에 보일 이름 '3번 박세나' */
 function label_(st) { return st ? (st.no ? st.no + '번 ' : '') + st.name : ''; }

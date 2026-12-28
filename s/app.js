@@ -73,17 +73,30 @@
 
   /* ───────── 시작 ───────── */
 
-  /** 선생님 화면 안에서 연 미리 보기 : 선생님 화면이 보내는 읽기 전용 표를 받아서 연다 (주소에는 표가 없다) */
+  var viewMe = null;   // 연습에서 로그아웃해 본 사이에 들고 있을 내 정보
+  /** 연습의 로그인 화면에서 [로그인] : 넣은 것을 보지 않고 다시 들어간다 */
+  function viewIn() { me = viewMe; viewMe = null; if (!me) return; location.hash = '#home'; enter(); }
+  /** 선생님 쪽 칸에서 답장 · 확인 · 연습 공지를 했을 때 : 지금 화면을 바로 새로 (쓰던 글이 있으면 그대로 두고 다음 차례에) */
+  function viewNews(note) {
+    UB.stale('me', 'home', 'notices', 'notice', 'calendar', 'attendance', 'attReqs', 'chat', 'counsel');
+    if (note) UB.viewNote(note.title, note.body, note.url);
+    if (!me) return;
+    if (!(UB.chatPull && UB.chatPull()) && !UB.dirty()) soft();   // 대화를 펴 두었으면 새 말만 받아 온다 (치던 말은 그대로)
+    prefetchAll();
+  }
+  /** 선생님 화면 안에서 연 화면 보기 : 선생님 화면이 보내는 표를 받아서 연다 (주소에는 표가 없다). 누른 것은 연습으로만 남는다 */
   function viewStart() {
     page(UB.state('empty', '선생님 화면에서 여는 중…'));
     window.addEventListener('message', function (e) {
-      if (e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.type !== 'ub-view') return;
+      if (e.origin !== location.origin || e.source !== window.parent || !e.data) return;
+      if (e.data.type === 'ub-news') return viewNews(e.data.note);
+      if (e.data.type !== 'ub-view') return;
       UB.setToken(String(e.data.token || ''));
-      me = null;
+      me = viewMe = null;
       var bar = $('viewbar');
       bar.textContent = '';
       bar.appendChild(UB.icon('eye'));
-      bar.appendChild(document.createTextNode(' 미리 보기 · ' + String(e.data.label || '') + ' · 바꿀 수 없음'));
+      bar.appendChild(document.createTextNode(' 연습 · ' + String(e.data.label || '') + ' · 저장 안 됨'));
       bar.hidden = false;
       location.hash = '#home';
       UB.api('me').then(function (r) { me = r.me; enter(); }).catch(function (x) { if (!x.login) page(UB.state('fail', '열지 못했어요', x.message)); });
@@ -178,7 +191,7 @@
     if (d) { d.textContent = n || ''; d.hidden = !n; d.setAttribute('aria-label', '새 대화 ' + n + '개'); }
   }
   function chatSeen() {
-    if (!me || !me.chatNew || UB.view) return;
+    if (!me || !me.chatNew) return;
     setChatNew(0);
     UB.patchSaved('me', function (d) { if (d.me) d.me.chatNew = 0; });
     UB.patchSaved('home', function (d) { if (d.me) d.me.chatNew = 0; });
@@ -234,6 +247,7 @@
     var pBtn = h('button.btn.wide', { type: 'submit' }, '들어가기');
     var sForm = h('form', { onsubmit: function (e) {
       e.preventDefault();
+      if (UB.view) return viewIn();
       err.textContent = '';
       var s = sid.value.replace(/\s+/g, ''), p = pw.value;
       if (!s || !p) { err.textContent = '학번과 비밀번호를 넣어 주세요.'; return; }
@@ -251,6 +265,7 @@
       h('p.small', '우리 반이 아니고 물리 수업만 듣는 학생은 학업 관리 · 수행평가 앱의 학번 · 비밀번호로 로그인합니다.'));
     var pForm = h('form', { onsubmit: function (e) {
       e.preventDefault();
+      if (UB.view) return viewIn();
       err.textContent = '';
       UB.busy(pBtn, parentLogin(code.value, true)).catch(function (e2) { err.textContent = e2.message; });
     } }, h('p', '담임 선생님이 보내 주신 ', h('b', '학부모 링크'), '를 누르면 바로 들어옵니다.'),
@@ -261,7 +276,7 @@
     UB.api('hello').then(function (r) {
       title.textContent = r.app; cls.textContent = [r.cls, r.teacher].filter(Boolean).join(' · '); $('appname').textContent = r.app;
     }).catch(function () {});
-    page(h('div.login', h('img.logo', { src: 'icons/icon-192.png', alt: '' }), title, P ? h('p.cls', h('b', '학부모')) : null, cls, card(null, null, err, P ? pForm : sForm)), UB.installCard());
+    page(h('div.login', h('img.logo', { src: 'icons/icon-192.png', alt: '' }), title, P ? h('p.cls', h('b', '학부모')) : null, cls, UB.view ? h('div.card.tip', h('p', '연습 : 로그인 화면은 이렇게 보입니다. 아무것도 넣지 않고 [' + (P ? '들어가기' : '로그인') + ']을 누르면 다시 들어갑니다.')) : null, card(null, null, err, P ? pForm : sForm)), UB.installCard());
     if (P) UB.formKeys(pForm, [code], { button: pBtn, login: true }); else UB.formKeys(sForm, [sid, pw], { button: sBtn, login: true });
   }
 
@@ -290,6 +305,7 @@
       setTimeout(function () { delete btn.dataset.sure; btn.textContent = '로그아웃'; }, 3500);
       return;
     }
+    if (UB.view) { viewMe = me; me = null; showLogin(); return; }
     UB.busy(btn, UB.push.disable()).then(function () {
       try { UB.ls.removeItem(PCODE); } catch (e) { /* 없어도 된다 */ }   // 로그아웃을 눌렀으면 저절로 다시 들어오지 않게
       UB.setToken(''); me = null; location.hash = '';
@@ -441,7 +457,7 @@
       var ackN = r.notices.filter(function (n) { return n.ack && !n.answer; })[0];
       var newN = r.notices.filter(function (n) { return !n.read; });
       var focus = null;
-      if (me.first && !UB.view) focus = big('lock', '비밀번호를 바꿔 주세요', '처음 비밀번호(1234)를 쓰고 있어요.', h('a.btn', { href: '#pw' }, '비밀번호 바꾸기'));
+      if (me.first) focus = big('lock', '비밀번호를 바꿔 주세요', '처음 비밀번호(1234)를 쓰고 있어요.', h('a.btn', { href: '#pw' }, '비밀번호 바꾸기'));
       else if (ackN) focus = big('task', ackN.ack === '동의' ? '동의 여부를 알려 주세요' : '확인을 눌러 주세요', h('a', { href: '#n/' + ackN.id }, ackN.title), h('a.btn', { href: '#n/' + ackN.id }, '열어서 답하기'));
       else focus = setupTip('새 공지 · 가정통신문이 오면 바로 알려 드려요.');
       if (!focus && newN.length) focus = big('bell', '새 소식 ' + newN.length + '개', h('a', { href: '#n/' + newN[0].id }, newN[0].title), h('a.btn', { href: '#n/' + newN[0].id }, '읽기'));
@@ -484,7 +500,7 @@
           h('span.mic', UB.icon(a.icon || 'book')), h('div.t', h('b', a.name), h('span.small', a.desc || '')), UB.icon('open'));
         return h('li', b);
       })), slot,
-      h('p.small', UB.view ? '화면 보기 : 누르면 테스트 학생으로 새 창에 열립니다 (실제 학생 자료와 섞이지 않음).' : '로그인하지 않아도 바로 열립니다. 새 창에서 열려요.'));
+      h('p.small', UB.view ? '연습 : 누르면 테스트 학생으로 새 창에 열립니다 (실제 학생 자료와 섞이지 않음).' : '로그인하지 않아도 바로 열립니다. 새 창에서 열려요.'));
   }
   /** 수업만 듣는 학생(k)의 홈 : 처음 비밀번호면 바꾸기 → 교과 앱 */
   function kHome() {
@@ -651,7 +667,7 @@
     };
     show('calendar', monthBody(ym), function (r) {
       var left = h('div.card.calcard'), side = h('div.dayside'), formSlot = h('div'), byDay = byDays(r, ym);
-      var edit = me.calEdit && !UB.view ? function (e) { formSlot.textContent = ''; formSlot.appendChild(calForm(e || null, calDay)); formSlot.scrollIntoView({ block: 'nearest' }); } : null;
+      var edit = me.calEdit ? function (e) { formSlot.textContent = ''; formSlot.appendChild(calForm(e || null, calDay)); formSlot.scrollIntoView({ block: 'nearest' }); } : null;
       var pick = function (d) {
         calDay = calDay === d ? '' : d;
         draw();
@@ -717,7 +733,7 @@
     show('chat', null, function (r) {
       chatSeen();
       if (box && document.body.contains(box)) return box.update(r);
-      var canAtt = !k && !UB.view && r.on && r.att && !off('att'), tools = null;
+      var canAtt = !k && r.on && r.att && !off('att'), tools = null;
       if (canAtt) {   // 대화창에서 바로 출결 알리기 (2026-12-24 선생님 요청)
         var panel = h('div.attpanel', { hidden: true });
         var openB = h('button.btn.small.ghost', { type: 'button', 'aria-expanded': 'false', onclick: function () { if (panel.hidden) attPanel(null); else shut(); } }, UB.icl('att', '출결 알리기'));
@@ -747,8 +763,8 @@
           } }, '알림 취소');
           return [c];
         } : null,
-        list: r.list, read: r.read, off: UB.view || !r.on,
-        offText: UB.view ? '미리 보기에서는 보낼 수 없습니다' : '지금은 앱으로 대화를 받지 않습니다. 선생님께 직접 연락해 주세요.',
+        list: r.list, read: r.read, off: !r.on,
+        offText: '지금은 앱으로 대화를 받지 않습니다. 선생님께 직접 연락해 주세요.',
         placeholder: '선생님께 보낼 말', empty: k ? '수업에서 궁금한 것을 물어보세요. 선생님만 봅니다.' : '궁금한 것 · 건의할 것 · 결석 연락을 보내 보세요. 담임 선생님만 봅니다.',
         send: function (t, rid) {
           return UB.api('chatSend', { text: t, rid: rid }).then(function (x) {
@@ -852,7 +868,7 @@
       top.textContent = ''; list.textContent = '';
       if (!r.on) { top.appendChild(UB.state('empty', '지금은 앱으로 상담 예약을 받지 않아요', '선생님께 직접 말씀드려 주세요.')); closeForm(); return; }
       if (m) {
-        var cancel = h('button.btn.danger.ghost', { type: 'button', disabled: UB.view, onclick: function () {
+        var cancel = h('button.btn.danger.ghost', { type: 'button', onclick: function () {
           if (!cancel.dataset.sure) {
             cancel.dataset.sure = 1; cancel.textContent = '한 번 더 누르면 취소';
             setTimeout(function () { if (cancel.dataset.sure) { delete cancel.dataset.sure; cancel.textContent = '예약 취소'; } }, 4000);
@@ -861,7 +877,7 @@
           delete cancel.dataset.sure; cancel.textContent = '예약 취소';
           send(cancel, 'counselCancel', { id: m.id }, function () { UB.toast('예약을 취소했습니다'); }, function () { return mine() ? '' : '예약을 취소했습니다'; });
         } }, '예약 취소');
-        var move = h('button.btn.gray', { type: 'button', disabled: UB.view, 'aria-expanded': String(st.moving), onclick: function () { st.moving = !st.moving; if (st.moving) st.topic = m.topic || ''; closeForm(); say(''); draw(); } }, st.moving ? '그대로 두기' : '다른 시간으로 바꾸기');
+        var move = h('button.btn.gray', { type: 'button', 'aria-expanded': String(st.moving), onclick: function () { st.moving = !st.moving; if (st.moving) st.topic = m.topic || ''; closeForm(); say(''); draw(); } }, st.moving ? '그대로 두기' : '다른 시간으로 바꾸기');
         top.appendChild(h('div.card.primary', h('div.state', UB.icon('clock'), h('div', h('b', '내 상담 : ' + UB.md(m.date) + ' ' + m.time + (m.end ? ' ~ ' + m.end : '')),
           h('p', m.place ? '장소 : ' + m.place : '장소는 선생님이 알려 주십니다'), m.topic ? h('p.small', '이야기할 것 : ' + m.topic) : null, h('div.btns', move, cancel)))));
         if (!st.moving) { closeForm(); return; }
@@ -876,7 +892,7 @@
           : ats.length ? '미리 시간을 고르고 이야기할 것을 적어 두면, 시작할 때 단추만 누르면 돼요.' : '먼저 예약한 사람이 쓰게 돼요. 누가 예약했는지는 서로 보이지 않아요.') : null,
         others.length ? h('div', Object.keys(by).sort().map(function (d) {
           return h('div.day', h('div.d', UB.md(d)), h('div.e.slots', by[d].map(function (c) {
-            return h('button.btn.small' + (c.taken ? '.gray' : '.ghost'), { type: 'button', 'data-id': c.id, disabled: c.taken || UB.view, 'aria-pressed': 'false', onclick: function () { choose(c); } }, c.time + (c.taken ? ' 예약됨' : ''));
+            return h('button.btn.small' + (c.taken ? '.gray' : '.ghost'), { type: 'button', 'data-id': c.id, disabled: c.taken, 'aria-pressed': 'false', onclick: function () { choose(c); } }, c.time + (c.taken ? ' 예약됨' : ''));
           })));
         })) : h('p.empty', '선생님이 연 상담 시간이 아직 없어요')));
       if (!m && (!free.length || r.wait)) list.appendChild(waitBox(others.length, free.length));
@@ -884,7 +900,7 @@
     };
     /** 다 찼을 때 : 빈 시간이 생기면 알림 */
     var waitBox = function (any, free) {
-      var b = h('button.btn' + (r.wait ? '.gray' : ''), { type: 'button', disabled: UB.view, onclick: function () {
+      var b = h('button.btn' + (r.wait ? '.gray' : ''), { type: 'button', onclick: function () {
         var on = !r.wait;
         send(b, 'counselWait', { on: on }, function () { UB.toast(on ? '빈 시간이 생기면 알려 드릴게요' : '그만 기다립니다'); }, function () { return r.wait === on ? (on ? '빈 시간이 생기면 알려 드릴게요' : '그만 기다립니다') : ''; });
       } }, r.wait ? '그만 기다리기' : any ? '빈 시간이 생기면 알림 받기' : '시간이 열리면 알림 받기');
@@ -892,7 +908,7 @@
       return box(r.wait ? '기다리는 중' : any ? '지금은 모두 찼어요' : '미리 알림 받기', null,
         h('p.small', r.wait ? (free ? '지금 빈 시간이 있어요. 위에서 고르세요.' : '빈 시간이 생기면 알림을 보내 드려요. 기다리는 사람이 여럿이면 먼저 예약한 사람이 쓰게 돼요.')
           : any ? '누가 취소하거나 선생님이 시간을 더 열면 알림을 보내 드려요.' : '선생님이 상담 시간을 열면 알림을 보내 드려요.'),
-        ring || UB.view ? null : h('p.small', UB.icon('info'), ' 이 기기는 알림이 꺼져 있어요. ', h('a', { href: '#alerts' }, '알림 켜기')),
+        ring ? null : h('p.small', UB.icon('info'), ' 이 기기는 알림이 꺼져 있어요. ', h('a', { href: '#alerts' }, '알림 켜기')),
         h('div.btns', b));
     };
     var choose = function (c) {
@@ -952,7 +968,7 @@
   /* ───────── 더보기 ───────── */
 
   function more() {
-    var out = UB.view ? null : h('button.btn.danger.wide', { onclick: function (e) { logout(e.currentTarget); } }, '로그아웃');
+    var out = h('button.btn.danger.wide', { onclick: function (e) { logout(e.currentTarget); } }, '로그아웃');
     var item = function (href, icon, text, sub) { return h('li', h('a.row', { href: href }, h('span.mic', UB.icon(icon)), h('div.t', h('b', text), sub ? h('span.small', sub) : null))); };
     if (me.role === 'k') {
       return page(card(null, null, h('ul.list', item('#home', 'book', '내 수업'), off('lesson') ? null : item('#lessons', 'screen', '수업 자료', '수업 때 쓴 화면'), me.contact ? item('#alerts', 'bell', '알림') : null, item('#pw', 'lock', '비밀번호 바꾸기'))),
@@ -964,8 +980,8 @@
       !off('att') ? item('#att', 'att', (me.att ? '출결 알리기 · ' : '') + (s ? '내 출결' : '우리 아이 출결'), me.att ? '오늘 · 내일 결석 · 지각 · 조퇴 · 결과' : null) : null,
       me.counsel ? item('#counsel', 'clock', '상담 예약') : null,
       s && !off('lesson') ? item('#lessons', 'screen', '수업 자료', '수업 때 쓴 화면') : null,
-      UB.view ? null : item('#alerts', 'bell', '알림'),
-      s && !UB.view ? item('#pw', 'lock', '비밀번호 바꾸기') : null)),
+      item('#alerts', 'bell', '알림'),
+      s ? item('#pw', 'lock', '비밀번호 바꾸기') : null)),
     card('화면 밝기', null, UB.theme.picker()),
     UB.installCard(),
     card(null, null, h('p.small', me.app, ' · ', me.cls, me.teacher ? ' · ' + me.teacher : ''), out));
@@ -1017,7 +1033,7 @@
     var period = h('input', { type: 'text', inputMode: 'numeric', maxLength: 10, placeholder: '예 : 3', value: (pre && pre.period) || '' });
     var pWrap = h('div', { hidden: !pick.type || pick.type === '결석' }, h('label.f', '몇 교시? (모르면 비워 두세요)'), period);
     var text = h('input', { type: 'text', maxLength: 300, placeholder: '선생님께 한마디 (없어도 됩니다)' });
-    var btn = h('button.btn.wide', { type: 'submit', disabled: UB.view }, '선생님께 알리기');
+    var btn = h('button.btn.wide', { type: 'submit' }, '선생님께 알리기');
     slot.appendChild(h('form', { onsubmit: function (e) {
       e.preventDefault();
       if (!pick.type) return UB.toast('결석 · 지각 · 조퇴 · 결과 가운데 골라 주세요', true);
@@ -1052,7 +1068,7 @@
     var rows = mine.length ? h('ul.list', mine.map(function (a) {
       var st = REQ_STATE[a.state] || REQ_STATE['신청'];
       var other = a.mine === false;   // 학생과 학부모가 같은 목록을 본다 (적은 말은 서로 안 보임)
-      var cancel = a.state === '신청' && !other && !UB.view ? h('button.btn.small.ghost', { type: 'button', onclick: function () {
+      var cancel = a.state === '신청' && !other ? h('button.btn.small.ghost', { type: 'button', onclick: function () {
         if (!cancel.dataset.sure) { cancel.dataset.sure = 1; cancel.textContent = '한 번 더 누르면 취소'; return; }
         UB.busy(cancel, attCancel(a.id), '취소하는 중…').then(function () { UB.toast('취소했습니다'); redraw(); }).catch(UB.oops);
       } }, '취소') : null;
@@ -1086,24 +1102,25 @@
     var pw2 = h('input', { type: 'password', autocomplete: 'new-password' });
     var err = h('p.err');
     var btn = h('button.btn', { type: 'submit' }, '바꾸기');
-    page(card('비밀번호 바꾸기', null, me.first ? h('p', '처음 비밀번호(1234)는 누구나 압니다. ', h('b', '나만 아는 비밀번호'), '로 바꿔 주세요.') : null,
+    var first = UB.view ? !me.tryPw : me.first;   // 연습 : 처음(1234)인 학생이 바꾸는 것부터
+    page(card('비밀번호 바꾸기', null, first ? h('p', '처음 비밀번호(1234)는 누구나 압니다. ', h('b', '나만 아는 비밀번호'), '로 바꿔 주세요.') : null,
       h('form', { onsubmit: function (e) {
         e.preventDefault();
         err.textContent = '';
         var bad = UB.pwProblem(pw1.value, me.sid);
         if (bad) { err.textContent = bad; return; }
         if (pw1.value !== pw2.value) { err.textContent = '새 비밀번호 두 칸이 다릅니다.'; return; }
-        UB.busy(btn, Promise.all([me.first ? '' : UB.clientHash(me.sid, old.value), UB.clientHash(me.sid, pw1.value)]).then(function (x) {
+        UB.busy(btn, Promise.all([first ? '' : UB.clientHash(me.sid, old.value), UB.clientHash(me.sid, pw1.value)]).then(function (x) {
           return UB.api('password', { old: x[0] || undefined, h: x[1] });
         })).then(function () {
-          me.first = false;
+          me.first = false; if (UB.view) me.tryPw = true;
           UB.save('me', { me: me });
           UB.patchSaved('home', function (d) { if (d.me) d.me.first = false; });
           UB.toast('비밀번호를 바꿨습니다');
           go('#home');
         }).catch(function (e2) { err.textContent = e2.message; });
-      } }, me.first ? null : [h('label.f', '지금 비밀번호'), old], h('label.f', '새 비밀번호 (8글자 이상)'), pw1, h('label.f', '새 비밀번호 한 번 더'), pw2, err,
-        h('div.btns', btn, me.first ? h('a.btn.gray', { href: '#home' }, '다음에') : null)),
+      } }, first ? null : [h('label.f', '지금 비밀번호' + (UB.view ? ' (연습에서 방금 정한 것)' : '')), old], h('label.f', '새 비밀번호 (8글자 이상)'), pw1, h('label.f', '새 비밀번호 한 번 더'), pw2, err,
+        h('div.btns', btn, first ? h('a.btn.gray', { href: '#home' }, '다음에') : null)),
       h('p.small', '비밀번호는 이 기기에서 잠근 뒤 보내므로 선생님도 볼 수 없습니다. 잊으면 선생님이 1234 로 되돌려 주십니다.')));
   }
 
@@ -1114,23 +1131,24 @@
     var pw2 = h('input', { type: 'password', autocomplete: 'new-password' });
     var err = h('p.err');
     var btn = h('button.btn', { type: 'submit' }, '바꾸기');
-    page(card('비밀번호 바꾸기', null, me.first ? h('p', '처음 비밀번호(1234)는 누구나 압니다. ', h('b', '나만 아는 비밀번호'), '로 바꿔 주세요.') : null,
+    var first = UB.view ? !me.tryPw : me.first;   // 연습 : 처음(1234)인 학생이 바꾸는 것부터
+    page(card('비밀번호 바꾸기', null, first ? h('p', '처음 비밀번호(1234)는 누구나 압니다. ', h('b', '나만 아는 비밀번호'), '로 바꿔 주세요.') : null,
       h('form', { onsubmit: function (e) {
         e.preventDefault();
         err.textContent = '';
         var bad = UB.pwProblem(pw1.value, me.sid);
         if (bad) { err.textContent = bad; return; }
         if (pw1.value !== pw2.value) { err.textContent = '새 비밀번호 두 칸이 다릅니다.'; return; }
-        UB.busy(btn, Promise.all([me.first ? '' : UB.schoolHash(old.value), UB.schoolHash(pw1.value)]).then(function (x) {
+        UB.busy(btn, Promise.all([first ? '' : UB.schoolHash(old.value), UB.schoolHash(pw1.value)]).then(function (x) {
           return UB.api('password', { osh: x[0] || undefined, sh: x[1] });
         })).then(function () {
-          me.first = false;
+          me.first = false; if (UB.view) me.tryPw = true;
           UB.save('me', { me: me });
           UB.toast('비밀번호를 바꿨습니다');
           go('#home');
         }).catch(function (e2) { err.textContent = e2.message; });
-      } }, me.first ? null : [h('label.f', '지금 비밀번호'), old], h('label.f', '새 비밀번호 (8글자 이상)'), pw1, h('label.f', '새 비밀번호 한 번 더'), pw2, err,
-        h('div.btns', btn, me.first ? h('a.btn.gray', { href: '#home' }, '다음에') : null)),
+      } }, first ? null : [h('label.f', '지금 비밀번호' + (UB.view ? ' (연습에서 방금 정한 것)' : '')), old], h('label.f', '새 비밀번호 (8글자 이상)'), pw1, h('label.f', '새 비밀번호 한 번 더'), pw2, err,
+        h('div.btns', btn, first ? h('a.btn.gray', { href: '#home' }, '다음에') : null)),
       h('p.small', '학업 관리 · 에세이 · 실험 수행평가 앱도 이 비밀번호로 바뀝니다. 잊으면 선생님이 1234 로 되돌려 주십니다.')));
   }
 

@@ -496,7 +496,7 @@ test('교무수첩 : 메모 · 시각 있는 내 일정', () => {
   assert.equal(ok(srv.call('t.list', { tab: 'notes' }, T)).list.length, 1);
 });
 
-test('학생 · 학부모 화면 보기 : 선생님만, 읽기만, 읽음 안 남김, 2시간, 선생님 로그아웃하면 끝', () => {
+test('학생 · 학부모 화면 보기 : 선생님만, 진짜 자료는 그대로, 읽음 안 남김, 2시간, 선생님 로그아웃하면 끝', () => {
   const { srv, T } = readyClass();
   no(srv.call('t.viewAs', { sid: '20301', as: 's' }, studentLogin(srv, '20302').token), /선생님만/);
   no(srv.call('t.viewAs', { sid: '99999', as: 's' }, T), /학생을 골라/);
@@ -511,8 +511,8 @@ test('학생 · 학부모 화면 보기 : 선생님만, 읽기만, 읽음 안 �
   const st = ok(srv.call('t.noticeStatus', { id: n.id }, T));
   assert.ok(!st.people.find((p) => p.sid === '20301').s, '선생님이 본 것은 학생 읽음으로 남지 않는다');
   ok(srv.call('many', { calls: [['notices'], ['seats'], ['attendance']] }, v.viewToken));
-  for (const [a, b] of [['answer', { id: n.id, answer: '확인' }], ['write', { board: '건의함', title: 't', body: 'b' }], ['contact', { kind: '결석', date: '2027-03-02', text: 'x' }],
-    ['password', { h: clientHash('20301', 'new-pass-123') }], ['subscribe', { sub: fakeSub(1) }], ['t.home', {}]]) {
+  for (const [a, b] of [['write', { board: '건의함', title: 't', body: 'b' }], ['contact', { kind: '결석', date: '2027-03-02', text: 'x' }],
+    ['subscribe', { sub: fakeSub() }], ['unsubscribe', { endpoint: 'x' }], ['pushTest', { endpoint: 'x' }], ['delMine', { id: 'x' }], ['t.home', {}], ['t.try', { sid: '20301' }]]) {
     no(srv.call(a, b, v.viewToken), /미리 보기|선생님만/);
   }
   const p = ok(srv.call('t.viewAs', { sid: '20301', as: 'p' }, T));

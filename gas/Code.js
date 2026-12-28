@@ -11,14 +11,15 @@
  *         Notify.js(휴대폰 알림) · Push.js(알림 서명) · Seats.js(자리 바꾸기) · Neis.js(나이스 학사일정 · 급식)
  *  주의 : Apps Script 는 0n 같은 BigInt 글자, ?. · ?? · ** 를 쓰지 않는다 (시험으로 막아 둠).
  */
-var VERSION = '1.15.0';
+var VERSION = '1.16.0';
 var SHELL_URL = 'https://ark001-lgtm.github.io/uriban/';
 var PARENT_URL = SHELL_URL + 'p/';   // 학부모 앱 (2026-12-24 선생님 요청 : 학생과 주소를 따로)
 var TZ = 'Asia/Seoul';
 
 /* ───────── 공통 ───────── */
 
-function props_() { return PropertiesService.getScriptProperties(); }
+/** 스크립트 속성 (화면 보기의 연습에서는 상자에만 쓴다 : Try.js) */
+function props_() { return MEMO_.tryOn ? tryProps_() : PropertiesService.getScriptProperties(); }
 /** 한 줄 글 (제어 문자 없앰) */
 function str_(v, max) { return String(v === null || v === undefined ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max || 200); }
 /** 여러 줄 글 (줄바꿈은 둠) */
@@ -42,10 +43,11 @@ function withLock_(fn) {
  */
 function held_(lock, fn) {
   MEMO_.held = true;
-  try { yearSame_(); return fn(); }
+  try { if (MEMO_.tryOn) tryFresh_(); yearSame_(); return fn(); }
   finally {
     MEMO_.held = false;
-    try { SpreadsheetApp.flush(); late_(); }
+    if (MEMO_.tryOn) { try { trySave_(); } finally { lock.releaseLock(); } }   // 연습 : 시트에는 쓴 것이 없다
+    else try { SpreadsheetApp.flush(); late_(); }
     catch (e) { try { wrote_(); forgetAll_(); } catch (x) { /* 기억을 못 지워도 아래 오류는 알린다 */ } throw e; }
     finally { lock.releaseLock(); }
   }
@@ -102,8 +104,11 @@ function handle_(req) {
     if (pub) return ok_(pub(req));
     var who = auth_(req.token);
     if (req.past) who = past_(req.past, who, act);   // 지난 학기 보기 : 여기서부터 이 요청은 그 학기의 사본만 본다 (읽기만)
+    if (who.ro && !MEMO_.past) {   // 선생님의 화면 보기 : 여기서부터 이 요청이 쓰는 것은 모두 연습 상자에만 (Try.js)
+      if (act !== 'many' && VIEW_OK_.indexOf(act) < 0 && !(act === 'subject' && who.sid === DEMO_SID_)) fail_('미리 보기에서는 할 수 없는 일입니다.');
+      tryStart_(who.sid);
+    }
     if (act === 'many') return ok_(many_(req, who));
-    if (who.ro && !MEMO_.past && VIEW_OK_.indexOf(act) < 0 && !(act === 'subject' && who.sid === DEMO_SID_)) fail_('미리 보기에서는 바꿀 수 없습니다. (보기만 됩니다)');
     if (who.r === 'k' && K_OK_.indexOf(act) < 0) fail_('우리 반 학생만 쓸 수 있는 기능입니다.');
     if (who.r !== 't' && FEAT_ACTS_[act] && !feat_(FEAT_ACTS_[act])) fail_('선생님이 지금 쓰지 않는 기능입니다.');
     var fn;
@@ -138,7 +143,7 @@ var ONCE_ = ['chatSend', 'attReqSend', 'calSave', 't.chatSend', 't.save', 't.sen
 function once_(req, who, act, fn) {
   var rid = str_(req.rid, 24);
   if (!/^[a-z0-9]{12,24}$/.test(rid)) return fn(req, who) || {};   // 예전 화면은 번호가 없다
-  var c = CacheService.getScriptCache(), k = 'rid:' + who.r + (who.sid || '') + ':' + act + ':' + rid;
+  var c = CacheService.getScriptCache(), k = tkey_('rid:' + who.r + (who.sid || '') + ':' + act + ':' + rid);
   for (var i = 0; i < 12; i++) {
     var was = c.get(k);
     if (!was) break;
@@ -163,8 +168,8 @@ var MANY_ = {
   t: ['me', 'home', 'calendar', 'seats', 'post', 't.home', 't.notices', 't.noticeStatus', 't.contacts', 't.list', 't.board', 't.students', 't.accounts',
     't.settings', 't.acadFeats', 't.devices', 't.sends', 't.rooms', 't.attReqs', 't.counsel', 't.doneList', 't.crecs', 't.collects', 't.one', 't.year'],
 };
-/** 선생님의 학생 · 학부모 화면 보기 표로 할 수 있는 것 : 읽기만 (공지를 열어도 '읽음'을 남기지 않는다) */
-var VIEW_OK_ = MANY_.s.concat(['notice', 'file']);
+/** 선생님의 학생 · 학부모 화면 보기 표로 할 수 있는 것. 읽기 말고는 모두 연습으로만 남는다 (Try.js, 2026-12-28 선생님 요청) */
+var VIEW_OK_ = MANY_.s.concat(['notice', 'file', 'answer', 'chatSend', 'attReqSend', 'attReqCancel', 'counselBook', 'counselCancel', 'counselWait', 'calSave', 'calDel', 'password']);
 /** 수업만 듣는 학생('k')이 할 수 있는 것 : 내 정보 · 교과 앱 열기 · 비밀번호 바꾸기 · 선생님과 대화 · 듣는 과목의 공지 · 그 알림 받기 (12-22) */
 var K_OK_ = ['me', 'subject', 'password', 'chat', 'chatSend', 'notices', 'notice', 'answer', 'file', 'subscribe', 'unsubscribe', 'pushTest'];
 function many_(req, who) {

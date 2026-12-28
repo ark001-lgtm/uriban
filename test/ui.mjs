@@ -591,7 +591,7 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.context().close();
 }
 
-// ⑦ 통합 플랫폼 : 옆 메뉴 · 찾기 (Ctrl+K) · 학생 · 학부모 화면 보기 (읽기만) · 다크 · 크기
+// ⑦ 통합 플랫폼 : 옆 메뉴 · 찾기 (Ctrl+K) · 학생 · 학부모 화면 보기 (누른 것은 연습으로만) · 다크 · 크기
 {
   const page = await open('t', PC, { token: T });
   await page.goto('https://app.test/uriban/t/'); await settle(page);
@@ -622,9 +622,9 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await page.click('.onehead a:has-text("화면 보기")');
   await page.waitForFunction(() => location.hash === '#view/20301/s');
   const fr = page.frameLocator('iframe.vframe');
-  await fr.locator('#viewbar:has-text("미리 보기")').waitFor({ timeout: 10000 }).catch((e) => dump(page, e));
+  await fr.locator('#viewbar:has-text("연습")').waitFor({ timeout: 10000 }).catch((e) => dump(page, e));
   await fr.locator('text=새 소식').first().waitFor({ timeout: 10000 });
-  check(/김하나/.test(await fr.locator('#who').innerText()), '화면 보기 : 김하나 학생 화면이 열림 (위에 "미리 보기" 띠)');
+  check(/김하나/.test(await fr.locator('#who').innerText()), '화면 보기 : 김하나 학생 화면이 열림 (위에 "연습" 띠)');
   check(await page.evaluate((t) => sessionStorage.getItem('uriban:t:token') === t, T), '화면 보기 : 선생님 로그인은 그대로');
   check(page.url().indexOf('u1.') < 0 && !(await page.evaluate(() => Object.keys(localStorage).some((k) => k.indexOf('uriban:s:') === 0))), '화면 보기 : 주소 · 기기 저장소에 학생 로그인을 남기지 않음');
   await shot(page, '31-선생님-학생화면보기-PC');
@@ -632,9 +632,9 @@ const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleW
   await fr.locator('a:has-text("현장체험학습 참가 동의서")').first().click();
   await fr.locator('text=동의합니다').waitFor();
   await fr.locator('button:has-text("동의합니다")').click();
-  await fr.locator('#toast:has-text("미리 보기에서는 바꿀 수 없습니다")').waitFor({ timeout: 3000 }).catch((e) => dump(page, e));
+  await fr.locator('text=보낸 답').waitFor({ timeout: 5000 }).catch((e) => dump(page, e));   // 그 화면에서는 답이 되고 (연습)
   const statAfter = S(srv.call('t.noticeStatus', { id: n1.id }, T)).people.find((p) => p.sid === '20301');
-  check(JSON.stringify(statBefore) === JSON.stringify(statAfter), '화면 보기 : 답을 눌러도 바뀌지 않고, 열어 본 것도 학생 읽음으로 남지 않음');
+  check(JSON.stringify(statBefore) === JSON.stringify(statAfter), '화면 보기 : 답을 눌러도 진짜 답은 바뀌지 않고, 열어 본 것도 학생 읽음으로 남지 않음');
   await page.click('label:has-text("학부모 화면")');
   await page.waitForFunction(() => location.hash === '#view/20301/p');
   await fr.locator('#nav:has-text("가정통신문")').waitFor({ timeout: 10000 }).catch((e) => dump(page, e));

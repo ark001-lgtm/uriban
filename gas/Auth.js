@@ -58,12 +58,13 @@ function unsign_(tok) {
 }
 /** r : 's' 학생 · 'k' 수업만 듣는 학생(교과 앱 계정) · 'p' 학부모(링크) · 't' 선생님, u : 학번 (선생님은 't'), v : 비밀번호 판 */
 function issue_(r, u, v) {
+  if (MEMO_.tryOn) throw new Error('연습에서는 로그인 표를 만들지 않는다');
   var now = Math.floor(Date.now() / 1000);
   return sign_({ r: r, u: u, v: v, i: now, e: now + (r === 't' ? T_SEC_ : 365 * DAY_SEC_) });
 }
 
 /**
- * 선생님의 '학생 · 학부모 화면 보기' 표 : 읽기만 (ro), 2시간, 선생님 로그인이 바뀌면(로그아웃 · 비밀번호) 같이 끝난다.
+ * 선생님의 '학생 · 학부모 화면 보기' 표 : 진짜 자료는 읽기만 (ro. 누른 것은 연습으로만 : Try.js), 2시간, 선생님 로그인이 바뀌면(로그아웃 · 비밀번호) 같이 끝난다.
  * 학생 비밀번호 · 학부모 코드를 쓰지 않으므로 학생 · 학부모의 로그인에는 아무 영향이 없다.
  */
 var VIEW_SEC_ = 2 * 3600;
@@ -86,10 +87,11 @@ function auth_(token) {
   var who = { r: p.r, u: p.u };
   if (p.ro) {
     var tt = teacher_();
-    if (!tt || tt.v !== p.tv || (p.r !== 's' && p.r !== 'p') || p.e - p.i > VIEW_SEC_) fail_('미리 보기 시간이 끝났습니다. 선생님 화면에서 다시 여세요.', true);
+    if (!tt || tt.v !== p.tv || (p.r !== 's' && p.r !== 'p' && !(p.r === 'k' && p.u === DEMO_SID_)) || p.e - p.i > VIEW_SEC_) fail_('미리 보기 시간이 끝났습니다. 선생님 화면에서 다시 여세요.', true);
     var vs = p.u === DEMO_SID_ ? DEMO_ST_ : student_(p.u);
     if (!vs) fail_('명단에 없는 학번입니다.', true);
     who.st = vs; who.sid = vs.sid; who.no = vs.no; who.name = vs.name; who.ro = true;
+    if (p.r === 'k') { who.no = ''; who.ku = { sid: vs.sid, name: vs.name, hash: '', subjects: '' }; }   // 수업만 듣는 학생의 화면 (예시 학생만)
     return who;
   }
   if (p.r === 't') {
@@ -316,10 +318,11 @@ function meOf_(who) {
     me.chatNew = me.first ? 0 : chatNew_(who);
     me.hand = handOf_(who, false);
     me.off = featOff_();
+    if (who.ro) me.tryPw = tryPwSet_(who);
     return me;
   } else {
     me.sid = who.sid; me.no = who.no; me.name = who.name;
-    me.first = who.r === 's' && who.sid !== DEMO_SID_ && !pwRec_(who.sid).h;
+    me.first = who.r === 's' && !who.ro && !pwRec_(who.sid).h;
     me.board = false;   // 게시판은 쓰지 않음 (선생님과 1:1 대화로)
     me.att = attReqOn_();         // 출결 신청 · 상담 예약 : 학생과 학부모(링크) 모두 (12-22 선생님 요청)
     me.counsel = counselOn_();
@@ -327,9 +330,9 @@ function meOf_(who) {
       me.subjects = subjectsOf_(who);
       me.lessons = lessonsOf_(who);
       me.calEdit = canCal_(who);
-      if (who.sid === DEMO_SID_) me.calEdit = feat_('classcal');   // 예시 학생 (화면 보기) : 모든 기능을 보이게
     }
   }
+  if (who.ro && who.r === 's') me.tryPw = tryPwSet_(who);
   me.contact = chatOn_();
   if (who.r !== 't') me.chatNew = chatNew_(who);
   me.meal = on_(c['급식 보이기']) && feat_('meal');
@@ -340,6 +343,7 @@ function meOf_(who) {
 
 /** 학생 비밀번호 바꾸기 : old · h 는 기기에서 바꾼 값 (처음 1234 일 때는 old 없이) */
 function password_(req, who) {
+  if (MEMO_.tryOn) return tryPassword_(req, who);
   if (who.r === 'k') return schoolPassword_(req, who);
   if (who.r !== 's') fail_('학생만 바꿀 수 있습니다.');
   var h = str_(req.h, 60);

@@ -58,12 +58,13 @@ test('대화 : 학생 · 학부모는 선생님하고만, 자기 방만 본다, 
   assert.deepEqual(srv.errors, []);
 });
 
-test('대화 : 미리 보기(선생님의 학생 화면 보기)는 읽기만, 읽음을 남기지 않는다', () => {
+test('대화 : 화면 보기에서 보낸 것 · 읽은 것은 진짜 대화에 남지 않는다', () => {
   const { srv, T, tok } = people();
   ok(srv.call('t.chatSend', { sid: '20301', who: 's', text: '안녕' }, T));
   const v = ok(srv.call('t.viewAs', { sid: '20301', as: 's' }, T)).viewToken;
   assert.equal(ok(srv.call('chat', {}, v)).list.length, 1);
-  no(srv.call('chatSend', { text: 'x' }, v), /미리 보기/);
+  ok(srv.call('chatSend', { text: 'x' }, v)); assert.equal(ok(srv.call('chat', {}, v)).list.length, 2, '연습 화면에는 보임');
+  assert.equal(ok(srv.call('t.chat', { sid: '20301', who: 's' }, T)).list.length, 1, '진짜 대화는 그대로');
   assert.equal(ok(srv.call('t.chat', { sid: '20301', who: 's' }, T)).read, '', '학생은 아직 안 읽음');
   // 앱을 열 때 미리 받아 두는 것(many)은 읽은 것이 아니다. 대화 화면을 열어야 읽음
   assert.equal(ok(srv.call('many', { calls: [['me'], ['chat']] }, tok.kim)).results[1].list.length, 1);
@@ -176,7 +177,7 @@ test('학급 달력 : 선생님 + 지정인만 넣고, 지정인은 자기 것�
   assert.deepEqual(srv.errors, []);
 });
 
-test('화면 보기 : 명단이 비어 있어도 예시 학생으로 볼 수 있다 (보기만)', () => {
+test('화면 보기 : 명단이 비어 있어도 예시 학생으로 볼 수 있다', () => {
   const { srv, T } = readyClass({ roster: '1\t한사람\t29999' });
   const v = ok(srv.call('t.viewAs', { sid: 'demo', as: 's' }, T));
   assert.equal(v.name, '예시 학생');
@@ -184,7 +185,7 @@ test('화면 보기 : 명단이 비어 있어도 예시 학생으로 볼 수 있
   assert.equal(me.name, '예시 학생'); assert.equal(me.first, false);
   ok(srv.call('home', {}, v.viewToken));
   ok(srv.call('chat', {}, v.viewToken));
-  no(srv.call('chatSend', { text: 'x' }, v.viewToken), /미리 보기/);
+  ok(srv.call('chatSend', { text: 'x' }, v.viewToken)); assert.equal(ok(srv.call('t.rooms', {}, T)).rooms.length, 0, '선생님의 진짜 대화 목록에는 없음');
   const p = ok(srv.call('t.viewAs', { sid: 'demo', as: 'p' }, T)).viewToken;
   ok(srv.call('home', {}, p));
   no(srv.call('login', { sid: 'demo', h: 'x' }), /맞지 않습니다|학번/);

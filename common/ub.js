@@ -6,7 +6,8 @@
 
   /* ───────── 선생님의 '학생 · 학부모 화면 보기' ─────────
    * 선생님 화면 안(같은 주소의 iframe)에서 ?preview=1 로 열면 로그인 표와 받아 둔 내용을 이 창의 메모리에만 둔다.
-   * 이 기기의 학생 로그인 · 저장해 둔 내용 · 알림 등록을 건드리지 않고, 바꾸는 요청은 보내지 않는다 (서버도 막는다). */
+   * 이 기기의 학생 로그인 · 저장해 둔 내용 · 알림 등록을 건드리지 않는다. 보내고 누르는 것도 되지만, 서버가 '연습'으로만 받아 진짜 자료에는 남지 않는다
+   * (gas/Try.js, 2026-12-28 선생님 요청). 연습으로도 할 수 없는 요청은 여기서 멈춘다 (서버도 막는다). */
   UB.view = /[?&]preview=1(&|$)/.test(location.search) && self.parent !== self;
   function memStore() {
     var d = {};
@@ -28,6 +29,7 @@
     if ('caches' in self) caches.open('uriban-t-log').then(function (c) { return c.delete('token'); }).catch(function () {});
   }
   var VIEW_READ = ['hello', 'me', 'home', 'notices', 'notice', 'calendar', 'board', 'post', 'seats', 'attendance', 'contacts', 'file', 'many', 'chat', 'attReqs', 'counsel'];
+  var VIEW_DO = ['answer', 'chatSend', 'attReqSend', 'attReqCancel', 'counselBook', 'counselCancel', 'counselWait', 'calSave', 'calDel', 'password'];
 
   /* ───────── 로그인 표 ───────── */
   UB.token = function () { try { return TS.getItem(KEY) || ''; } catch (e) { return ''; } };
@@ -76,8 +78,8 @@
   UB.skew = 0;
   UB.now = function () { return Date.now() + UB.skew; };
   UB.api = function (action, body) {
-    if (UB.view && VIEW_READ.indexOf(action) < 0) {
-      var no = new Error('미리 보기에서는 바꿀 수 없습니다. (보기만 됩니다)');
+    if (UB.view && VIEW_READ.indexOf(action) < 0 && VIEW_DO.indexOf(action) < 0) {
+      var no = new Error('미리 보기에서는 할 수 없는 일입니다.');
       no.view = true;
       return Promise.reject(no);
     }
@@ -107,6 +109,7 @@
         if (err.login && action !== 'login' && UB.onLoginLost) UB.onLoginLost(err.message);
         throw err;
       }
+      if (UB.view && VIEW_DO.indexOf(action) >= 0) self.parent.postMessage({ type: 'ub-did' }, location.origin);   // 옆의 [선생님 쪽] 칸이 바로 받아 오게
       return j;
     });
   };
@@ -474,7 +477,6 @@
     reg: function () { return navigator.serviceWorker.ready; },
     /** 알림 켜기 (버튼을 눌렀을 때만 : 브라우저가 묻는 창이 뜬다) */
     enable: function () {
-      if (UB.view) return Promise.reject(new Error('미리 보기에서는 알림을 켤 수 없습니다.'));
       if (!UB.push.supported()) return Promise.reject(new Error(UB.isIOS && !UB.standalone ? '아이폰 · 아이패드는 먼저 [홈 화면에 추가]한 앱에서 알림을 켤 수 있습니다.' : '이 브라우저는 알림을 받을 수 없습니다.'));
       return Notification.requestPermission().then(function (p) {
         if (p !== 'granted') throw new Error(p === 'denied' ? '알림이 막혀 있습니다. 브라우저(또는 휴대폰) 설정에서 이 사이트의 알림을 허용해 주세요.' : '알림을 허용하지 않았습니다.');
@@ -769,13 +771,20 @@
     };
     box.redraw = function () { draw(); };
     box.list = function () { return st.list; };
-    var busy = false;
+    var busy = false, more = false;
+    var pull = function () {
+      if (!o.load) return;
+      if (busy) { more = true; return; }
+      busy = true; more = false;
+      o.load().then(function (r) { busy = false; if (more) pull(); else box.update(r); }, function () { busy = false; });
+    };
     var timer = setInterval(function () {
       if (!document.body.contains(box)) { clearInterval(timer); return; }
-      if (document.visibilityState !== 'visible' || busy || !o.load) return;
-      busy = true;
-      o.load().then(function (r) { busy = false; box.update(r); }, function () { busy = false; });
+      if (document.visibilityState !== 'visible' || busy) return;
+      pull();
     }, o.every || 8000);
+    /** 지금 바로 새 말 받아 오기 → 대화를 펴 두었는지 (화면 보기의 연습에서 선생님이 답장했을 때) */
+    UB.chatPull = function () { if (!document.body.contains(box)) return false; pull(); return true; };
     setTimeout(function () { draw(); }, 0);
     draw();
     return box;
@@ -819,8 +828,8 @@
   };
   /** 버튼을 누르는 동안 막고 '...' 표시, 조금 걸리면 로딩창 → 끝나면 되돌림. word : 로딩창에 쓸 말 (없으면 버튼 글로 정한다) */
   UB.busy = function (btn, promise, word, opt) {
-    var label = btn.textContent, stop = UB.load(word || loadWord(label), opt);
-    var end = function () { stop(); btn.disabled = false; btn.textContent = label; };
+    var kids = [].slice.call(btn.childNodes), stop = UB.load(word || loadWord(btn.textContent), opt);   // 단추의 그림까지 그대로 되돌린다
+    var end = function () { stop(); btn.disabled = false; btn.textContent = ''; kids.forEach(function (n) { btn.appendChild(n); }); };
     btn.disabled = true;
     btn.textContent = '로딩중...';
     return promise.then(function (v) { end(); return v; }, function (e) { end(); throw e; });
@@ -853,6 +862,27 @@
     });
     return box;
   };
+
+  /* 화면 보기(연습)의 알림 : 이 기기에 진짜로 켜지 않는다. 눌렀을 때의 모습과, 알림이 오면 어떻게 보이는지만 */
+  if (UB.view) {
+    var vpush = 'default';
+    var later = function (v) { return new Promise(function (go) { setTimeout(function () { go(v); }, 250); }); };
+    Object.assign(UB.push, {
+      state: function () { return vpush; }, isOff: function () { return vpush === 'off'; },
+      enable: function () { vpush = 'granted'; return later(true); }, turnOff: function () { vpush = 'off'; return later(); }, disable: function () { return later(); },
+      sync: function () { return Promise.resolve(null); }, endpoint: function () { return Promise.resolve(''); },
+      test: function () { UB.viewNote('시험 알림', '이 기기에 알림이 잘 옵니다.'); return later({ sent: 1, results: [] }); },
+    });
+    /** 휴대폰 맨 위에 뜨는 알림 흉내 (알림을 켜 본 다음에만). 누르면 그 화면으로 */
+    UB.viewNote = function (title, body, url) {
+      if (vpush !== 'granted') return;
+      var old = document.getElementById('vnote');
+      if (old) old.remove();
+      var n = UB.h('button#vnote', { type: 'button', onclick: function () { n.remove(); if (url) location.hash = url; } }, UB.h('img', { src: 'icons/icon-192.png', alt: '' }), UB.h('span', UB.h('b', title), UB.h('span', body)));
+      document.body.appendChild(n);
+      setTimeout(function () { n.remove(); }, 7000);
+    };
+  }
 
   /* ───────── 홈 화면 설치 ───────── */
   UB.installPrompt = null;

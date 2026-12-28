@@ -414,6 +414,23 @@ body.fetching #top::after { top: auto; bottom: -2px; height: 3px; width: 34%; an
   .vframe { height: calc(100vh - var(--top-h) - 48px); max-height: 960px; }
 }
 .vhead .btn { flex: none; white-space: nowrap; }
+/* 화면 보기의 [선생님 쪽] (연습) : 넓은 PC 는 오른쪽, 아이패드 · 작은 창은 왼쪽 아래, 폰은 맨 아래 */
+.chatcard.trycard .msgs { height: min(42vh, 380px); min-height: 200px; }
+.trycard h3 { font-size: 15px; margin: 16px 0 4px; }
+.trybtns { margin-top: 12px; }
+@media (min-width: 1024px) {
+  .vlayout { grid-template-areas: 'a f' 'b f'; grid-template-rows: auto 1fr; }
+  .vleft { grid-area: a; position: static; } .vbox { grid-area: f; } .vright { grid-area: b; }
+  .vlayout > .vbox { position: sticky; top: calc(var(--top-h) + 16px); }
+}
+@media (min-width: 1500px) {
+  .vlayout { grid-template-columns: minmax(260px, 320px) minmax(0, 1fr) minmax(360px, 440px); grid-template-areas: 'a f b'; grid-template-rows: auto; }
+}
+/* 연습의 알림 흉내 */
+#vnote { position: fixed; z-index: 70; top: 10px; left: 10px; right: 10px; margin: 0 auto; max-width: 460px; display: flex; align-items: center; gap: 12px; padding: 12px 14px; text-align: left; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 8px 28px rgba(20, 16, 30, .22); cursor: pointer; }
+#vnote img { width: 34px; height: 34px; border-radius: 9px; flex: none; }
+#vnote span { display: block; min-width: 0; overflow-wrap: anywhere; font-size: 15px; }
+#vnote b { display: block; font-size: 14px; }
 .totals { grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); }
 .stat { white-space: nowrap; }
 .qact { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

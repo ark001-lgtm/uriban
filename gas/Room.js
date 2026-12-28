@@ -176,7 +176,7 @@ function notice_(req, who) {
   var n = find_('notices', str_(req.id, 20));
   if (!canSee_(n, who)) fail_('없거나 내려간 공지입니다.');
   var mine = myReads_(who)[n.id];
-  if (!mine && who.r !== 't' && !who.ro) {
+  if (!mine && who.r !== 't' && (!who.ro || MEMO_.tryOn)) {
     try {
       mine = withLock_(function () {
         var rs = readSheet_('reads');
