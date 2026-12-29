@@ -83,5 +83,5 @@ test('처리방침 화면 : 필수기준 다섯 가지가 모두 있고, 화면 
   for (let i = 1; i <= 12; i++) assert.ok(p.includes(`id="a${i}">제${i}조`), '제' + i + '조');
   assert.doesNotMatch(p + read('privacy/privacy.js'), /[가-힣]+고등학교|[\w.]+@[a-z]+\.[a-z]+/, '학교 이름 · 개인 정보는 공개 저장소에 두지 않는다');
   assert.match(read('s/app.js'), /PRIV_URL = '\.\.\/privacy\/'/);
-  for (const k of ['s', 't', 'p']) assert.match(read(k + '/sw.js'), /-v29'/);
+  for (const k of ['s', 't', 'p']) assert.match(read(k + '/sw.js'), /-v30'/);
 });

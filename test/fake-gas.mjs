@@ -53,7 +53,10 @@ class Sheet {
   getRange(r, c, nr = 1, nc = 1) { return new Range(this, r, c, nr, nc); }
   setFrozenRows() { return this; }
   protect() { const s = this; const p = { setDescription() { return p; }, setWarningOnly(v) { s.warn = v; return p; } }; return p; }
-  deleteRow(i) { dirty = true; this.data.splice(i - 1, 1); }
+  deleteRow(i) { this.deleteRows(i, 1); }
+  deleteRows(i, n) { if (i < 1 || i + n - 1 > this.max) throw new Error('없는 줄'); if (n >= this.max) throw new Error('모든 줄을 지울 수 없음'); dirty = true; this.data.splice(i - 1, n); this.max -= n; }
+  getMaxColumns() { return this.maxC || 26; }
+  insertColumnsAfter(at, n) { if (at !== this.getMaxColumns()) throw new Error('맨 뒤에만'); this.maxC = at + n; return this; }
   clear() { this.data = []; return this; }
 }
 class Book {
@@ -84,7 +87,7 @@ export function makeServer(opt = {}) {
   const errors = [];
   const fetched = [];
   const tries = new Map();
-  let now = Date.UTC(2027, 2, 2, 0, 0, 0);   // 2027-03-02 09:00 (서울)
+  let now = opt.now || Date.UTC(2027, 2, 2, 0, 0, 0);   // 2027-03-02 09:00 (서울)
   let lockDepth = 0;
   const hooks = {};
   let sheetUpdated = now;   // 드라이브가 아는 시트 수정 시각 (선생님이 직접 고친 것을 흉내 : srv.touch())

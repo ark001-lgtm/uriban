@@ -363,6 +363,7 @@ function password_(req, who) {
     }
     var nr = pwSave_(who.sid, h, rec.v + 1);
     update_('students', who.sid, { pw: '바꿈 ' + stamp_() });
+    schoolFirst_(who.sid, req.sh);
     return { token: issue_('s', who.sid, nr.v) };
   });
 }

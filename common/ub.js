@@ -121,9 +121,11 @@
     return caches.open(LOG).then(function (c) { return c.match('hak'); }).then(function (r) { return r ? r.text() : ''; }).then(function (v) { if (!v) return lost(); keepHak(v); return t; }, lost);
   }
   UB.anon = function () { return !!ownTok(); };
+  /** 이 기기가 기억하는 내 학번 (교과 앱에 건네서 토큰 대신 보이게. 주소의 # 뒤에만 붙어 서버에 가지 않는다) */
+  UB.hak = function () { return UB.view ? '' : ownHak(); };
   function mine(action, j, body) {
     var own = TEACHER ? '' : ownTok();
-    if (!own) return j;
+    if (!own || action === 'subject') return j;   // 교과 앱 링크는 서명된 것이라 한 글자도 바꾸면 안 된다
     if (action === 'login' && body && body.sid) keepHak(String(body.sid));
     var hak = action === 'login' && body && body.sid ? String(body.sid) : ownHak(own), me = UB.APP === 'p' ? '우리 아이' : hak || '나';
     return JSON.parse(JSON.stringify(j).replace(TOK, function (t) {

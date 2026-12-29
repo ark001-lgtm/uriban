@@ -23,7 +23,7 @@
 
   function index() {
     H = {}; plain = [];
-    Object.keys(T).forEach(function (t) { var e = T[t]; if (e.y !== salt) return; H[e.h] = t; if (e.r && e.n.length >= 3) plain.push([e.n, '@' + t]); });
+    Object.keys(T).forEach(function (t) { var e = T[t]; if (e.y !== salt) return; H[e.h] = t; if (e.n.length >= 3) plain.push([e.n, '@' + t]); });
     plain.sort(function (a, b) { return b[0].length - a[0].length; });
   }
 
@@ -39,6 +39,7 @@
   function save() {
     index();
     sset(BOX, JSON.stringify(T));
+    if (N.changed) N.changed();   // 띄워 둔 교과 앱에도 다시 건넨다
     return ready.then(function () {
       var k = parse(sget(KEY)), iv = crypto.getRandomValues(new Uint8Array(12));
       if (!k) return false;
@@ -124,16 +125,13 @@
     if (o.groups) Object.keys(o.groups).forEach(function (k) { order(o.groups[k]); });
     return o;
   }
-  /** 교과 앱 계정에는 아직 이름이 있다 (다음 단계에서 바꿈) → 수업만 듣는 학생의 이름은 거기서 배운다 */
+  /** 교과 앱 계정이 있는 학생 표시 (명단에서 지울 때 이름표를 남길지) */
   function learn(action, j) {
     var l = action === 't.accounts' ? j.list : j.accounts && j.accounts.list, changed = false;
     if (!Array.isArray(l)) return false;
     l.forEach(function (x) {
-      if (!x.hak || !ONE.test(x.sid)) return;
       var e = T[x.sid];
-      if (e && e.r) { if (!e.a) { e.a = 1; changed = true; } if (e.n.replace(/\s/g, '') !== x.name.replace(/\s/g, '')) x.other = e.n; return; }
-      if (e && e.n === x.name && e.a) return;
-      T[x.sid] = { n: x.name, no: 0, h: x.hak, y: salt, a: 1 }; changed = true;
+      if (e && !e.a) { e.a = 1; changed = true; }
     });
     return changed;
   }
@@ -156,7 +154,7 @@
 
   /* ───────── 보내는 것 : 학번 → 토큰 ───────── */
 
-  var RAW = { 't.tokens': 1, 't.studentsPaste': 1, 't.yearStart': 1, 't.accountsSave': 1 };   // 학번을 그대로 보내는 일
+  var RAW = { 't.tokens': 1, 't.studentsPaste': 1, 't.yearStart': 1, 't.accountsSave': 1 };   // accountsSave : 처음 보는 학번의 반을 서버가 알아야 해서   // 학번을 그대로 보내는 일
   /** 선생님만 보는 글 : 우리 반 학생 이름이 있으면 토큰으로 바꿔 저장한다 (볼 때는 다시 이름으로) */
   function hide(o, keys) {
     keys.forEach(function (k) {
@@ -208,12 +206,44 @@
     return { list: list, skipped: skipped };
   }
   function haks(l) { return l.map(function (x) { return x.sid; }).join('\n'); }
-  /** 이름표에 넣기 [{ no, name, sid 학번 }] : 토큰은 서버에 물어본다 (이름은 보내지 않는다) */
-  function put(list) {
-    return call('t.tokens', { sids: list.map(function (x) { return x.sid; }) }).then(function (r) {
+  /** 학번들 → { 학번 : 토큰 } (서버에 물어본다. 한 번에 300개씩) */
+  function tokens(sids) {
+    var toks = {}, next = function (i) {
+      if (i >= sids.length) return Promise.resolve(toks);
+      return call('t.tokens', { sids: sids.slice(i, i + 300) }).then(function (r) { Object.assign(toks, r.toks); return next(i + 300); });
+    };
+    return next(0);
+  }
+  /** 이름표 되살리기 (다른 기기 · 지워졌을 때) : 명단 파일의 학번을 토큰으로 바꿔, 지금 화면에 토큰으로 보이는 학생만 채운다. 서버의 것은 바꾸지 않는다 → 되살린 수
+   *  list = 파일의 [{ no, name, sid }], cls · acc = 우리 반 명단 · 교과 계정의 sid 들 */
+  N.restore = function (list, cls, acc) {
+    var want = {}, ask = list.filter(function (x) { return !H[x.sid]; }), n = 0;
+    cls.concat(acc).forEach(function (s) { if (ONE.test(s) && !T[s]) want[s] = 1; });
+    if (!salt || !ask.length || !Object.keys(want).length) return Promise.resolve(0);
+    return tokens(ask.map(function (x) { return x.sid; })).then(function (toks) {
+      ask.forEach(function (x) {
+        var t = toks[x.sid];
+        if (!want[t]) return;
+        T[t] = { n: tidy(x.name), no: x.no || 0, h: x.sid, y: salt, a: acc.indexOf(t) >= 0 ? 1 : 0 };
+        if (cls.indexOf(t) >= 0) {
+          T[t].r = 1;
+          T[t].t = (x.tels || []).map(function (y) { return { who: String(y.who || '').slice(0, 10), tel: tel(y.tel) }; }).filter(function (y) { return y.tel; });   // 파일에 학부모 전화가 있으면 함께
+        }
+        n++;
+      });
+      if (!n) return 0;
+      UB.forgetSaved();
+      return save().then(function () { return n; });
+    });
+  };
+  /** 이름표에 넣기 [{ no, name, sid 학번 }] : 토큰은 서버에 물어본다 (이름은 보내지 않는다). acc : 교과 계정 (우리 반 표시를 하지 않는다) */
+  function put(list, acc) {
+    return tokens(list.map(function (x) { return x.sid; })).then(function (toks) {
       list.forEach(function (x) {
-        var t = r.toks[x.sid], e = T[t] || {};
-        if (t) T[t] = { n: x.name, no: x.no || e.no || 0, h: x.sid, y: salt, r: 1, a: e.a || 0, t: e.t };
+        var t = toks[x.sid], e = T[t] || {};
+        if (!t) return;
+        T[t] = { n: x.name, no: x.no || e.no || 0, h: x.sid, y: salt, a: acc || e.a ? 1 : 0, t: e.t };
+        if (!acc || e.r) T[t].r = 1;
       });
       UB.forgetSaved();   // 토큰으로 저장해 둔 화면을 버린다
       return save();
@@ -240,11 +270,11 @@
     't.studentSave': function (b) {
       var t = H[b.sid], e = T[t], name = tidy(b.name), body = { sid: b.sid };
       if (!name) return stop('이름을 적어 주세요.');
-      if (!e || !e.r) return call('t.studentSave', b);   // 수업만 듣는 학생 : 교과 계정의 이름
+      if (!e) return stop('이 기기에는 이 학생의 이름표가 없습니다. 명단 엑셀 파일을 먼저 골라 주세요.');
       var no = parseInt(b.no, 10);
-      e.n = name; e.no = no > 0 && no < 100 ? no : 0;
+      e.n = name;
+      if (e.r) e.no = no > 0 && no < 100 ? no : 0;
       if (Array.isArray(b.subjects)) body.subjects = b.subjects;
-      if (body.subjects || e.a) { body.hak = e.h; body.name = name; }   // 교과 앱 계정에는 아직 이름이 있다
       UB.forgetSaved();
       return save().then(function () { return call('t.studentSave', body); });
     },
@@ -252,6 +282,26 @@
       var t = H[b.sid];
       return call('t.studentDel', b).then(function (r) {
         if (b.cls && T[t]) { if (b.acc || !T[t].a) delete T[t]; else { delete T[t].r; delete T[t].t; T[t].no = 0; } save(); }
+        return r;
+      });
+    },
+    /** 교과 계정 넣기 · 고치기 : 이름은 이 기기에, 서버에는 학번과 과목만 (수업만 듣는 학생도 여기서 이름표가 생긴다) */
+    't.accountsSave': function (b) {
+      var named = [], skip = [], list = [];
+      (b.list || []).forEach(function (x) {
+        var sid = String(x.sid || ''), name = tidy(x.name);
+        if (/^\d{4,10}$/.test(sid)) { if (name) named.push({ sid: sid, name: name }); else if (!H[sid]) { skip.push(sid + ' (이름 없음)'); return; } }
+        list.push({ sid: sid, subjects: x.subjects });
+      });
+      if (!list.length) return stop('고칠 학생이 없습니다. 학번과 이름을 넣어 주세요.');
+      list.sort(function (x, y) { return x.sid < y.sid ? -1 : 1; });   // 계정 시트에 학번 차례로 들어가게 (교과 앱은 그 차례로 보인다)
+      return (named.length ? put(named, true) : Promise.resolve()).then(function () { return call('t.accountsSave', { how: b.how, list: list }); })
+        .then(function (r) { r.skipped = skip.concat(r.skipped || []); return r; });
+    },
+    't.accountsDel': function (b) {
+      return call('t.accountsDel', b).then(function (r) {
+        (b.sids || []).forEach(function (s) { var t = H[s] || s, e = T[t]; if (!e) return; if (e.r) e.a = 0; else delete T[t]; });
+        save();
         return r;
       });
     },
@@ -282,6 +332,12 @@
           .catch(function () { UB.toast('새 학년은 시작했습니다. 이름표를 만들지 못했으니 [학생 명단 · 계정]에서 명단 파일을 다시 골라 주세요', true); return r; });
       });
     },
+  };
+  /** 화면 안에 띄운 교과 앱에 건넬 이름표 (지금 학년 것만, 전화는 빼고). 이 기기 안의 창에서 창으로만 간다 (t/app.js) */
+  N.share = function () {
+    var o = {};
+    Object.keys(T).forEach(function (t) { var e = T[t]; if (e.y === salt) o[t] = [e.n, e.h, e.no || 0]; });
+    return { hub: 'names', salt: salt, list: o };
   };
   UB.api = function (action, body) {
     var f = (salt || action === 't.yearStart') && !(body && body.past) ? HERE[action] : null;

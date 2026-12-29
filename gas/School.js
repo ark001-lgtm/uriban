@@ -308,6 +308,17 @@ function schoolPassword_(req, who) {
   });
 }
 
+/** 우리 반 학생이 처음(1234) 비밀번호를 바꿀 때 : 교과 앱 계정도 아직 1234 이면 같은 비밀번호로 (12-29).
+ *  우리 반 학생은 교과 앱을 우리 반 앱의 단추로만 열어서, 그대로 두면 교과 앱 로그인 화면에 학번 + 1234 로 남이 들어갈 수 있다 */
+function schoolFirst_(sid, sh) {
+  sh = str_(sh, 80).toLowerCase();
+  if (!schoolOn_() || !shaHex_(sh) || sh === SCHOOL_DEFAULT_HASH_) return;
+  try {
+    var u = schoolUser_(sid, true);
+    if (u && u.hash === SCHOOL_DEFAULT_HASH_) schoolSetPw_(sid, pwStore_(sh), u.hash);
+  } catch (e) { console.error('교과 앱의 처음 비밀번호', e); }
+}
+
 /** 계정 시트에서 한 학생의 비밀번호 칸을 바꾼다. 줄은 지금 시트를 새로 읽어 찾는다 (학업 관리에서 줄을 지웠어도 다른 학생 칸을 고치지 않게).
  *  was 를 주면 칸이 아직 그 값일 때만 바꾼다. → 바꾼 계정 (없으면 null) */
 function schoolSetPw_(sid, value, was) {
@@ -451,8 +462,8 @@ function tAccountsSave_(req) {
     if (salt) {
       if (name) fail_('이름 보호를 켠 학년에는 이름을 서버로 보내지 않습니다. 앱을 새로 고친 뒤 다시 해 주세요.');
       var hak = sid;
-      ban = home[sid] ? ours : hakCls_(hak);
       sid = sidIn_(sid);
+      ban = home[sid] ? ours : hakCls_(hak);
       if (toks[sid] && toks[sid] !== hak) fail_('두 학번이 같은 토큰이 되었습니다. 이 명단은 이름 보호로 넣을 수 없습니다.');
       toks[sid] = hak; name = '@' + sid;
     }

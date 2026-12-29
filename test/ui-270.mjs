@@ -59,9 +59,16 @@ async function startYear(d, pics) {
   await p.click('.yrcheck:has-text("위 내용을 읽었습니다") input'); await p.click('#year button:has-text("시작하기")'); await p.click('#year button:has-text("한 번 더")'); await p.waitForSelector('h2:has-text("새 학년을 시작했습니다")');
   return p;
 }
+/** 새 학년의 교과 계정을 화면에서 엑셀(csv)로 넣는다 : 우리 반 두 명 + 수업만 듣는 학생 */
+const ACC = [['10215', '수업이', '', 'O'], ['20301', '새하나', 'O', ''], ['20302', '새두리', 'O', 'O']], accFile = (l = ACC) => ({ name: '교과.csv', mimeType: 'text/csv', buffer: Buffer.from('\ufeff학번,이름,물리학,통합과학\n' + l.map((x) => x.join(',')).join('\n')) });
+async function putAcc(p, pics) {
+  await nav(p, '#home'); await nav(p, '#students/acc'); await p.waitForSelector('.seg label:has-text("교과 계정")'); await p.click('.seg label:has-text("교과 계정")'); await p.locator('.xls:visible input[type=file]').first().setInputFiles(accFile()); await p.waitForSelector('.xprev');
+  if (pics) { check(/새 계정 3/.test(await text(p)) && /이 기기에만 저장/.test(await text(p)), '교과 계정 엑셀 : 새 계정 3명, 이름은 이 기기에만'); await shot(p, 'a6-교과계정-PC'); }
+  await p.click('button:has-text("3명 넣기")'); return until(async () => /수업이/.test(await text(p, '#acc')));
+}
 const plainIn = (p, names) => p.evaluate((l) => { let s = ''; for (let i = 0; i < localStorage.length; i++) s += localStorage.key(i) + localStorage.getItem(localStorage.key(i)); return l.filter((x) => s.includes(x)); }, names);
-/** 교과 계정에 관한 것 말고 서버로 보낸 글에 있는 이름 */
-const leaked = (d, words) => d.sent.filter(([a, raw]) => a !== 't.accountsSave' && words.some((w) => raw.includes(w))).map(([a, raw]) => a + ' ' + raw.slice(0, 160));
+/** 서버로 보낸 글에 있는 이름 */
+const leaked = (d, words) => d.sent.filter(([, raw]) => words.some((w) => raw.includes(w))).map(([a, raw]) => a + ' ' + raw.slice(0, 160));
 
 if (!ONLY || ONLY === '시작' || ONLY === '선생님') {
   const { srv, T } = await world(), d = await device(srv), p = await startYear(d, true); await p.click('a[href="#students"] >> nth=0'); await nav(p, '#students'); await p.waitForSelector('h2:has-text("이름 보호 켜짐")');
@@ -69,6 +76,8 @@ if (!ONLY || ONLY === '시작' || ONLY === '선생님') {
   check(!!rows && /새하나 20301/.test(rows[0]) && /새두리 20302/.test(rows[1]) && /새세나 30105/.test(rows[2]) && /이나무 30107/.test(rows[3]), '명단 : 번호 차례로 이름과 학번이 보임'); check(/4명/.test(await text(p, '.card:has(h2:has-text("이름 보호"))')), '이 기기에 이름 4명'); await shot(p, 'a2-명단-PC');
   check(!leaked(d, NAMES).length, '새 학년 : 서버로 보낸 글에 이름이 없음 ' + leaked(d, NAMES).join(' / ')); const book = JSON.stringify(srv.books.get(srv.props.get('sheet')).sheets.map((s) => s.data)); check(![...NAMES, '20301', '30105'].some((x) => book.includes(x)), '시트에 이름과 학번이 없음');
   check(!(await plainIn(p, NAMES)).length && !(await plainIn(p, ['20301'])).length, '기기 저장 공간에 풀린 이름 · 학번이 없음 ' + await plainIn(p, NAMES));
+  check(await putAcc(p, true), '교과 계정을 엑셀로 넣음'); check(!leaked(d, [...NAMES, '수업이']).length, '교과 계정 : 서버로 보낸 글에 이름이 없음 ' + leaked(d, [...NAMES, '수업이']).join(' / '));
+  const school = JSON.stringify(srv.school.users.data.filter((r) => r[0] === '고유값' || /^S-/.test(r[1]))); check(!/새하나|수업이|20301|10215/.test(school) && (school.match(/"S-/g) || []).length === 3, '계정 시트의 새 학년 줄에도 이름과 학번이 없음');
   const acc = await text(p, '#acc'); check(/수업이/.test(acc) && /10215/.test(acc) && /우리 반 1번/.test(acc), '교과 계정 : 학번과 이름, 우리 반 1번 표시');
   await end(p, '명단 PC');
   if (!ONLY || ONLY === '선생님') {
@@ -103,13 +112,14 @@ if (!ONLY || ONLY === '시작' || ONLY === '선생님') {
   await d.ctx.close();
 }
 if (!ONLY || ONLY === '기기') {
-  const { srv } = await world(), d1 = await device(srv); await startYear(d1); await d1.ctx.close();
+  const { srv } = await world(), d1 = await device(srv); await putAcc(await startYear(d1)); await d1.ctx.close();
   for (const [w, size] of [['다른PC', PC], ['아이패드', IPAD], ['폰', PHONE]]) {
     const d = await device(srv, size), p = size === PC ? await d.login('#students') : await (async () => { srv.advance(61000); const x = await d.open('t', '#students'); await x.fill('input[type=password]', PW); await x.locator('form input:not([type=password])').first().fill(totp(srv.otpSecret, srv.now)); return x; })();
     check(await until(async () => /이 기기에는 이름표가/.test(await text(p)) && /S-[A-Z2-9]{7}/.test(await text(p))), w + ' : 이름표가 없으면 토큰과 안내'); await shot(p, 'b1-이름표없음-' + w);
     await p.locator('.xls:visible input[type=file]').first().setInputFiles({ name: '명단.csv', mimeType: 'text/csv', buffer: Buffer.from('\ufeff번호,이름,학번,학부모 전화\n' + [...KIDS].sort((a, c) => a[0] - c[0]).map((k) => k.join(',') + (k[0] === 1 ? ',어머니 010-3333-4444' : ',')).join('\n')) });
-    await p.waitForSelector('.xprev'); check(!/파일에 없는 학생/.test(await text(p)), w + ' : "파일에 없는 학생" 헛말이 없음'); await p.click('button:has-text("명 넣기")');
-    check(await until(async () => /이름 보호 켜짐/.test(await text(p)) && NAMES.every((n) => p && true) && /새하나/.test(await text(p)) && !/S-[A-Z2-9]{7}/.test(await text(p))), w + ' : 명단 파일을 고르면 이름이 보임'); check(S(srv.call('t.students', {}, await p.evaluate(() => UB.token()))).list.length === 4, w + ' : 학생이 겹쳐 생기지 않음'); check(!leaked(d, [...NAMES, '3333']).length, w + ' : 서버로 보낸 글에 이름 · 전화가 없음'); await shot(p, 'b2-이름표만듦-' + w); await end(p, w); await d.ctx.close();
+    check(await until(async () => /새하나/.test(await text(p)) && /일부만 있습니다/.test(await text(p)) && /토큰으로 보임 1명/.test(await text(p))), w + ' : 명단 파일을 고르면 우리 반 이름이 바로 보임 (수업만 듣는 학생 1명 남음)'); check(!(await p.$('.xprev')), w + ' : 넣기 단추를 누르지 않아도 됨');
+    check(await p.evaluate(async () => Object.keys((await UB.api('t.tels')).tels).join()) === '20301', w + ' : 파일의 학부모 전화도 되살아남');
+    await p.click('.seg label:has-text("교과 계정")'); await p.locator('.xls:visible input[type=file]').first().setInputFiles(accFile()); check(await until(async () => /이름 보호 켜짐/.test(await text(p)) && /수업이/.test(await text(p)) && !/S-[A-Z2-9]{7}/.test(await text(p))), w + ' : 교과 계정 파일을 고르면 수업 학생 이름도 보임'); check(S(srv.call('t.accounts', {}, await p.evaluate(() => UB.token()))).list.length === 3, w + ' : 계정이 겹쳐 생기지 않음'); check(S(srv.call('t.students', {}, await p.evaluate(() => UB.token()))).list.length === 4, w + ' : 학생이 겹쳐 생기지 않음'); check(!leaked(d, [...NAMES, '3333']).length, w + ' : 서버로 보낸 글에 이름 · 전화가 없음'); await shot(p, 'b2-이름표만듦-' + w); await end(p, w); await d.ctx.close();
   }
 }
 if (!ONLY || ONLY === '학생') {
@@ -125,9 +135,9 @@ if (!ONLY || ONLY === '학생') {
   const code = parentCode(srv, tok['20301']); const f = await device(srv, PHONE), m = await f.open('p', '#p=' + code); check(await until(async () => (await text(m, '#who')).trim() === '학부모'), '학부모 : 링크로 들어옴'); await m.waitForTimeout(400); check(!/S-[A-Z2-9]{7}/.test(await text(m, 'body')), '학부모 화면에 토큰이 보이지 않음'); await shot(m, 'c3-학부모홈-폰'); await nav(m, '#att'); await m.waitForTimeout(300); await shot(m, 'c4-학부모출결-폰'); await end(m, '학부모 폰'); await f.ctx.close(); await d.ctx.close();
 }
 if (!ONLY || ONLY === '수업') {
-  const { srv } = await world(), d1 = await device(srv); await startYear(d1); await d1.ctx.close(); const d = await device(srv, PHONE), p = await d.open('s'); await p.fill('input[autocomplete=username]', '10215'); await p.fill('input[type=password]', '1234'); await p.click('.login button[type=submit]');
+  const { srv } = await world(), d1 = await device(srv); await putAcc(await startYear(d1)); await d1.ctx.close(); const d = await device(srv, PHONE), p = await d.open('s'); await p.fill('input[autocomplete=username]', '10215'); await p.fill('input[type=password]', '1234'); await p.click('.login button[type=submit]');
   await p.waitForSelector('input[autocomplete=new-password]'); const np = p.locator('input[autocomplete=new-password]'); for (let i = 0; i < await np.count(); i++) await np.nth(i).fill('kpass-99'); await p.click('main button[type=submit]'); await until(async () => !(await p.$('input[autocomplete=new-password]')));
-  check(await until(async () => /^10215$/.test((await text(p, '#who')).trim())), '수업만 듣는 학생 : 학번 + 1234 로 들어와 새 비밀번호를 정함'); await nav(p, '#home'); await until(async () => /에세이|실험|학업/.test(await text(p))); await shot(p, 'd1-수업학생-폰'); const url = await p.evaluate(async () => (await UB.api('subject', { app: 'essay' })).url); check(/sso1\.essay\.10215\./.test(url), '교과 앱 링크는 학번으로'); await nav(p, '#more'); check(await until(async () => /수업 학생 · 10215/.test(await text(p)) && !/10215 10215/.test(await text(p))), '더보기의 내 학번'); await end(p, '수업 학생 폰'); await d.ctx.close();
+  check(await until(async () => /^10215$/.test((await text(p, '#who')).trim())), '수업만 듣는 학생 : 학번 + 1234 로 들어와 새 비밀번호를 정함'); await nav(p, '#home'); await until(async () => /에세이|실험|학업/.test(await text(p))); await shot(p, 'd1-수업학생-폰'); const url = await p.evaluate(async () => (await UB.api('subject', { app: 'essay' })).url); check(/sso1\.essay\.S-[A-Z2-9]{7}\./.test(url) && !/10215/.test(url), '교과 앱 링크는 토큰으로'); await nav(p, '#more'); check(await until(async () => /수업 학생 · 10215/.test(await text(p)) && !/10215 10215/.test(await text(p))), '더보기의 내 학번'); await end(p, '수업 학생 폰'); await d.ctx.close();
 }
 if (!ONLY || ONLY === '끔') {
   // 켜지 않은 지금 학년 : 아무것도 달라지지 않는다

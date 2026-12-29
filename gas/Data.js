@@ -372,6 +372,11 @@ function roomFor_(sh, last) {
   var max = sh.getMaxRows();
   if (last > max) sh.insertRowsAfter(max, last - max + 200);
 }
+/** 시트의 칸(열) 수가 모자라면 늘린다 */
+function roomForCol_(sh, last) {
+  var max = sh.getMaxColumns();
+  if (last > max) sh.insertColumnsAfter(max, last - max);
+}
 /** 줄 더하기 (잠금 안에서 부른다). id 가 없으면 만든다 */
 function insert_(key, obj) { return insertRows_(key, readSheet_(key), [obj])[0]; }
 /** 여러 줄을 한 번에 더하기. r : 방금(잠금 안에서) readSheet_ 로 읽은 것 → 시트를 다시 읽지 않는다 */

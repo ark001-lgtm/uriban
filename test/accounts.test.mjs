@@ -98,3 +98,11 @@ test('비밀번호 새 보관 : 예전 값도 받고, 켜면 로그인 때 새 �
   srv.cache.delete('school-users');
   no(srv.call('login', { sid: '10101', h: 'x', sh: sha('next-pass-77') }), /맞지 않습니다/);
 });
+
+test('우리 반 학생이 처음 비밀번호를 바꾸면 교과 앱 계정의 1234 도 함께 바뀐다 (남이 학번 + 1234 로 못 들어가게). 이미 따로 정한 것은 그대로', () => {
+  const { srv } = readyClass(); withSchool(srv, { pepper: PEP, users: [['u1', '20301', '김하나', sha('1234'), '물리학'], ['u2', '20302', '이두리', sha('own-pass-1'), '물리학'], ['u0', '00000', '테스트 학생', sha('x'), '']] });
+  const pw = (sid, v, more) => ok(srv.call('password', { h: 'A'.repeat(42) + sid.slice(-1), sh: sha(v), ...more }, ok(studentLogin(srv, sid)).token));
+  pw('20301', 'mine-77-x'); assert.match(cell(srv.school.users, '20301', '비밀번호'), /^h1\$/); assert.equal(srv.run(`pwOk_(schoolUser_('20301', true).hash, '${sha('mine-77-x')}')`), true);
+  pw('20302', 'mine-88-x'); assert.equal(cell(srv.school.users, '20302', '비밀번호'), sha('own-pass-1'), '이미 정한 교과 비밀번호는 바꾸지 않는다');
+  pw('20303', 'mine-99-x'); assert.equal(cell(srv.school.users, '20303', '비밀번호'), undefined, '교과 계정이 없는 학생은 그대로'); assert.equal(cell(srv.school.users, '00000', '비밀번호'), sha('x')); assert.deepEqual(srv.errors, []);
+});

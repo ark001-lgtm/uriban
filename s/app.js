@@ -485,7 +485,7 @@
   function openSubject(a, btn, slot) {
     // 선생님의 화면 보기 : 선생님 화면이 테스트 학생으로 새 창에 연다 (실제 학생 계정으로는 들어가지 않는다)
     if (UB.view) { window.parent.postMessage({ type: 'ub-open-subj', app: a.id }, location.origin); return; }
-    UB.busy(btn, UB.openLink(function () { return UB.api('subject', { app: a.id }).then(function (r) { return r.url; }); }, a.name + ' 열기')).then(function (link) {
+    UB.busy(btn, UB.openLink(function () { return UB.api('subject', { app: a.id }).then(function (r) { return r.url + (UB.anon() && UB.hak() ? '&h=' + UB.hak() : ''); }); }, a.name + ' 열기')).then(function (link) {
       if (!link) return;
       slot.textContent = '';
       slot.appendChild(h('p.small', '준비됐어요. 눌러서 여세요 (3분 안에) : '));
@@ -1141,8 +1141,8 @@
         var bad = UB.pwProblem(pw1.value, me.sid);
         if (bad) { err.textContent = bad; return; }
         if (pw1.value !== pw2.value) { err.textContent = '새 비밀번호 두 칸이 다릅니다.'; return; }
-        UB.busy(btn, Promise.all([first ? '' : UB.clientHash(me.sid, old.value), UB.clientHash(me.sid, pw1.value)]).then(function (x) {
-          return UB.api('password', { old: x[0] || undefined, h: x[1] });
+        UB.busy(btn, Promise.all([first ? '' : UB.clientHash(me.sid, old.value), UB.clientHash(me.sid, pw1.value), UB.schoolHash(pw1.value)]).then(function (x) {
+          return UB.api('password', { old: x[0] || undefined, h: x[1], sh: x[2] });
         })).then(function () {
           me.first = false; if (UB.view) me.tryPw = true;
           UB.save('me', { me: me });

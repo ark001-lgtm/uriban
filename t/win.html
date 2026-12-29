@@ -21,7 +21,7 @@ iframe { display: block; border: 0; width: 100%; height: 100vh; height: 100dvh; 
 // 교과 앱을 새 창으로 볼 때 쓰는 빈 창. 우리 반 앱이 연 창에서만 주소를 받는다 (주소 줄 · 기기 저장소에 남기지 않음).
 // 구글 로그인 정보를 보내지 않는 틀에 띄운다 : 구글 계정이 여러 개여도 "현재 파일을 열 수 없습니다"가 나오지 않게.
 var got = false;
-window.ubShow = function (url, name) {
+window.ubShow = function (url, name, names) {
   if (got || !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?/.test(url)) return;
   got = true;
   document.title = name;
@@ -32,6 +32,11 @@ window.ubShow = function (url, name) {
   f.src = url;
   document.getElementById('msg').remove();
   document.body.appendChild(f);
+  // 이름 보호를 켠 학년 : 이 틀 안의 교과 앱이 물으면 이름표를 건넨다 (이 창 안에서만, 저장하지 않음)
+  if (names) window.addEventListener('message', function (e) {
+    if (!e.data || e.data.hub !== 'names?' || !/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin)) return;
+    for (var s = e.source, i = 0; s && i < 8 && s !== s.parent; i++, s = s.parent) if (s === f.contentWindow) return e.source.postMessage(names, e.origin);
+  });
   window.opener = null;
 };
 function say(t) { var m = document.getElementById('msg'); m.className = ''; m.textContent = t; }

@@ -133,10 +133,7 @@
           UB.busy(btn, hashPw(pw.value).then(function (x) { return UB.api('tlogin', { h: x, otp: otp.value }); }))
             .then(function (r) { UB.setToken(r.token); return UB.names.unlock(pw.value); })   // 이름표도 이 비밀번호로 연다 (names.js)
             .then(function () { return UB.api('me'); })
-            .then(function (r) {
-              me = r.me; UB.save('me', r);
-              return UB.names.on() && me.school && me.otp && !UB.names.knows() ? UB.prefetch([['t.accounts']]) : 0;   // 수업만 듣는 학생의 이름을 먼저
-            }).then(function () { if (!me.otp) return otpSetup(); if (!UB.renew()) enter(); })
+            .then(function (r) { me = r.me; UB.save('me', r); }).then(function () { if (!me.otp) return otpSetup(); if (!UB.renew()) enter(); })
             .catch(function (e2) { err.textContent = e2.message; if (!form.isConnected) return; if (/OTP/.test(e2.message) && otp.isConnected) { otp.value = ''; otp.focus(); } else { pw.focus(); pw.select(); } });
         } }, h('label.f', '선생님 비밀번호'), pw, st.otp ? [h('label.f', '구글 OTP (Google Authenticator 의 "우리 반" 6자리)'), otp] : null, err, h('div.btns', btn),
           h('p.small', '안전을 위해 선생님 앱은 앱(창)을 닫았다 다시 열면 로그인을 한 번 더 합니다. 학생 · 학부모 앱은 한 번 로그인하면 계속 됩니다.'),
@@ -595,7 +592,7 @@
     return f;
   }
   /** 새 창으로 열 때도 같은 틀 안에 (t/win.html). 창이 막히면 누를 링크를 돌려준다 */
-  function openSubj(get, name) {
+  function openSubj(get, name, names) {
     var w = null;
     if (!(UB.isIOS && UB.standalone)) try { w = window.open('win.html', '_blank'); } catch (e) { w = null; }
     if (!w) return UB.openLink(get, name + ' 열기');
@@ -606,7 +603,7 @@
           if (w.closed) return ok(null);
           var show = null;
           try { show = w.ubShow; } catch (e) { /* 아직 */ }
-          if (show) { show(url, name); return ok(null); }
+          if (show) { show(url, name, names); return ok(null); }
           if (++n > 200) { try { w.close(); } catch (e) { /* 이미 닫힘 */ } return no(new Error('새 창을 열지 못했습니다. 다시 눌러 주세요.')); }
           setTimeout(wait, 50);
         })();
@@ -666,10 +663,19 @@
     f.again.push(now);
     fillFrame(id).catch(function () { f.old = true; });   // 누를 때 다시
   }
+  /* 이름 보호를 켠 학년 : 교과 앱 화면은 토큰만 받으므로, 이름표를 이 창에서 그 창으로 바로 건넨다 (서버를 거치지 않는다).
+   *  우리가 띄운 틀 안에서, 구글이 앱 화면을 주는 주소로 온 부탁에만 답한다 */
+  var GAS_VIEW = /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/;
+  function giveNames(f) { try { f.askW.postMessage(UB.names.share(), f.askO); } catch (e) { /* 이미 닫힘 */ } }
+  UB.names.changed = function () { Object.keys(frames).forEach(function (k) { if (frames[k].askW) giveNames(frames[k]); }); };
   window.addEventListener('message', function (e) {
-    if (!e.data || e.data.hub !== 'again' || !me) return;
+    if (!e.data || !me || (e.data.hub !== 'again' && e.data.hub !== 'names?')) return;
     var id = frameOf(e.source);
-    if (id) reopenFrame(id);
+    if (!id) return;
+    if (e.data.hub === 'again') return reopenFrame(id);
+    if (!UB.names.on() || !GAS_VIEW.test(e.origin)) return;
+    frames[id].askW = e.source; frames[id].askO = e.origin;
+    giveNames(frames[id]);
   });
   /** 다시 볼 때 : 링크가 지났던 앱, 오래(5시간) 덮어 두어 로그인이 끝났을 앱을 새로 연다 */
   function wakeFrames(away) {
@@ -683,7 +689,7 @@
     var slot = h('div.subjslot');
     var win = function (role, label, cls) {
       var b = h('button.btn.small' + (cls || ''), { type: 'button', onclick: function () {
-        UB.busy(b, openSubj(function () { return subjLink(id, role); }, a[2] + (role === 'test' ? ' · 테스트 학생' : ''))).then(function (link) {
+        UB.busy(b, openSubj(function () { return subjLink(id, role); }, a[2] + (role === 'test' ? ' · 테스트 학생' : ''), role !== 'test' && UB.names.on() ? UB.names.share() : null)).then(function (link) {
           if (!link) return;
           slot.textContent = '';
           slot.appendChild(h('span.small', '창이 막혀서 열지 못했습니다. 눌러서 여세요 (3분 안에) : '));
@@ -3649,7 +3655,7 @@
     if (!r.list.length) pasteCard.classList.add('todo1');
     var jump = function (el, icon, text) { return h('button.qpill', { type: 'button', onclick: function () { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, UB.icl(icon, text)); };
     var leftC = leftCard(left);
-    page(namesCard(r.list), pasteCard, r.list.length ? h('div.jump', jump(classCard, 'class', '우리 반 ' + r.list.length + '명'), jump(accCard, 'book', '교과 계정' + (a.on ? ' ' + a.list.length + '명' : '')), leftC ? jump(leftC, 'person', '전출 · 자퇴 ' + left.length + '명') : null) : null, classCard, accCard, leftC);
+    page(namesCard(r.list.concat(a.list)), pasteCard, r.list.length ? h('div.jump', jump(classCard, 'class', '우리 반 ' + r.list.length + '명'), jump(accCard, 'book', '교과 계정' + (a.on ? ' ' + a.list.length + '명' : '')), leftC ? jump(leftC, 'person', '전출 · 자퇴 ' + left.length + '명') : null) : null, classCard, accCard, leftC);
     var to = { acc: accCard, xls: pasteCard }[(location.hash.split('/')[1] || '')];
     if (to && to.scrollIntoView) setTimeout(function () { to.scrollIntoView({ block: 'start' }); }, 50);
   }
@@ -3658,11 +3664,11 @@
     if (!UB.names.on()) return null;
     var st = UB.names.state(), lost = list.filter(function (s) { return UB.names.blank(s.sid); }).length;
     if (lost) return card('이 기기에는 이름표가 ' + (st.n ? '일부만 있습니다' : '없습니다'), h('span.tag.yel', '토큰으로 보임 ' + lost + '명'),
-      h('p', st.locked ? '선생님 비밀번호를 다른 기기에서 바꿔서 이 기기의 이름표를 열지 못했습니다. ' : '', '아래에서 ', h('b', '명단 엑셀 파일을 한 번 고르면'), ' 이 기기에서 이름이 보입니다.'),
+      h('p', st.locked ? '선생님 비밀번호를 다른 기기에서 바꿔서 이 기기의 이름표를 열지 못했습니다. ' : '', '아래에서 ', h('b', '명단 엑셀 파일을 한 번 고르면'), ' 이 기기에서 이름이 보입니다. [우리 반 명단]과 [교과 계정] 어느 쪽 파일이든 됩니다.'),
       h('p.small', '파일에 있는 이름은 서버로 보내지 않고 이 기기에만 잠가서 저장합니다. 학생들의 기록과 비밀번호는 그대로입니다.'));
     var del = h('button.btn.small.gray', { type: 'button', onclick: function () { sure(del, '한 번 더 누르면 이 기기에서 지움', function () { UB.names.clear(); telBook = null; UB.toast('이 기기의 이름표를 지웠습니다'); again(students); }); } }, '이 기기에서 이름 지우기');
     return card('이름 보호 켜짐', del, h('p', '서버에는 이름 대신 토큰만 있습니다. 이름' + (st.n ? ' ' + st.n + '명' : '') + '과 학부모 전화는 ', h('b', '이 기기에만'), ' 있습니다.'),
-      h('p.small', st.kept ? '다른 기기에서 보거나 이름표가 지워졌을 때는 명단 엑셀 파일을 한 번 더 고르면 됩니다. 그 파일을 꼭 보관해 두세요.' : '지금은 이 창에만 있습니다. 로그아웃하고 다시 로그인한 뒤 명단 파일을 고르면 이 기기에 저장됩니다.'));
+      h('p.small', st.kept ? '다른 기기에서 보거나 이름표가 지워졌을 때는 명단 엑셀 파일을 한 번 더 고르면 됩니다. 그 파일을 꼭 보관해 두세요. 학업 관리 · 에세이 · 실험도 이 앱 안에서 열면 이름이 보입니다.' : '지금은 이 창에만 있습니다. 로그아웃하고 다시 로그인한 뒤 명단 파일을 고르면 이 기기에 저장됩니다.'));
   }
   var xlsWhich = 'cls';
   function rosterDone(x) {
@@ -3677,7 +3683,7 @@
   /** 우리 학교 학번이 몇 자리인지 (이미 있는 학생을 보고) */
   function sidLen(list) {
     var n = {}, best = 0;
-    list.forEach(function (x) { var k = String(x.sid).length; n[k] = (n[k] || 0) + 1; if (!best || n[k] > n[best]) best = k; });
+    list.forEach(function (x) { if (UB.names.blank(x.sid)) return; var k = String(x.sid).length; n[k] = (n[k] || 0) + 1; if (!best || n[k] > n[best]) best = k; });
     return +best;
   }
   function saveBlob(blob, name) {
@@ -3692,7 +3698,10 @@
     var take = function (f) {
       out.textContent = '';
       out.appendChild(h('p.small', '읽는 중…'));
-      UBX.read(f).then(function (sheets) { out.textContent = ''; opt.read(sheets, out, function () { out.textContent = ''; }); }).catch(function (e) { out.textContent = ''; out.appendChild(h('p.err', e.message)); }).then(function () { file.value = ''; });
+      UBX.read(f).then(function (sheets) {
+        out.textContent = '';
+        return (opt.back ? opt.back(sheets) : Promise.resolve(false)).then(function (done) { if (!done) opt.read(sheets, out, function () { out.textContent = ''; }); });
+      }).catch(function (e) { out.textContent = ''; out.appendChild(h('p.err', e.message)); }).then(function () { file.value = ''; });
     };
     var drop = h('label.xdrop', { ondragover: function (e) { e.preventDefault(); drop.classList.add('over'); }, ondragleave: function () { drop.classList.remove('over'); },
       ondrop: function (e) { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) take(e.dataTransfer.files[0]); } },
@@ -3707,11 +3716,26 @@
     return [p.gone.length ? h('p.small', '전출 · 휴학 등으로 적혀 있어 뺀 학생 ' + p.gone.length + '명 : ' + p.gone.join(', ')) : null,
       p.bad.length ? h('p.err', '읽지 못한 줄 ' + p.bad.length + '개 : ' + p.bad.slice(0, 10).join(' / ') + (p.bad.length > 10 ? ' …' : '')) : null];
   }
+  /** 이름 보호를 켠 학년에 이름표가 없는 기기 : 고른 파일로 이름표부터 되살리고 화면을 다시 그린다 (서버의 명단 · 과목은 그대로) */
+  function nameBack(list, a, opt) {
+    return function (sheets) {
+      if (!UB.names.on()) return Promise.resolve(false);
+      var sids = function (l) { return (l || []).map(function (x) { return x.sid; }); }, p = UBX.students(sheets, opt());
+      return UB.names.restore(p.list, sids(list), sids(a.list)).then(function (n) {
+        if (!n) return false;
+        var more = p.list.length - n;
+        UB.toast('이름표를 되살렸습니다 (' + n + '명)' + (more > 0 && n < list.length + (a.list || []).length ? '. 바꿀 것이 있으면 파일을 한 번 더 고르세요' : ''));
+        telBook = null; again(students);
+        return true;
+      });
+    };
+  }
   var NO_ROWS = '학생을 찾지 못했습니다. 제목 줄에 "번호"와 "이름"(또는 성명)이 있어야 합니다. 학번이 없으면 학년 · 반 · 번호로 만듭니다.';
   /** 우리 반 명단 */
   function xlsRoster(list, a) {
     var m = /(\d)\D+(\d{1,2})/.exec(me.cls || ''), g = m ? +m[1] : 0, c = m ? +m[2] : 0;
     return xlsBox({
+      back: nameBack(list, a, function () { return { grade: g, cls: c, tel: true, sidLen: sidLen(list.concat(a.list || [])) }; }),
       form: function () {
         saveBlob(UBX.write([{ name: '우리 반 명단', head: true, widths: [8, 14, 12, 34], rows: [['번호', '이름', '학번', '학부모 전화']].concat(list.filter(function (s) { return !UB.names.blank(s.sid); }).map(function (s) { return [+s.no || '', s.name, /^[1-9]\d*$/.test(s.sid) ? +s.sid : s.sid, '']; })) },
           { name: '설명', widths: [90], rows: [['[우리 반 명단] 시트에 한 줄에 한 명씩 적습니다. 제목 줄(번호 · 이름 · 학번 · 학부모 전화)은 그대로 두세요.'], ['학부모 전화는 적은 학생만 바뀝니다. 비워 두면 앱에 있는 번호를 그대로 둡니다. 예 : 어머니 010-0000-0000, 아버지 010-0000-0000'], ['학번이 같은 학생은 번호 · 이름을 고치고, 없던 학번은 새로 넣습니다.'], ['학번 칸을 비우면 학년 · 반 · 번호로 만듭니다. (예 : 2학년 3반 1번 → 20301)'], ['파일에 없는 학생은 지우지 않고 그대로 둡니다.']] }]), '우리반_명단_양식.xlsx');
@@ -3760,6 +3784,7 @@
   function xlsAccounts(a, cls) {
     var subjects = a.subjects || [];
     return xlsBox({
+      back: nameBack(cls, a, function () { return { subjects: subjects, sidLen: sidLen(a.list.concat(cls)) }; }),
       form: function () {
         saveBlob(UBX.write([{ name: '교과 계정', head: true, widths: [12, 14].concat(subjects.map(function (s) { return Math.max(10, s.length * 2 + 2); })),
           rows: [['학번', '이름'].concat(subjects)].concat(a.list.map(function (x) { return [/^[1-9]\d*$/.test(x.sid) ? +x.sid : x.sid, x.name].concat(subjects.map(function (s) { return x.subjects.indexOf(s) >= 0 ? 'O' : ''; })); })) },
@@ -3806,7 +3831,7 @@
         [p.hasSubjects ? null : h('div', h('label.f', '이 학생들이 듣는 과목 (파일에 과목이 없습니다)'), subjects.length ? pick : h('p.small', '과목이 없습니다.')), body].concat(gone(p), [
           h('div.btns', btn, h('button.btn.gray', { type: 'button', onclick: clear }, '그만두기'))]).forEach(function (x) { if (x) out.appendChild(x); });
       },
-      note: h('p.small', '파일은 이 기기 안에서만 읽습니다. 학번 · 이름 · 수강 과목만 보냅니다. 새 계정의 처음 비밀번호는 1234 이고, 이미 있는 학생의 비밀번호는 그대로입니다.'),
+      note: h('p.small', '파일은 이 기기 안에서만 읽습니다. ' + (UB.names.on() ? '이름은 이 기기에만 저장하고, 서버에는 학번(토큰으로 바꾸는 데만 씀)과 수강 과목만 보냅니다.' : '학번 · 이름 · 수강 과목만 보냅니다.') + ' 새 계정의 처음 비밀번호는 1234 이고, 이미 있는 학생의 비밀번호는 그대로입니다.'),
     });
   }
   function alertBox(text) { main.insertBefore(h('div.card.warn', text), main.firstChild); window.scrollTo(0, 0); }
@@ -4450,6 +4475,7 @@
     };
     var c = h('div', card('새 학기 · 새 학년', null, h('p', '지금 기록은 ', h('b', '지우지 않고'), ' 사본을 만들어 둡니다. 언제든 [지난 학기]를 골라 들어가 볼 수 있고, 저장한 날짜도 그대로 남습니다. 비밀번호와 학부모 링크 같은 보안 정보는 남기지 않고 모두 지웁니다.'),
       h('div.dotiles', tile('term', 'past', '새 학기', '학생은 그대로 · 1학기 → 2학기'), tile('year', 'person', '새 학년', '새 반을 맡을 때 · 3월'))),
+    r.acctCut ? card('지난 학년의 교과 계정', h('span.tag.yel', UB.md(r.acctCut) + ' 새벽에 지움'), h('p', '새 학년을 이름 보호로 시작해서 지난 학년의 교과 계정은 지금 쓸 수 없습니다. 이날까지는 아래 [되돌리기]로 살릴 수 있고, 지나면 지웁니다. 점수 · 글은 교과 앱 시트에 남습니다.')) : null,
     yearMode === 'term' ? termCard(r) : yearForm(r), pastCard(r));
     c.id = 'year';
     return c;
@@ -4549,6 +4575,7 @@
       use(l);
     } }, '이 명단으로');
     var check = function (on, text, sub) { return yrCheck(on, text, sub, function () { word(); }); };
+    var fresh = function () { return !!r.accounts && ((!!tok && tok.input.checked) || !!r.tok); };   // 이름 보호를 켜거나 끄면 지난 학년의 교과 계정은 쓰지 않는다 (gas/School.js schoolClean_)
     var notes = check(true, '교무수첩의 메모와 아직 안 한 일', '완료한 일은 보관한 시트에만 남습니다');
     var events = check(true, '오늘 뒤의 일정', '지난 일정은 보관한 시트에만 남습니다');
     var acct = yrAcct(r, function () { word(); });
@@ -4558,22 +4585,26 @@
       var x = gc();
       if (!x) return;
       sure(btn, '한 번 더 누르면 새 학년으로 바꿈', function () {
-        UB.busy(btn, UB.api('t.yearStart', { label: label.value, grade: x[0], cls: x[1], text: (list || []).map(function (s) { return [s.no || '', s.name, s.sid].join('\t'); }).join('\n'), notes: notes.input.checked, events: events.input.checked, tok: !!tok && tok.input.checked, accounts: !!acct && acct.input.checked }), '사본을 만들고 새 학년을 준비하는 중…', { block: true, wait: 0, sub: '1분쯤 걸립니다. 창을 닫지 마세요.' })
+        UB.busy(btn, UB.api('t.yearStart', { label: label.value, grade: x[0], cls: x[1], text: (list || []).map(function (s) { return [s.no || '', s.name, s.sid].join('\t'); }).join('\n'), notes: notes.input.checked, events: events.input.checked, tok: !!tok && tok.input.checked, accounts: !!acct && !fresh() && acct.input.checked }), '사본을 만들고 새 학년을 준비하는 중…', { block: true, wait: 0, sub: '1분쯤 걸립니다. 창을 닫지 마세요.' })
           .then(function (y) { return yearDone(y, '새 학년을 시작했습니다').then(function () { page(yearNext(y)); }); }).catch(UB.oops);
       });
     } });
     var word = function () {
       btn.disabled = !sureC.input.checked;
+      if (acct) acct.hidden = fresh();
+      bookOld.hidden = fresh(); bookNew.hidden = !fresh();
       if (!btn.dataset.sure) btn.textContent = (+grade.value && +cls.value ? grade.value + '학년 ' + cls.value + '반' : '새 학년') + ' 시작하기' + (list ? ' (학생 ' + list.length + '명)' : ' (명단은 나중에)');
     };
-    word();
     var item = yrItem;
+    var bookOld = item('book', '바꾸지 않음', '교과 앱 계정의 명단과 그 안의 점수 · 글. 새 학생의 계정은 바꾼 뒤 [학생 명단 · 계정]에서 넣습니다');
+    var bookNew = item('book', '교과 앱 계정은 새로', '지난 학년 계정 ' + r.accounts + '개는 바로 쓸 수 없고 7일 뒤 새벽에 지웁니다 (그 안에 되돌리면 그대로 살아납니다). 점수 · 글은 교과 앱 시트에 남습니다. 새 학생의 계정은 바꾼 뒤 [학생 명단 · 계정]에서 넣습니다');
+    word();
     return card('새 학년 시작', null,
       h('p', '3월에 새 반을 맡으면 여기서 한 번에 바꿉니다.'),
       h('ul.list.yrlist', item('past', '사본 만들기', '지금까지의 기록 전체 (' + countWord(r) + ')를 [우리 반 지난 학기] 폴더에 사본으로 저장합니다. 앱에서는 [지난 학기]에서 열어 봅니다'),
         item('person', '새로 시작', '학생 명단 · 출결 · 상담 · 대화 · 공지 · 제출함'), yrWipe(),
         item('set', '그대로 이어짐', '앱 주소 · 앱 이름 · 홈과 메뉴 꾸미기 · 나이스 인증키 · 선생님 비밀번호'),
-        item('book', '바꾸지 않음', '교과 앱 계정의 명단과 그 안의 점수 · 글. 새 학생의 계정은 바꾼 뒤 [학생 명단 · 계정]에서 넣습니다')),
+        bookOld, bookNew),
       h('h3.dayadd', '① 새 학년과 반'), h('div.two', h('label.f', '학년', grade), h('label.f', '반', cls)),
       h('label.f', '지금 기록을 보관할 이름'), label,
       h('h3.dayadd', '② 새 명단 (나중에 넣어도 됩니다)'), got, xls, h('details.oldpaste', h('summary', '엑셀 없이 붙여 넣기'), h('p.small', '한 줄에 [번호 · 이름 · 학번]'), paste, h('div.btns', pasteB)),
@@ -4602,7 +4633,7 @@
     return card('새 학년을 시작했습니다', h('span.tag.green', y.added ? '학생 ' + y.added + '명' : '명단 없음'), h('p', '지난 기록은 메뉴의 [지난 학기]에서 볼 수 있습니다. 이어서 이것을 해 주세요.'), h('ul.list', acctLi(y),
       y.added ? null : li('#students/xls', 'person', '학생 명단 넣기', '명단을 넣어야 학생이 들어올 수 있습니다'),
       li('#students', 'link', '학부모 링크 보내기', '링크가 모두 새로 바뀌었습니다. 학생마다 다르니 그 학부모께만 보내 주세요'),
-      li('#students/acc', 'book', '교과 앱 계정 정리', '떠난 학생의 계정을 지우고 새 학생을 넣습니다. 학번이 같은 지난 학생의 계정에는 [이름 다름]이 붙습니다'),
+      y.year.tok ? li('#students/acc', 'book', '교과 앱 계정 넣기', '수업을 듣는 학생의 학번 · 이름 · 과목을 엑셀로 넣습니다. 이름은 이 기기에만 저장됩니다') : li('#students/acc', 'book', '교과 앱 계정 정리', '떠난 학생의 계정을 지우고 새 학생을 넣습니다. 학번이 같은 지난 학생의 계정에는 [이름 다름]이 붙습니다'),
       li('#settings/class', 'class', '학급 정보 확인', '앱 이름 · 학년 · 반 · 담임 이름')));
   }
 
