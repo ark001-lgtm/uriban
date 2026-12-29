@@ -204,6 +204,10 @@
   /** [전체](학부모는 [설정])로 돌아가는 줄 */
   function back() { return h('p', h('a', { href: '#more' }, parentish() ? '← 설정' : '← 전체')); }
 
+  var PRIV_URL = '../privacy/';
+  /** 개인정보 처리방침으로 가는 작은 줄 (로그인 화면 맨 아래) */
+  function privLine() { return h('p.small.privline', h('a', { href: PRIV_URL, target: '_blank', rel: 'noopener' }, h('b', '개인정보 처리방침'))); }
+
   function markNav() {
     var parts = (location.hash || '#home').slice(1).split('/');
     var map = me && me.role === 'k' ? { home: '#home', n: '#n', chat: '#chat' } : { home: '#home', n: '#n', cal: '#cal', chat: '#chat' };
@@ -224,10 +228,10 @@
     var top = '#' + parts[0];
     markNav();
     var id = decodeURIComponent(parts.slice(1).join('/'));
-    if (me.role === 'k') return ({ '#more': more, '#pw': password, '#lessons': off('lesson') ? kHome : lessons, '#chat': me.contact ? chat : kHome, '#alerts': alerts, '#n': function () { return id ? notice(id) : notices(); } }[top] || kHome)();
+    if (me.role === 'k') return ({ '#more': more, '#pw': password, '#priv': privacy, '#lessons': off('lesson') ? kHome : lessons, '#chat': me.contact ? chat : kHome, '#alerts': alerts, '#n': function () { return id ? notice(id) : notices(); } }[top] || kHome)();
     var view = {
       '#home': home, '#n': function () { return id ? notice(id) : notices(); }, '#cal': calendar,
-      '#more': more, '#att': attendance, '#chat': chat, '#contacts': chat, '#counsel': counsel, '#alerts': alerts, '#pw': password, '#lessons': me.role === 's' ? lessons : home,
+      '#more': more, '#att': attendance, '#chat': chat, '#contacts': chat, '#counsel': counsel, '#alerts': alerts, '#priv': privacy, '#pw': password, '#lessons': me.role === 's' ? lessons : home,
     }[top] || home;
     var feat = { '#att': 'att', '#chat': 'chat', '#contacts': 'chat', '#counsel': 'counsel', '#lessons': 'lesson' }[top];
     if (feat && off(feat)) view = home;   // 선생님이 숨긴 기능 : 없는 것처럼
@@ -276,7 +280,7 @@
     UB.api('hello').then(function (r) {
       title.textContent = r.app; cls.textContent = [r.cls, r.teacher].filter(Boolean).join(' · '); $('appname').textContent = r.app;
     }).catch(function () {});
-    page(h('div.login', h('img.logo', { src: 'icons/icon-192.png', alt: '' }), title, P ? h('p.cls', h('b', '학부모')) : null, cls, UB.view ? h('div.card.tip', h('p', '연습 : 로그인 화면은 이렇게 보입니다. 아무것도 넣지 않고 [' + (P ? '들어가기' : '로그인') + ']을 누르면 다시 들어갑니다.')) : null, card(null, null, err, P ? pForm : sForm)), UB.installCard());
+    page(h('div.login', h('img.logo', { src: 'icons/icon-192.png', alt: '' }), title, P ? h('p.cls', h('b', '학부모')) : null, cls, UB.view ? h('div.card.tip', h('p', '연습 : 로그인 화면은 이렇게 보입니다. 아무것도 넣지 않고 [' + (P ? '들어가기' : '로그인') + ']을 누르면 다시 들어갑니다.')) : null, card(null, null, err, P ? pForm : sForm), privLine()), UB.installCard());
     if (P) UB.formKeys(pForm, [code], { button: pBtn, login: true }); else UB.formKeys(sForm, [sid, pw], { button: sBtn, login: true });
   }
 
@@ -971,7 +975,7 @@
     var out = h('button.btn.danger.wide', { onclick: function (e) { logout(e.currentTarget); } }, '로그아웃');
     var item = function (href, icon, text, sub) { return h('li', h('a.row', { href: href }, h('span.mic', UB.icon(icon)), h('div.t', h('b', text), sub ? h('span.small', sub) : null))); };
     if (me.role === 'k') {
-      return page(card(null, null, h('ul.list', item('#home', 'book', '내 수업'), off('lesson') ? null : item('#lessons', 'screen', '수업 자료', '수업 때 쓴 화면'), me.contact ? item('#alerts', 'bell', '알림') : null, item('#pw', 'lock', '비밀번호 바꾸기'))),
+      return page(card(null, null, h('ul.list', item('#home', 'book', '내 수업'), off('lesson') ? null : item('#lessons', 'screen', '수업 자료', '수업 때 쓴 화면'), me.contact ? item('#alerts', 'bell', '알림') : null, item('#pw', 'lock', '비밀번호 바꾸기'), item('#priv', 'info', '개인정보', '처리방침 · 내 정보 요청'))),
         card('화면 밝기', null, UB.theme.picker()), UB.installCard(),
         card(null, null, h('p.small', '수업 학생 · ', me.sid, me.name === me.sid ? '' : ' ' + me.name), out));
     }
@@ -981,7 +985,8 @@
       me.counsel ? item('#counsel', 'clock', '상담 예약') : null,
       s && !off('lesson') ? item('#lessons', 'screen', '수업 자료', '수업 때 쓴 화면') : null,
       item('#alerts', 'bell', '알림'),
-      s ? item('#pw', 'lock', '비밀번호 바꾸기') : null)),
+      s ? item('#pw', 'lock', '비밀번호 바꾸기') : null,
+      item('#priv', 'info', '개인정보', '처리방침 · 내 정보 요청'))),
     card('화면 밝기', null, UB.theme.picker()),
     UB.installCard(),
     card(null, null, h('p.small', me.app, ' · ', me.cls, me.teacher ? ' · ' + me.teacher : ''), out));
@@ -1092,6 +1097,32 @@
       st === 'denied' ? h('p.small', '휴대폰 설정 → 알림 → (크롬 또는 이 앱) 에서 알림을 허용한 뒤 다시 열어 주세요.') : null,
       h('p.small', (me.role === 'k' ? '알림은 선생님이 답하셨을 때 옵니다.' : '알림은 새 공지 · 가정통신문 · 선생님 답 · 내일 일정이 있을 때 옵니다.') + ' 휴대폰이 꺼져 있었으면 켜질 때 옵니다 (7일 동안).')),
     UB.installCard('알림'));
+  }
+
+  /* 개인정보 (2026-12-29 학운위 점검표) : 처리방침 보기 + 내 정보를 보여 달라 · 고쳐 달라 · 지워 달라 · 쓰지 말라고 요청하기.
+   * 요청은 선생님과의 대화에 [개인정보 요청]으로 간다. 대화를 쓰지 않을 때는 담당자 연락처(처리방침 제10조)로 */
+  var PRIV_ASK = [['열람', '보여 주세요', '예 : 앱에 있는 제 정보를 모두 보고 싶어요'], ['정정', '고쳐 주세요', '예 : 3월 5일 출결이 달라요'], ['삭제', '지워 주세요', '예 : 지난번 상담 대화를 지워 주세요'], ['처리정지', '멈춰 주세요', '예 : 앱 대신 종이로 하고 싶어요']];
+  function privacy() {
+    var can = me.contact && !(me.role === 'k' && me.first), kind = '';
+    var open = h('a.btn.ghost.wide', { href: PRIV_URL, target: '_blank', rel: 'noopener' }, '개인정보 처리방침 보기');
+    var out = [back(), card('개인정보', null, h('p', '앱이 어떤 정보를 왜 쓰고 언제 지우는지 적어 두었어요.'), open)];
+    if (can) {
+      var text = h('textarea', { rows: 3, maxLength: 500, 'aria-label': '무엇을' });
+      var btn = h('button.btn.wide', { type: 'submit' }, '선생님께 요청하기');
+      out.push(card((parentish() ? '아이와 내 정보' : '내 정보') + ' 요청하기', null, h('form', { onsubmit: function (e) {
+        e.preventDefault();
+        if (!kind) return UB.toast('무엇을 원하는지 골라 주세요', true);
+        if (!text.value.trim() && kind !== '열람') return UB.toast('어떤 정보인지 적어 주세요', true);
+        UB.busy(btn, UB.api('chatSend', { text: '[개인정보 요청 · ' + kind + '] ' + (text.value.trim() || '앱에 있는 정보를 보여 주세요') })).then(function () {
+          UB.cleared(); UB.stale('chat');
+          UB.toast('요청했어요. 10일 안에 대화로 답이 와요.');
+          go('#chat');
+        }).catch(function (x) { if (/받지 않|쓰지 않는/.test(x.message)) { me.contact = false; privacy(); } else UB.oops(x); });   // 그사이 선생님이 대화를 껐으면 : 담당자에게
+      } }, h('div.seg.bigseg.two', PRIV_ASK.map(function (x) {
+        return h('label', h('input', { type: 'radio', name: 'privask', onchange: function () { kind = x[0]; text.placeholder = x[2]; main.dataset.dirty = '1'; } }), x[1]);
+      })), h('label.f', '무엇을'), text, h('div.btns', btn), h('p.small', '언제든지 요청할 수 있고, 요청했다고 불이익이 없어요. 성적처럼 법으로 남겨야 하는 것은 지울 수 없는 까닭을 알려 드려요.'))));
+    } else out.push(card('내 정보 요청하기', null, h('p', '처리방침 맨 아래쪽 제10조의 담당자에게 전화하거나 직접 말씀해 주세요.')));
+    page.apply(null, out);
   }
 
   function password() {

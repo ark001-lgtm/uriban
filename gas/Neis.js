@@ -284,17 +284,31 @@ function tomorrowPush_() {
   logSend_(appName_(), body, '내일 일정 (저절로)', res);
 }
 
-/** 아침 7시 30분 : 오늘까지인 할 일을 선생님께 */
+/** 아침 7시 30분 : 오늘 할 일을 선생님께. 알림만 봐도 무슨 일인지 알게 짧게 적는다 (12-29 선생님 요청)
+ *   제목 '오늘 일정 1 · 할 일 3'   내용 '10:00 교무회의 / 생기부 점검 / 상담 일지(2일 지남) 외 1개' */
 function todoPush_() {
   var day = today_();
-  var due = rows_('todos', true).filter(function (t) { return t.done !== 'O' && t.due && t.due <= day; });
+  var due = rows_('todos', true).filter(function (t) { return t.done !== 'O' && t.due && t.due <= day; })
+    .sort(function (a, b) { return (b.due === day) - (a.due === day) || (b.important === 'O') - (a.important === 'O') || (a.due < b.due ? 1 : a.due > b.due ? -1 : 0); });   // 오늘까지 → 중요한 것 → 얼마 안 지난 것
   var ev = rows_('events', true).filter(function (e) { return e.date === day && e.target === '선생님' && e.done !== 'O'; })
     .sort(function (a, b) { return (a.time || '') < (b.time || '') ? -1 : 1; });
   if (!due.length && !ev.length) return;
-  var head = [ev.length ? '오늘 일정 ' + ev.length + '개' : '', due.length ? '할 일 ' + due.length + '개' : ''].filter(String).join(' · ');
-  var body = ev.slice(0, 3).map(function (e) { return (e.time ? e.time + ' ' : '') + e.title; })
-    .concat(due.slice(0, 3).map(function (t) { return '☐ ' + t.title; })).join(', ');
-  pushTeacher_(head, body, '#todos');
+  var hide = str_(settings_()['선생님 알림 내용']) !== '보임', names = hide ? knownNames_() : [];
+  var short = function (s, n) { s = str_(s); names.forEach(function (x) { s = s.split(x).join(x.charAt(0) + '○○'); }); return s.length > n ? s.slice(0, n - 1).trim() + '…' : s; };
+  var all = ev.map(function (e) { return (e.time ? e.time + ' ' : '') + short(e.title, 22); })
+    .concat(due.map(function (t) { return short(t.title, 22) + (t.due < day ? '(' + daysPast_(t.due, day) + '일 지남)' : ''); }));
+  var body = '', n = 0;
+  while (n < all.length && (body + ' / ' + all[n]).length <= 100) body += (n ? ' / ' : '') + all[n++];
+  if (n < all.length) body += ' 외 ' + (all.length - n) + '개';
+  pushTeacher_('오늘 ' + [ev.length ? '일정 ' + ev.length : '', due.length ? '할 일 ' + due.length : ''].filter(String).join(' · '), body, '#todos', '', true);
+}
+function daysPast_(from, to) { return Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000); }
+/** 알림에서 가릴 이름 : 우리 반과 교과 계정의 학생 (긴 이름부터) */
+function knownNames_() {
+  var out = {}, put = function (x) { var n = str_(x.name, 30); if (/^[가-힣]{2,5}$/.test(n)) out[n] = 1; };
+  rows_('students', true).forEach(put);
+  if (schoolOn_()) try { schoolUsers_().forEach(put); } catch (e) { console.error('교과 계정 읽기', e); }
+  return Object.keys(out).sort(function (a, b) { return b.length - a.length; });
 }
 
 /** '2027-03-24' → '3월 24일' */

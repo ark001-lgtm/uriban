@@ -216,7 +216,7 @@ function otpMatch_(secret, code) {
 
 function publicActions_() {
   return {
-    hello: hello_, login: login_, parent: parentLogin_, tstatus: tstatus_, tsetup: tsetup_, tlogin: tlogin_,
+    hello: hello_, privacy: privacy_, login: login_, parent: parentLogin_, tstatus: tstatus_, tsetup: tsetup_, tlogin: tlogin_,
     vapid: function () { return { key: keys_().pub }; },
     inbox: inbox_, pushAck: ack_,
   };
@@ -229,6 +229,12 @@ function hello_() {
     app: str_(c['앱 이름'], 30) || '우리 반', school: str_(c['학교 이름'], 40),
     cls: (c['학년'] ? c['학년'] + '학년 ' : '') + (c['반'] ? c['반'] + '반' : ''), teacher: str_(c['담임 이름'], 30), version: VERSION,
   };
+}
+
+/** 개인정보 처리방침(privacy/)에 채울 것 : 누구나 보는 화면이라 학생 정보는 하나도 없다. 비어 있는 것은 비어 있다고 보인다 */
+function privacy_() {
+  var c = settings_(), day = str_(c['처리방침 시행일'], 10);
+  return { school: str_(c['학교 이름'], 40), officer: str_(c['개인정보 보호책임자'], 100), contact: str_(c['개인정보 담당자'], 100), from: isDay_(day) ? day : '', keep: keepRule_(), version: VERSION };
 }
 
 function login_(req) {

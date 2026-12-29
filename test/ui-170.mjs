@@ -15,6 +15,7 @@ const until = async (fn, ms = 6000) => { const t = Date.now(); for (;;) { let v;
 const val = (k) => (S(srv.call('t.settings', {}, T)).list.find((x) => x.key === k) || {}).value;
 const events = () => S(srv.call('calendar', { month: '2027-03' }, T));
 const b = await chromium.launch();
+process.on('unhandledRejection', (e) => { if (!/has been closed/.test(String(e))) throw e; });   // 창을 닫는 순간에 오던 요청
 async function open(size, hash, touch) {
   const ctx = await b.newContext({ viewport: size, hasTouch: !!touch, locale: 'ko-KR', timezoneId: 'Asia/Seoul', permissions: ['clipboard-read', 'clipboard-write'] });
   await ctx.addInitScript((now) => { const real = Date.now.bind(Date), off = now - real(); Date.now = () => real() + off; }, srv.now);

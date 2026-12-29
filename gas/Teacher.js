@@ -20,7 +20,7 @@ function teacherActions_() {
     't.counsel': tCounsel_, 't.counselOpen': tCounselOpen_, 't.counselDel': tCounselDel_, 't.counselMemo': tCounselMemo_, 't.counselStart': tCounselStart_, 't.counselUnwait': tCounselUnwait_, 't.calEditor': tCalEditor_,
     't.crecs': tCrecs_, 't.crecSave': tCrecSave_, 't.crecDel': tCrecDel_, 't.one': tOne_,
     't.collects': tCollects_, 't.collectSave': tCollectSave_, 't.collectMark': tCollectMark_, 't.collectState': tCollectState_, 't.collectDel': tCollectDel_, 't.collectRemind': tCollectRemind_, 't.attDoc': tAttDoc_,
-    't.year': tYear_, 't.termStart': tTermStart_, 't.yearStart': tYearStart_, 't.yearBack': tYearBack_,
+    't.year': tYear_, 't.termStart': tTermStart_, 't.yearStart': tYearStart_, 't.yearBack': tYearBack_, 't.pastDel': tPastDel_, 't.purgeAdd': tPurgeAdd_,
   };
 }
 
@@ -691,7 +691,7 @@ function tSettings_() {
   SETTINGS_.forEach(function (s) { notes[s[0]] = s[2]; });
   return {
     list: rows_('settings').filter(function (r) { return HIDE_SETTINGS_.indexOf(r.key) < 0; }).map(function (r) { return { key: r.key, value: r.value, note: notes[r.key] || r.note }; }),
-    sheet: book_().getUrl(), version: VERSION,
+    sheet: book_().getUrl(), version: VERSION, purges: purges_().reverse(),
   };
 }
 function tSettingsSave_(req, who) {

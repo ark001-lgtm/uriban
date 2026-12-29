@@ -1097,3 +1097,9 @@ body.lessonopen { overflow: hidden; }
   .shome > .scol > .card:first-child { margin-top: 0; }
   .homecal .cal7 .cell { min-height: 84px; }
 }
+
+/* 개인정보 처리방침 (2026-12-29) */
+.privline { text-align: center; margin-top: 16px; }
+.seg.bigseg.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+form.inline { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+form.inline input { flex: 1 1 260px; margin: 0; }

@@ -52,12 +52,56 @@ function tYear_() {
     tok: tokSalt_(), tokAble: !!pepper_(),   // 이름 보호 (Token.js)
     label: yearLabel_(), term: termLabel_(), cls: hello_().cls, students: roster_().length, url: book_().getUrl(), counts: bookCounts_(), accounts: acctCount_(),
     years: years_().slice().reverse().map(function (y) {
-      return { id: y.id, k: pastKey_(y), name: y.name, at: y.at, saved: pastSaved_(y), students: y.n, kind: y.kind || '학년', copy: !!y.copy, url: sheetUrl_(y.copy || y.id) };
+      return { id: y.id, k: pastKey_(y), name: y.name, at: y.at, saved: pastSaved_(y), students: y.n, kind: y.kind || '학년', copy: !!y.copy, url: sheetUrl_(y.copy || y.id), until: keepUntil_(y), over: keepUntil_(y) < today_() };
     }),
+    keep: keepRule_(),
   };
 }
 /** 비밀번호를 함께 되돌릴 교과 계정 수 (못 읽으면 0) */
 function acctCount_() { try { return schoolOn_() ? schoolUsers_().length : 0; } catch (e) { return 0; } }
+
+/* ───────── 보관 기간 · 파기 (2026-12-29 학운위 점검표) ─────────
+ * 지난 학기마다 언제까지 둘지를 세어 보여 주고, 지우는 것은 선생님이 단추로만 한다 (저절로 지우지 않는다). 지운 것은 파기 기록에 남는다 */
+
+var KEEP_ = ['학년 끝', '1년', '졸업까지'];
+function keepRule_() { var v = str_(settings_()['지난 학기 보관'], 10); return KEEP_.indexOf(v) >= 0 ? v : '1년'; }
+/** 보관이 끝나는 날 : 그 학년도의 마지막 날(2월 말)부터 센다. 졸업까지 = 3학년이 끝나는 해 (이름에 적힌 학년으로) */
+function keepUntil_(y) {
+  var at = isDay_(y.at) ? y.at : today_(), end = +at.slice(5, 7) <= 4 ? +at.slice(0, 4) : +at.slice(0, 4) + 1, rule = keepRule_();
+  var g = /([1-3])학년(?!도)/.exec(String(y.name || ''));
+  if (rule === '1년' || (rule === '졸업까지' && !g)) end += 1;
+  else if (rule === '졸업까지') end += 3 - g[1];
+  return addDays_(end + '-03-01', -1);
+}
+/** 지난 학기 하나를 지운다 (사본과 보관한 시트를 휴지통으로 → 30일 뒤 구글이 완전히 지운다). 되돌리기도 할 수 없게 된다 */
+function tPastDel_(req) {
+  var id = str_(req.id, 100), missing = 0;
+  withLock_(function () {
+    var l = years_(), e = l.filter(function (y) { return y.id === id; })[0], now = props_().getProperty('sheet');
+    if (!e) fail_('보관한 학기를 찾지 못했습니다. 화면을 새로 고쳐 주세요.');
+    [e.copy, e.id].forEach(function (x) {
+      if (!x || x === now) return;
+      try { DriveApp.getFileById(x).setTrashed(true); } catch (err) { missing++; console.error('지난 학기 지우기 : ' + e.name, (err && err.stack) || err); }
+    });
+    props_().setProperty('years', JSON.stringify(l.filter(function (y) { return y.id !== id; })));
+    purgeLog_('우리 반 앱 · ' + e.name, keepUntil_(e) < today_() ? '보관 기간이 끝남' : '선생님이 먼저 지움');
+  });
+  return { year: tYear_(), missing: missing };
+}
+/** 파기 기록 : [{ at, what, why }] 옛것부터 (이름 · 학번은 적지 않는다). 스크립트 속성 하나에 들어갈 만큼만 */
+function purges_() { try { var l = JSON.parse(props_().getProperty('purges') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+function purgeLog_(what, why) {
+  var l = purges_().concat([{ at: today_(), what: what, why: why }]);
+  while (JSON.stringify(l).length > 2800) l.shift();   // 한글 한 글자 3바이트, 속성 하나는 9KB 까지
+  props_().setProperty('purges', JSON.stringify(l));
+}
+/** 앱 밖에서 지운 것(학업 관리 · 수행평가 시트, 종이)을 적어 둔다 */
+function tPurgeAdd_(req) {
+  var what = str_(req.what, 60), why = str_(req.why, 40) || '보관 기간이 끝남';
+  if (!what) fail_('무엇을 지웠는지 적어 주세요.');
+  withLock_(function () { purgeLog_(what, why); });
+  return { purges: purges_().reverse() };
+}
 
 /* ───────── 보안 정보 지우기 ───────── */
 

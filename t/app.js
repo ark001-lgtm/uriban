@@ -4272,7 +4272,7 @@
   var SET_MENU = [
     ['기능', [['feat', 'task', '기능 켜고 끄기'], ['claude', 'cal', '클로드로 일정 넣기'], ['alert', 'bell', '알림과 예약']]],
     ['화면', [['home', 'home', '홈 꾸미기'], ['menu', 'side', '옆 메뉴 꾸미기'], ['look', 'sun', '화면 밝기']]],
-    ['학급', [['class', 'class', '학급 정보'], ['neis', 'meal', '나이스 연결 · 인증키'], ['link', 'qr', '학생 앱 주소 · QR코드'], ['year', 'past', '새 학기 · 새 학년']]],
+    ['학급', [['class', 'class', '학급 정보'], ['neis', 'meal', '나이스 연결 · 인증키'], ['link', 'qr', '학생 앱 주소 · QR코드'], ['year', 'past', '새 학기 · 새 학년'], ['priv', 'info', '개인정보 처리방침']]],
     ['내 기기 · 계정', [['device', 'phone', '이 기기 알림'], ['me', 'lock', '비밀번호 · 로그아웃']]],
   ];
   function setSub() {
@@ -4293,7 +4293,7 @@
       page(h('div.setwrap', h('div.card.setcard', nav), h('div.setpane', SET_DRAW[k](r))));
     };
     if (k === 'year') show('t.year', null, draw);
-    else if (/^(alert|class|neis)$/.test(k)) show('t.settings', null, draw); else draw(null);
+    else if (/^(alert|class|neis|priv)$/.test(k)) show('t.settings', null, draw); else draw(null);
   }
   /** 켬 / 끔 하나 : 누르면 바로 바뀌고 저장된다 */
   function setSwitch(key, title, note, r, onWord, offWord) {
@@ -4371,6 +4371,45 @@
     c.id = 'link';
     return c;
   }
+  /* 개인정보 처리방침 (2026-12-29 학운위 점검표) : 빈칸 채우기 · 지난 학기 보관 기간 · 파기 기록 */
+  var KEEP_WORD = [['학년 끝', '학년이 끝날 때까지'], ['1년', '학년이 끝나고 1년'], ['졸업까지', '졸업할 때까지']];
+  function privSet(r) {
+    var val = function (k) { return (r.list.filter(function (x) { return x.key === k; })[0] || {}).value || ''; };
+    var need = [['개인정보 보호책임자', '보호책임자'], ['개인정보 담당자', '담당자'], ['처리방침 시행일', '시행일']].filter(function (x) { return !val(x[0]); });
+    var url = new URL('../privacy/', location.href.split(/[?#]/)[0]).href;
+    var keep = val('지난 학기 보관') || '1년';
+    var seg = h('div.calmode', { role: 'group', 'aria-label': '지난 학기 보관 기간' }, KEEP_WORD.map(function (w) {
+      var b = h('button' + (keep === w[0] ? '.on' : ''), { type: 'button', 'aria-pressed': String(keep === w[0]), onclick: function () {
+        if (keep === w[0]) return;
+        saveLook({ '지난 학기 보관': w[0] }, b, function () { UB.stale('t.year'); UB.toast('보관 기간 : ' + w[1]); });
+      } }, w[1]);
+      return b;
+    }));
+    var what = h('input', { type: 'text', maxLength: 60, placeholder: '예 : 학업 관리 · 2026학년도 3학년 과제와 점수', 'aria-label': '지운 것' });
+    var add = h('button.btn.small', { type: 'submit' }, '적기');
+    var logs = r.purges || [];
+    var c = h('div', card('개인정보 처리방침', h('span.tag' + (need.length ? '.yel' : '.green'), need.length ? '빈칸 ' + need.length + '개' : '다 채움'),
+      h('p', '학생 · 학부모 앱과 교과 앱의 로그인 화면에서 누구나 볼 수 있는 안내입니다. 학운위 필수기준이 이 안내를 근거로 봅니다.'),
+      h('div.btns', h('a.btn.small.ghost', { href: url, target: '_blank', rel: 'noopener' }, '처리방침 보기')),
+      setForm(r, [['개인정보 보호책임자', '개인정보 보호책임자', '학교 홈페이지의 처리방침에 있는 책임자를 그대로. 이름 대신 직위나 부서와 전화만 적어도 됩니다', { placeholder: '예 : 교감 · 031-000-0000' }],
+        ['개인정보 담당자', '담당자 (요청을 받을 사람)', '개인 휴대폰 말고 교무실 전화를 적어 주세요', { placeholder: '예 : 과학과 교무실 · 031-000-0000' }],
+        ['처리방침 시행일', '시행일', '학교의 확인을 받은 날. 비워 두면 맨 위에 [초안]이라고 보입니다', { type: 'date' }]], settings)),
+    card('지난 학기 보관 기간', null, h('p', '우리 반 앱의 지난 학기 기록(출결 · 상담 · 대화 등)을 언제까지 둘지 정합니다. 처리방침에 그대로 보입니다.'), seg,
+      h('p.small', '기간이 지나도 저절로 지우지 않습니다. ', h('a', { href: '#settings/year' }, '새 학기 · 새 학년'), '의 지난 학기 목록에 [기간 지남]이 보이면 그때 [지우기]를 누릅니다.')),
+    card('파기 기록', null, h('p.small', '지난 학기를 지우면 저절로 적힙니다. 교과 앱의 시트나 종이를 지웠을 때는 여기에 적어 두세요. 학생 이름은 적지 않습니다.'),
+      h('form.inline', { onsubmit: function (e) {
+        e.preventDefault();
+        if (!what.value.trim()) return UB.toast('무엇을 지웠는지 적어 주세요', true);
+        UB.busy(add, UB.api('t.purgeAdd', { what: what.value })).then(function (x) {
+          UB.cleared();
+          UB.patchSaved('t.settings', function (d) { d.purges = x.purges; });
+          UB.toast('적었습니다'); again(settings);
+        }).catch(UB.oops);
+      } }, what, add),
+      logs.length ? h('ul.list', logs.map(function (x) { return h('li', h('div.row', h('div.t.wrap', h('b', x.what), h('span.small', dayWord(x.at) + ' · ' + x.why)))); })) : h('p.empty', '아직 지운 것이 없습니다')));
+    c.id = 'priv';
+    return c;
+  }
   function neisSet(r) {
     var key = (r.list.filter(function (x) { return x.key === '나이스 인증키'; })[0] || {}).value;
     var c = card('나이스 연결 · 인증키', h('span.tag' + (key ? '.green' : '.yel'), key ? '인증키 넣음' : '인증키 없음'),
@@ -4444,7 +4483,8 @@
       h('label.f', '끝나는 학기의 이름'), label, h('h3.dayadd', '새 학기로 가져갈 것'), chat, recs, att, acct ? h('h3.dayadd', '비밀번호') : null, acct, h('h3.dayadd', '시작하기'), sureC, h('div.btns', btn),
       h('p.small', '사본이 한 칸도 다르지 않은지 확인한 뒤에만 바꿉니다. 도중에 멈춰도 지금 기록은 그대로이고, 잘못 눌렀으면 아래에서 되돌릴 수 있습니다.'));
   }
-  /** 지난 학기 : 열어 보기 · 사본 시트 · 되돌리기 */
+  function dayWord(s) { var p = String(s).split('-'); return +p[0] + '년 ' + +p[1] + '월 ' + +p[2] + '일'; }
+  /** 지난 학기 : 열어 보기 · 사본 시트 · 되돌리기 · 지우기 */
   function pastCard(r) {
     return card('지난 학기', null, r.years.length ? h('ul.list', r.years.map(function (y) {
       var back = h('button.btn.small.gray', { type: 'button', onclick: function () {
@@ -4452,10 +4492,19 @@
           UB.busy(back, UB.api('t.yearBack', { id: y.id }), '되돌리는 중…', { block: true, wait: 0 }).then(function (x) { return yearDone(x, y.name + '(으)로 되돌렸습니다'); }).then(function () { again(settings); }).catch(UB.oops);
         });
       } }, '되돌리기');
-      return h('li', h('div.row.yrrow', h('div.t', h('b', y.name), h('span.small', '학생 ' + y.students + '명 · 저장한 날 ' + UB.past.when(y))),
-        h('a.btn.small', { href: '#past/' + y.k }, '열어 보기'), h('a.btn.small.ghost', { href: y.url, target: '_blank', rel: 'noopener' }, y.copy ? '사본 시트' : '시트 열기'), back));
+      var del = h('button.btn.small.gray', { type: 'button', onclick: function () {
+        sure(del, '한 번 더 누르면 지움', function () {
+          UB.busy(del, UB.api('t.pastDel', { id: y.id }), '지우는 중…', { block: true, wait: 0 }).then(function (x) {
+            UB.save('t.year', x.year); UB.stale('t.settings', 'me');
+            UB.toast(y.name + ' 기록을 지웠습니다' + (x.missing ? '. 드라이브에서 못 찾은 시트가 있으니 [우리 반 지난 학기] 폴더를 한번 봐 주세요' : ''), !!x.missing);
+            return UB.api('me').then(function (m) { delete me.past; me = Object.assign(me || {}, m.me); UB.save('me', { me: me }); drawMenus(); }).catch(function () {});
+          }).then(function () { again(settings); }).catch(UB.oops);
+        });
+      } }, '지우기');
+      return h('li', h('div.row.yrrow', h('div.t', h('b', y.name, y.over ? [' ', h('span.tag.red', '보관 기간 지남')] : null), h('span.small', '학생 ' + y.students + '명 · 저장한 날 ' + UB.past.when(y) + (y.until ? ' · ' + dayWord(y.until) + '까지 보관' : ''))),
+        h('a.btn.small', { href: '#past/' + y.k }, '열어 보기'), h('a.btn.small.ghost', { href: y.url, target: '_blank', rel: 'noopener' }, y.copy ? '사본 시트' : '시트 열기'), back, del));
     })) : h('p.empty', '아직 지난 학기가 없습니다'), h('p.small', '[열어 보기]는 보기만 하므로 지금 기록이 바뀌지 않고, 선생님만 볼 수 있습니다. ',
-      r.years.length ? '[되돌리기]는 잘못 시작했을 때만 쓰세요. 앱 전체가 그때로 돌아가고, 지금 것은 이 목록으로 들어갑니다. 되돌려도 비밀번호는 1234 부터이고 학부모 링크는 새로 보내야 합니다.' : null));
+      r.years.length ? '[지우기]를 누르면 앱에서 사라지고 시트는 드라이브 휴지통으로 갑니다 (30일 뒤 완전히 지워짐). [되돌리기]는 잘못 시작했을 때만 쓰세요. 앱 전체가 그때로 돌아가고, 지금 것은 이 목록으로 들어갑니다. 되돌려도 비밀번호는 1234 부터이고 학부모 링크는 새로 보내야 합니다.' : null));
   }
   function yearForm(r) {
     var now = /(\d)\D+(\d{1,2})/.exec(r.cls || '') || [];
@@ -4559,13 +4608,13 @@
 
   var SET_DRAW = {
     year: yearCard,
-    feat: featCard, claude: inboxCard, home: homeLookCard, menu: menuLookCard, link: linkCard, neis: neisSet,
+    feat: featCard, claude: inboxCard, home: homeLookCard, menu: menuLookCard, link: linkCard, neis: neisSet, priv: privSet,
     alert: function (r) {
       var rows = [featOn('att') ? setSwitch('출결 신청', '대화창 출결 알림', '학생 · 학부모가 대화창이나 홈에서 결석 · 지각 · 조퇴 · 결과를 알리면 출결 표에 저절로 적힙니다 (오늘 · 내일 것만)', r) : null,
         featOn('counsel') ? setSwitch('상담 예약', '상담 예약', '선생님이 연 상담 시간에 학생 · 학부모가 예약합니다', r) : null,
         featOn('classcal') ? setSwitch('내일 일정 알림', '내일 일정 알림', '공유한 일정이 다음 날 있으면 저녁 7시에 학생 · 학부모에게 알립니다', r) : null,
-        setSwitch('할 일 아침 알림', '아침 알림', '오늘 교무수첩에 적어 둔 것을 아침 7시 30분에 선생님께 알립니다', r),
-        setSwitch('선생님 알림 내용', '알림에 이름 · 내용 보이기', '끄면 선생님 기기의 알림에 학생 이름과 내용이 보이지 않습니다 (수업 화면에 떠도 안전)', r, '보임', '숨김')];
+        setSwitch('할 일 아침 알림', '아침 알림', '오늘 할 일과 일정을 아침 7시 30분에 짧게 적어 알립니다. 예 : 10:00 교무회의 / 생기부 점검', r),
+        setSwitch('선생님 알림 내용', '알림에 이름 · 내용 보이기', '끄면 대화 · 출결 · 상담 알림에 학생 이름과 내용이 보이지 않습니다. 아침 알림은 할 일이 보이고 학생 이름만 김○○처럼 가립니다', r, '보임', '숨김')];
       var c = card('알림과 예약', null, h('p.small', '누르면 바로 바뀝니다.'), h('ul.list', rows));
       c.id = 'alert';
       return c;
