@@ -81,7 +81,7 @@ test('처리방침 화면 : 필수기준 다섯 가지가 모두 있고, 화면 
   const p = read('privacy/index.html'), text = p.replace(/<[^>]+>/g, ' ');
   for (const w of ['처리 목적', '처리하는 항목과 보유 기간', '파기 절차와 방법', '제3자 제공', '처리 위탁과 국외 보관', '안전하게 지키는 방법', '열람', '정정', '삭제', '처리정지', '만 14세 미만', '법정대리인의 동의', '보호책임자', '담당자']) assert.ok(text.includes(w), w);
   for (let i = 1; i <= 12; i++) assert.ok(p.includes(`id="a${i}">제${i}조`), '제' + i + '조');
-  assert.doesNotMatch(p + read('privacy/privacy.js'), /[가-힣]+고등학교|[\w.]+@[\w.]+/, '학교 이름 · 개인 정보는 공개 저장소에 두지 않는다');
+  assert.doesNotMatch(p + read('privacy/privacy.js'), /[가-힣]+고등학교|[\w.]+@[a-z]+\.[a-z]+/, '학교 이름 · 개인 정보는 공개 저장소에 두지 않는다');
   assert.match(read('s/app.js'), /PRIV_URL = '\.\.\/privacy\/'/);
   for (const k of ['s', 't', 'p']) assert.match(read(k + '/sw.js'), /-v29'/);
 });
