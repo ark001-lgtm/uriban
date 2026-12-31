@@ -107,11 +107,14 @@ test('이름 보호 : 교과 앱 계정도 토큰으로 (학번 · 반만 받고
   clean(srv, [...NAMES, '새하늘', '수업희', '새학생', ...HAKS, '10215', '10102']); assert.deepEqual(srv.errors, []);
 });
 
+/** 그날 새벽 4시 30분 (한국 시간. 시험하는 컴퓨터의 시간대와 상관없이) */
+const kst430 = (t) => Math.floor((t + 9 * 36e5) / 864e5) * 864e5 - 9 * 36e5 + 4.5 * 36e5;
+
 test('이름 보호 : 지난 학년의 교과 계정은 7일 동안 두었다가 지운다. 그 안에 되돌리면 그대로 살아난다', () => {
   const o = begin(), { srv } = o; const relog = () => (o.T = readyLogin(srv));
   const old = () => accts(srv).filter((r) => !r['학년도'] && r['학번'] !== '00000').length, cut = ok(srv.call('t.year', {}, o.T)).acctCut;
   assert.equal(old(), 3); assert.equal(cut, srv.run('addDays_(today_(), 7)'));
-  const night = (n) => { srv.advance(n * 864e5); srv.now = new Date(srv.now).setHours(4, 30, 0, 0); srv.run('tick()'); };
+  const night = (n) => { srv.advance(n * 864e5); srv.now = kst430(srv.now); srv.run('tick()'); };
   night(3); assert.equal(old(), 3, '사흘 뒤에는 그대로');
   // 되돌리기 : 예전 계정으로 다시 들어오고, 새 학년 계정은 쓸 수 없다. 다시 7일
   relog(); ok(srv.call('t.yearBack', { id: ok(srv.call('t.year', {}, o.T)).years[0].id }, o.T));
@@ -119,7 +122,7 @@ test('이름 보호 : 지난 학년의 교과 계정은 7일 동안 두었다가
   assert.equal(ok(srv.call('t.accounts', {}, o.T)).list[1].name, '수업이');
   night(8); assert.deepEqual(accts(srv).map((r) => r['학번']), ['20301', '10215', '10102', '00000'], '안 쓰는 학년(토큰)의 계정만 지운다'); relog(); assert.equal(ok(srv.call('t.year', {}, o.T)).acctCut, '');
   // 켠 채로 7일이 지나면 : 지난 학년의 이름 · 학번 · 비밀번호가 사라진다
-  const p = begin(); p.srv.advance(8 * 864e5); p.srv.now = new Date(p.srv.now).setHours(4, 30, 0, 0); p.srv.run('tick()');
+  const p = begin(); p.srv.advance(8 * 864e5); p.srv.now = kst430(p.srv.now); p.srv.run('tick()');
   assert.deepEqual(accts(p.srv).map((r) => r['학번']).sort(), ['00000', p.toks['20301'], p.toks['10102'], p.toks['10215']].sort()); clean(p.srv, [...NAMES, ...HAKS, '10215', '10102']);
   assert.ok(!JSON.stringify(p.srv.school.users.data).match(/새하나|수업이|한과학|20301|10215/)); assert.deepEqual([...srv.errors, ...p.srv.errors].filter((e) => !/^neis/.test(e)), []);   // 급식은 시험에서 받지 않는다
 });
