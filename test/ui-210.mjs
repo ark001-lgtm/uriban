@@ -81,7 +81,7 @@ if (!ONLY || ONLY === '공지') {
   await p.fill('form input[maxlength="80"]', '보충 수업 안내'); await p.fill('form textarea', '7교시 물리실'); await p.click('form button[type=submit]'); await p.waitForSelector('.notice-body');
   check(live(o, 't.notices').list[0].pick.sids.join() === '20301,10102', '올리면 고른 학생에게만 (' + live(o, 't.notices').list[0].pick.sids.join() + ')'); check(/학생가2/.test(await text(p)), '누가 읽었나에 수업 학생도');
   await p.goto(HH + 't/#push'); await p.click('label:has-text("골라서")'); await p.waitForSelector('.peoplep .qpill:visible'); check(/학생 0 · 학부모 0/.test(await text(p, '.peoplep')), '알림만 보내기도 같은 명단 (기기 수)'); await shot(p, 'a3-알림-명단-PC'); await end(p, '공지');
-  for (const [s, w] of [[IPAD, '아이패드'], [PHONE, '폰']]) { p = await open(o.srv, 't', s, '#n', o.T); await p.click('label:has-text("학생 골라서")'); await p.click('.pgroups button:has-text("통합과학")'); await p.locator('.whobox').scrollIntoViewIfNeeded(); await shot(p, 'a4-공지-명단-' + w); await end(p, '공지 ' + w); }
+  for (const [s, w] of [[IPAD, '아이패드'], [PHONE, '폰']]) { p = await open(o.srv, 't', s, '#n', o.T); if (s === PHONE) await p.click('.foldb'); await p.click('label:has-text("학생 골라서")'); await p.click('.pgroups button:has-text("통합과학")'); await p.locator('.whobox').scrollIntoViewIfNeeded(); await shot(p, 'a4-공지-명단-' + w); await end(p, '공지 ' + w); }
 }
 
 if (!ONLY || ONLY === '홈') {

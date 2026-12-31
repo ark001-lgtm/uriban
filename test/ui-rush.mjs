@@ -131,7 +131,7 @@ if (!ONLY || ONLY === '선생님') {
   const row = p.locator('.sday li', { has: p.locator('.stime b', { hasText: '15:20' }) }); await row.locator('button:has-text("지우기")').click(); await row.locator('button:has-text("지울까요")').click();
   check(await until(async () => /방금 박세나 학생이 예약한/.test(await text(p, '#toast'))) && o.slots()[1].sid === '20303', '지우는 순간 예약되면 멈추고 알려 줌'); check(await until(async () => /박세나/.test(await text(p, '.sdays'))), '새 목록으로');
   await p.goto('https://app.test/uriban/t/#home'); await p.waitForSelector('a[href="#counsel"]'); check(await until(async () => /기다림 1명/.test(await text(p))), '홈에도 기다리는 수'); await end(p, '선생님 PC');
-  for (const [s, w] of [[IPAD, '아이패드'], [PHONE, '폰']]) { const q = await screen(o, 't', s, '#counsel', o.T); await q.waitForSelector('.cstarts'); await q.click('.calcols form label:has-text("시작 시각 정하기")'); await q.screenshot({ path: path.join(OUT, 'r13-선생님-' + w + '.png'), fullPage: true }); await end(q, '선생님 ' + w); }
+  for (const [s, w] of [[IPAD, '아이패드'], [PHONE, '폰']]) { const q = await screen(o, 't', s, '#counsel', o.T); await q.waitForSelector('.cstarts'); if (s === PHONE) await q.click('.foldb'); await q.click('.calcols form label:has-text("시작 시각 정하기")'); await q.screenshot({ path: path.join(OUT, 'r13-선생님-' + w + '.png'), fullPage: true }); await end(q, '선생님 ' + w); }
 }
 await b.close();
 console.log(fail.length ? '✗ 실패 ' + fail.length : '모두 통과'); process.exit(fail.length ? 1 : 0);

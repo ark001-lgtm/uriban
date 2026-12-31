@@ -1135,6 +1135,8 @@
     var y = +ym.slice(0, 4), m = +ym.slice(5, 7);
     var today = UB.today(), first = ym + '-01', last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
     var grid = h('div.cal7' + (o.people ? '.ppl' : ''), '일월화수목금토'.split('').map(function (w, i) { return h('div.w' + (i === 0 ? '.sun' : i === 6 ? '.sat' : ''), w); }));
+    /** 앞의 시각 (폰에서는 자리가 좁아 감춘다) */
+    var tm = function (t) { var x = /^(\d{1,2}:\d{2} |기록 )(.+)$/.exec(t); return x ? [h('span.tm', x[1]), x[2]] : t; };
     var lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
     for (var i = 0; i < lead; i++) grid.appendChild(h('div.cell.empty'));
     var dayCell = function (day) {
@@ -1148,7 +1150,7 @@
       }, h('span.nline', h('span.n', +day.slice(8, 10)), hol.length ? hol.map(function (x) {
         return h('button.hol', { type: 'button', tabindex: '-1', title: x.label, onclick: function (ev) { ev.stopPropagation(); x.open(); } }, x.label);
       }) : typeof off === 'string' && off ? h('span.hol', off) : null), items.slice(0, MAX).map(function (x) {
-        var b = h('button.it.' + x.cls + (x.drag ? '.mv' : ''), { type: 'button', tabindex: '-1', 'data-k': x.key || null, title: (x.title || x.label) + (x.drag ? ' (끌어서 날짜 · 차례 옮기기)' : ''), onclick: function (ev) { ev.stopPropagation(); x.open(); } }, h('span.itx', x.label));
+        var b = h('button.it.' + x.cls + (x.drag ? '.mv' : ''), { type: 'button', tabindex: '-1', 'data-k': x.key || null, title: (x.title || x.label) + (x.drag ? ' (끌어서 날짜 · 차례 옮기기)' : ''), onclick: function (ev) { ev.stopPropagation(); if (o.tapDay && o.tapDay()) o.pick(day); else x.open(); } }, h('span.itx', tm(x.label)));
         if (x.drag) b.addEventListener('pointerdown', function (ev) { x.drag(ev, b); });
         return b;
       }), items.length > MAX ? h('span.more.pc', '+' + (items.length - MAX) + '개 더') : null,

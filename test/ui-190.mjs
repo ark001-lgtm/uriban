@@ -72,7 +72,7 @@ if (!ONLY || ONLY === '공지') {
   await p.goto(HH + 't/#push'); await p.click('label:has-text("과목별 학생")'); await p.waitForSelector('.subjp .qpill:visible'); check(true, '알림만 보내기에도 과목별 학생');
   await end(p, '공지 대상');
   for (const [s, w] of [[IPAD, '아이패드'], [PHONE, '폰']]) {
-    const q = await open(o.srv, 't', s, '#n', o.T); await q.waitForSelector('label:has-text("학생 골라서")'); await q.click('label:has-text("학생 골라서")'); await q.waitForSelector('.peoplep .qpill'); await shot(q, 'a4-공지-골라서-' + w);
+    const q = await open(o.srv, 't', s, '#n', o.T); if (s === PHONE) await q.click('.foldb'); await q.waitForSelector('label:has-text("학생 골라서")'); await q.click('label:has-text("학생 골라서")'); await q.waitForSelector('.peoplep .qpill'); await shot(q, 'a4-공지-골라서-' + w);
     await q.click('label:has-text("과목별 학생")'); await q.waitForSelector('.subjp .qpill'); await shot(q, 'a5-공지-과목별-' + w); await end(q, '공지 ' + w);
   }
 }

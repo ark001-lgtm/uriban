@@ -1,5 +1,5 @@
-// 화면 시험 : 1.23.0 칭찬합니다 (학급 특색 활동 업무)
-//   node test/ui-300.mjs <사진 폴더> [학생|선생님|연습]
+// 화면 시험 : 1.23.0 칭찬합니다 (학급 특색 활동 업무) · 선생님 휴대폰 화면
+//   node test/ui-300.mjs <사진 폴더> [학생|선생님|연습|휴대폰]
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
 import { readyClass, studentLogin, parentCode, withSchool, sha, clientHash } from './fake-gas.mjs';
 const { chromium } = createRequire(import.meta.url)('./one-browser.cjs');
@@ -78,5 +78,21 @@ if (!ONLY || ONLY === '연습') {
   await fr.click('button:has-text("친구 칭찬하기")'); await fr.selectOption('form select', { index: 1 }); await fr.fill('form textarea', '연습으로 칭찬해요'); await fr.click('label:has-text("익명으로")'); await fr.click('form button[type=submit]');
   check(await until(async () => /연습으로 칭찬해요/.test(await text(p, '.trycard'))), '쓴 칭찬이 선생님 쪽에'); await p.click('.trycard button:has-text("보드에 올리기")'); check(await until(async () => (await fr.$$('.prcard')).length === 1), '올리면 학생 화면 보드에'); await p.click('.trycard button:has-text("칭찬받아 보기")'); check(await until(async () => !!(await fr.$('.prcard.me'))), '칭찬받은 모습도 해 봄'); await shot(p, 'c1-연습-PC');
   check(live(o, 't.praises').list.length === 0 && live(o, 't.praises').wait.length === 0, '진짜에는 남지 않음'); await end(p, '연습');
+}
+if (!ONLY || ONLY === '휴대폰') {
+  const o = make(), s1 = stu(o, '20301'); live(o, 't.noticeSave', { notice: { title: '체육대회 안내', body: '5월 7일' } }); live(o, 't.save', { tab: 'attendance', row: { date: '2027-03-02', sid: '20301', type: '결석', reason: '질병', memo: '병원 다녀옴' } });
+  live(o, 't.save', { tab: 'events', row: { date: '2027-03-02', time: '16:30', title: '중간고사 원안 제출', target: '선생님' } }); live(o, 't.counselOpen', { date: '2027-03-03', time: '16:00', len: 20, count: 2, place: '교무실' }); S(o.srv.call('chatSend', { text: '선생님 질문 있어요' }, s1));
+  const p = await open(o.srv, 't', PHONE, '#home', o.T); await p.waitForSelector('main [data-hc="today"]'); const go = async (h, sel) => { await p.evaluate((x) => { location.hash = x; }, h); await p.waitForSelector(sel); }, bar = () => p.textContent('#appname');
+  const ord = await p.$$eval('main .bento > .card', (l) => l.map((c) => c.dataset.hc)); check(ord.slice(0, 4).join() === 'cal,today,soon,quick', '홈 : 달력 · 오늘의 업무 · 다가오는 일정 · 빠른 실행이 먼저 (' + ord.join() + ')'); check(!(await p.isVisible('#menuBtn')) && await p.isVisible('#tnav button'), '메뉴 단추는 아래 하나만');
+  await p.click('.cal7 .cell[data-day="2027-03-02"] button.it'); await p.waitForSelector('.modal'); check(/중간고사 원안 제출/.test(await text(p, '.modal')) && /16:30/.test(await text(p, '.modal')), '일정을 누르면 그날 것이 모두 보임'); await shot(p, 'd1-그날-폰'); await p.keyboard.press('Escape');
+  await go('#n', '.foldb'); check((await bar()) === '공지 · 알림' && !(await p.isVisible('form textarea')) && /체육대회/.test(await text(p)), '공지 : 목록이 먼저, 위 줄에 화면 이름'); await p.click('.foldb'); check(await p.isVisible('form textarea') && !(await p.isVisible('.foldb')), '[새 공지 쓰기]를 누르면 쓰는 칸');
+  await go('#att', '.foldb'); check(!(await p.$('table.t')) && /병원 다녀옴/.test(await text(p)), '출결 : 표 대신 한 사람씩'); await shot(p, 'd2-출결-폰'); await p.click('main ul.list button.row:has-text("김하나")'); check(!!(await p.waitForSelector('.modal form')), '누르면 고치기'); await p.keyboard.press('Escape');
+  await go('#counsel', '.foldb'); check(!(await p.isVisible('main form')), '상담 시간 열기는 접혀 있음'); const row = await p.evaluate(() => { const s = document.querySelector('.slot:not(.booked)'), a = s.querySelector('.stime').getBoundingClientRect(), b = s.querySelector('.sact').getBoundingClientRect(); return b.top < a.bottom; }); check(row, '빈 시간 : 지우기가 같은 줄에'); await shot(p, 'd3-상담-폰');
+  await go('#home', '.qact'); await p.click('.qact:has-text("새 공지")'); await p.waitForSelector('form textarea'); check(await p.isVisible('form textarea'), '빠른 실행 [새 공지]로 오면 바로 쓰는 칸');
+  await go('#students', '.foldb'); check(!(await p.isVisible('#xls')) && /김하나/.test(await text(p)), '명단 : 학생이 먼저'); await go('#students/xls', '#xls'); check(await until(() => p.isVisible('#xls')), '[명단 넣기]로 오면 펴짐');
+  await go('#chat/20301/s', '.cin'); await p.waitForTimeout(300); const low = await p.evaluate(() => [document.querySelector('.cin').getBoundingClientRect().bottom, document.getElementById('tnav').getBoundingClientRect().top, document.documentElement.scrollHeight - innerHeight]); check(low[0] < low[1] && low[1] - low[0] < 60 && low[2] < 2, '대화 : 쓰는 칸이 아래 메뉴 바로 위, 화면이 밀리지 않음 (' + low.map(Math.round) + ')'); await shot(p, 'd4-대화-폰');
+  await go('#subj/assess', '#sframes iframe'); const fr = await p.evaluate(() => { const r = document.querySelector('#sframes iframe:not([hidden])').getBoundingClientRect(); return [r.left, r.width, document.getElementById('tnav').getBoundingClientRect().top - r.bottom]; }); check(fr[0] === 0 && fr[1] === 390 && Math.abs(fr[2]) < 8, '교과 업무 : 화면 끝까지 (' + fr.map(Math.round) + ')'); await shot(p, 'd5-교과-폰');
+  await go('#settings/home', '#home .olist li'); await p.locator('#home .olist li', { hasText: '빠른 실행' }).first().locator('input').uncheck(); await p.click('button:has-text("홈 저장")'); check(await until(() => /-빠른 실행/.test(val(o, '홈 칸 휴대폰'))), '휴대폰에서 꾸미면 휴대폰 홈만'); check(!/-빠른 실행/.test(val(o, '홈 칸') || ''), 'PC 홈은 그대로'); await go('#home', 'main [data-hc="today"]'); check(!(await p.$('main [data-hc="quick"]')), '뺀 칸은 휴대폰 홈에서 사라짐'); await end(p, '선생님 휴대폰');
+  const q = await open(o.srv, 't', PC, '#home', o.T); await q.waitForSelector('main [data-hc="quick"]'); check(!!(await q.$('main [data-hc="quick"]')), 'PC 홈에는 그대로 있음'); await q.evaluate(() => { location.hash = '#n'; }); await q.waitForSelector('form textarea'); check(!(await q.$('.foldb')) && /선생님/.test(await q.textContent('#appname')), 'PC 는 예전 그대로'); await end(q, 'PC');
 }
 await b.close(); console.log(fail.length ? '✗ 안 된 것 ' + fail.length : '모두 통과'); process.exit(fail.length ? 1 : 0);

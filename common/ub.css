@@ -1120,3 +1120,30 @@ form.inline input { flex: 1 1 260px; margin: 0; }
 .prwait .btns { align-items: center; margin-top: 8px; }
 .prboard + .btn { margin-top: 12px; }
 @media (min-width: 1024px) { .teacher .prcols { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: start; } }
+
+/* ───────── 2026-12-31 : 선생님 휴대폰 화면 ───────── */
+@media (max-width: 767px) {
+  /* 달력 : 한 일정에 한 줄 (칸 높이가 들쭉날쭉하지 않게). 시각은 빼고, 누르면 그날 것이 모두 보인다 */
+  .teacher .cal7 .itx { display: block; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+  .teacher .cal7 .itx .tm { display: none; }
+  .teacher .cal7 button.it { font-size: 12px; line-height: 1.35; min-height: 19px; }
+  .teacher .cal7 .cell { min-height: 58px; gap: 2px; }
+  .teacher .legend .lgw { display: none; }
+  .teacher #menuBtn { display: none; }   /* 아래 [메뉴]와 같은 단추 */
+  .teacher #top { padding-left: 20px; }
+  .foldbox > .card { margin-bottom: 0; }
+  .foldbox + * { margin-top: 16px; }
+  .teacher .slot .t { flex-basis: 100px; }
+  .teacher .sact { margin-left: auto; }
+  /* 교과 업무 : 화면 끝까지 넓게 */
+  body.subj.teacher main { padding-top: 6px; padding-bottom: 6px; }
+  body.subj.teacher .subjhead { flex-wrap: nowrap; gap: 6px; margin-bottom: 0; }
+  .teacher #sframes { padding-left: 0; padding-right: 0; padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); }
+  .teacher #sframes iframe { height: calc(100dvh - var(--top-h) - var(--nav-h) - 56px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height: 360px; border-width: 1px 0 0; border-radius: 0; }
+}
+@media (max-width: 640px) {
+  /* 대화 : 양옆 여백 없이 넓게 */
+  .teacher .chatwrap > .chatcard { margin: -8px calc(-1 * var(--pad)) 0; border-width: 0; border-radius: 0; box-shadow: none; background: none; padding-left: 12px; padding-right: 12px; padding-bottom: 0; }
+  .teacher .chatwrap .msgs { height: calc(100dvh - 334px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .teacher .chatwrap .chat.tooled .msgs { height: calc(100dvh - 394px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+}

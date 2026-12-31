@@ -150,7 +150,7 @@ if (!ONLY || ONLY === '공지') {
   check(await p.$eval('#side a[data-k="#n"]', (a) => a.classList.contains('on')) && /알림만 보내기/.test(await text(p, '.subnav a.on')), '알림만 보내기 칸 : 옆 메뉴는 공지 · 알림이 켜짐');
   await shot(p, 'c2-알림만보내기-PC');
   await end(p, '공지 PC');
-  const f = await open(o.srv, 't', PHONE, '#n', o.T); await f.waitForSelector('.ringbox'); await shot(f, 'c3-공지쓰기-폰1'); await f.locator('.ringbox').evaluate((e) => e.scrollIntoView({ block: 'center' })); await shot(f, 'c4-공지쓰기-폰2'); await end(f, '공지 폰');
+  const f = await open(o.srv, 't', PHONE, '#n', o.T); await f.click('.foldb'); await f.waitForSelector('.ringbox'); await shot(f, 'c3-공지쓰기-폰1'); await f.locator('.ringbox').evaluate((e) => e.scrollIntoView({ block: 'center' })); await shot(f, 'c4-공지쓰기-폰2'); await end(f, '공지 폰');
 }
 
 if (!ONLY || ONLY === '대화') {

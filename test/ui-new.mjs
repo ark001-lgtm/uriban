@@ -155,7 +155,7 @@ const parts = {
     check(page.errors.length === 0, '명단 오류 없음 ' + page.errors.join(' | '));
     await page.context().close();
     const ph = await open('t', PHONE, T, true);
-    await ph.goto('https://app.test/uriban/t/#students'); await ph.waitForSelector('.xdrop');
+    await ph.goto('https://app.test/uriban/t/#students'); await ph.click('.foldb'); await ph.waitForSelector('.xdrop');
     await ph.setInputFiles('.xls input[type=file]', file('grade.xlsx')); await ph.waitForSelector('.xprev');
     await ph.locator('.xdrop').first().scrollIntoViewIfNeeded(); await ph.evaluate(() => document.querySelector('.xls').scrollIntoView()); await shot(ph, 'n7-명단-폰'); await noOverflow(ph, '폰 명단');
     await ph.context().close();

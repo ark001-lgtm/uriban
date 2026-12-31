@@ -71,6 +71,17 @@
     return c;
   }
   var phone = window.matchMedia('(max-width: 767px)');
+  /* 휴대폰 (2026-12-31 선생님 요청 : 교사용 모바일) : 쓰는 칸은 단추 하나로 접어 두고, 볼 것(목록)이 먼저 나오게 한다. PC · 아이패드는 그대로.
+   * key : 화면 주소. 홈의 [빠른 실행]처럼 쓰러 온 것이면 펴진 채로 연다 */
+  var foldOpen = {}, foldAsk = '';
+  function fold(key, icon, label, el, open) {
+    if (!phone.matches) return el;
+    if (open) foldOpen[key] = true;
+    var b = h('button.btn.wide.foldb', { type: 'button', 'aria-expanded': 'false', onclick: function () { foldOpen[key] = true; show(); el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, UB.icl(icon, label));
+    var show = function () { b.hidden = !!foldOpen[key]; el.hidden = !foldOpen[key]; };
+    show();
+    return h('div.foldbox', b, el);
+  }
   function seg(name, list, value, onchange) {
     return h('div.seg', list.map(function (x) {
       var v = Array.isArray(x) ? x[0] : x, label = Array.isArray(x) ? x[1] : x;
@@ -297,7 +308,7 @@
     document.body.classList.remove('nomenu');
     var nav = $('tnav');
     nav.textContent = '';
-    tnavItems().forEach(function (m) { nav.appendChild(h('a', { href: m[0], 'data-k': m[0] }, h('span.pill', UB.icon(m[1]), m[0] === '#chat' ? h('span.dot#dotNC', { hidden: true }) : null), m[2])); });
+    tnavItems().forEach(function (m) { nav.appendChild(h('a', { href: m[0], 'data-k': m[0] }, h('span.pill', UB.icon(m[1]), m[0] === '#chat' ? h('span.dot#dotNC', { hidden: true }) : m[0] === '#att' ? h('span.dot#dotNA', { hidden: true }) : null), m[2])); });
     nav.appendChild(h('button', { type: 'button', onclick: function () { drawer(true); } }, h('span.pill', UB.icon('menu')), '메뉴'));
     nav.hidden = false;
     var mb = $('menuBtn');
@@ -802,12 +813,15 @@
     if (typeof p === 'number') dotVals.p = p;
     if (typeof c === 'number') dotVals.c = c;
     if (typeof a === 'number') dotVals.a = a;
-    [['dotC', dotVals.c], ['dotNC', dotVals.c], ['dotA', dotVals.a], ['dotP', dotVals.p || 0], ['dotT', dotVals.c + dotVals.a]].forEach(function (x) { var d = $(x[0]); if (d) { d.textContent = x[1]; d.hidden = !x[1]; } });
+    [['dotC', dotVals.c], ['dotNC', dotVals.c], ['dotA', dotVals.a], ['dotNA', dotVals.a], ['dotP', dotVals.p || 0], ['dotT', dotVals.c + dotVals.a]].forEach(function (x) { var d = $(x[0]); if (d) { d.textContent = x[1]; d.hidden = !x[1]; } });
   }
   function route() {
     if (leaveHook) { leaveHook(); leaveHook = null; }   // 쓰던 메모는 저장하고 옮긴다
     closeModals();
     delete main.dataset.note;
+    foldOpen = {};
+    if (foldAsk) foldOpen[foldAsk] = true;
+    foldAsk = '';
     if (!UB.lessons.keep()) window.scrollTo(0, 0);
     soft(true);
   }
@@ -826,6 +840,7 @@
     });
     var on = document.querySelector('#side a.on');
     if (moved && on && on.scrollIntoView && wide.matches) on.scrollIntoView({ block: 'nearest' });
+    topName();
     if (top !== '#view') viewMsg = null;
     if (top !== '#subj') hideFrames();
     var id = decodeURIComponent(parts.slice(1).join('/'));
@@ -876,7 +891,7 @@
   /** 보일 홈 칸 id 차례. 아이패드(mid · two)는 차례를 따로 정할 수 있고, 안 정했으면 PC 와 같되 교과 업무가 맨 앞 (2026-12-24 : 아이패드는 수업 · 수행평가용)
    *  저장된 이름 앞에 '-' 가 있으면 일부러 뺀 칸. 그 표시가 없는 새 칸은 저절로 넣는다 */
   function homeOrder(dev) {
-    var pad = dev === 'mid' || dev === 'two', own = pad && me && me.homePad ? splitList(me.homePad) : null;
+    var pad = dev === 'mid' || dev === 'two', one = dev === 'one', own = pad && me && me.homePad ? splitList(me.homePad) : one && me && me.homePhone ? splitList(me.homePhone) : null;
     var saved = own || (me && me.homeCards ? splitList(me.homeCards) : []);
     var known = function (n) { return HOME_CARDS.some(function (c) { return c[1] === n; }); };
     var pick = saved.filter(known);
@@ -886,9 +901,12 @@
     add('링크', pick.indexOf('메모') >= 0 ? pick.indexOf('메모') + 1 : pick.length);   // 2026-12-24 : 메모에서 따로 뺐다
     add('교과 업무', pick.length);
     if (pad && !own) pick = padFirst(pick);
+    if (one && !own) pick = phoneFirst(pick);
     return pick.map(homeId).filter(homeCardsOn);
   }
   function homeId(name) { return HOME_CARDS.filter(function (x) { return x[1] === name; })[0][0]; }
+  /** 휴대폰은 한 줄이라 길다 : 바로 볼 것 넷을 앞으로 (2026-12-31). 휴대폰에서 홈을 꾸미면 그 차례대로 */
+  function phoneFirst(names) { var a = ['달력', '오늘의 업무', '다가오는 일정', '빠른 실행'].filter(function (n) { return names.indexOf(n) >= 0; }); return a.concat(names.filter(function (n) { return a.indexOf(n) < 0; })); }
   function padFirst(names) { return names.filter(function (n) { return n === '교과 업무'; }).concat(names.filter(function (n) { return n !== '교과 업무'; })); }
   /** 다가오는 일정에 보일 개수 · 휴일 빼기 (설정 '다가오는 일정' : '7개, 휴일 빼기') */
   function soonOpt() {
@@ -966,7 +984,7 @@
     P.cal.appendChild(modeSeg(mode, function (v) { setCalMode('home', v); homeCal(); }));
     var g = monthGrid(c.data, t.data, { ym: ym, day: hmDay, mode: mode, pick: function (day) { hmDay = day; homeCal(); dayModal(day, g.byDay, mode); } });
     P.cal.appendChild(g.grid);
-    P.cal.appendChild(legend((c.data.neisError ? '· 나이스 : ' + c.data.neisError + ' ' : '') + '· 날을 누르면 넣고, 일정을 누르면 고치기 · 완료 · 지우기, ' + DRAG_WORD, mode));
+    P.cal.appendChild(legend('· 날을 누르면 넣고, 일정을 누르면 고치기 · 완료 · 지우기, ' + DRAG_WORD, mode, c.data.neisError ? '나이스 : ' + c.data.neisError : ''));
   }
   /** 홈 메모 : 적는 대로 저절로 저장 (교무수첩 메모의 '홈 메모' 한 장) */
   var HOME_MEMO = '홈 메모';
@@ -1192,7 +1210,7 @@
       },
       subj: subjCard,
       quick: function () {
-        var c = card('빠른 실행', null, quicks.length ? h('div.qacts', quicks.map(function (q) { return h('a.qact', { href: q[1] }, h('span.mic', UB.icon(q[2])), q[0]); }))
+        var c = card('빠른 실행', null, quicks.length ? h('div.qacts', quicks.map(function (q) { return h('a.qact', { href: q[1], onclick: function () { foldAsk = q[1]; } }, h('span.mic', UB.icon(q[2])), q[0]); }))
           : h('p.empty', '넣은 것이 없습니다. [설정 → 홈 꾸미기]에서 고르세요.'));
         c.classList.add('s4', 'qrun'); return c;
       },
@@ -1393,10 +1411,11 @@
     return UB.subnav('공지 · 알림', tabs, on);
   }
   function notices(edit) {
+    var ask = !!noticeAsk || !!edit;
     showMany([['t.notices'], ['t.students']].concat(acctCall()), function (rr) {
       var r = rr[0];
       roster = rr[1].list;
-      page(noticeTabs('#n'), h('div.cols', noticeForm(edit), card('공지 목록', null, r.list.length ? h('ul.list', r.list.map(noticeRow)) : h('p.empty', '아직 공지가 없습니다'))));
+      page(noticeTabs('#n'), h('div.cols', fold('#n', 'notice', '새 공지 쓰기', noticeForm(edit), ask), card('공지 목록', null, r.list.length ? h('ul.list', r.list.map(noticeRow)) : h('p.empty', '아직 공지가 없습니다'))));
     });
   }
   var noticeAsk = '';   // [제출함]에서 [공지로 알리고 받기]를 누르고 온 것
@@ -1601,15 +1620,18 @@
           .concat((byDay[d] || []).map(function (a) { var w = wait[a.id]; return { label: a.name + ' ' + a.type, title: a.no + '번 ' + a.name + ' · ' + a.reason + ' ' + a.type + (a.period ? ' · ' + a.period + '교시' : '') + (w ? ' · 확인 전' : ''), cls: w ? 'aq' : ATT_CLS[a.type] || 'a4', open: function () { if (w) attDay(d, byDay[d] || [], reqDay[d] || [], wait); else attEdit(a); } }; }));
       } });
       var calCard = h('div.card.calcard', calTitle(ym, function (n) { go2(addMonth(ym, n)); }, function () { go2(UB.today().slice(0, 7)); }), grid,
-        h('p.small.legend', ['결석', '지각', '조퇴', '결과'].map(function (t) { return h('span.it.' + ATT_CLS[t], t); }), h('span.it.aq', '확인 전'), ' · 날을 누르면 그날 출결을 보고 적습니다. 이름을 누르면 고칩니다.'));
+        h('p.small.legend', ['결석', '지각', '조퇴', '결과'].map(function (t) { return h('span.it.' + ATT_CLS[t], t); }), h('span.it.aq', '확인 전'), h('span.lgw', ' · 날을 누르면 그날 출결을 보고 적습니다. 이름을 누르면 고칩니다.')));
       var rows = list.map(function (a) {
         return h('tr', h('td', UB.md(a.date)), h('td', a.no + ' ' + a.name), h('td', h('span.tag' + (a.type === '결석' ? '.red' : '.yel'), a.type), ' ', a.reason, chkTag(a)),
           h('td', a.period, a.doc ? h('div.small', '서류 ' + a.doc) : null), h('td', a.memo),
           h('td', h('button.btn.small.ghost', { onclick: function () { attEdit(a); } }, '고치기')));
       });
-      page(r[2].waiting ? reqCard(r[2]) : null, h('div.cols.calcols', calCard, card('출결 적기', null, attForm({}))),
+      page(r[2].waiting ? reqCard(r[2]) : null, h('div.cols.calcols', calCard, fold('#att', 'att', '출결 적기', card('출결 적기', null, attForm({})))),
         card(y + '년 ' + m + '월 출결 ' + (list.length ? list.length + '건' : ''), null,
-          list.length ? h('div.scroll', h('table.t', h('thead', h('tr', h('th', '날짜'), h('th', '학생'), h('th', '구분'), h('th', '교시 · 서류'), h('th', '메모 (선생님만)'), h('th', ''))), h('tbody', rows)))
+          list.length && phone.matches ? h('ul.list', list.map(function (a) {
+            return h('li', h('button.row', { type: 'button', onclick: function () { attEdit(a); } }, h('div.t', h('b', a.no + '번 ' + a.name), ' ', h('span.tag' + (a.type === '결석' ? '.red' : '.yel'), a.type), ' ', a.check ? h('span.tag' + (a.check === '확인 전' ? '.red' : '.gray'), a.check === '확인' ? '확인함' : a.check) : null,
+              h('span.small', [UB.md(a.date), a.reason, a.period ? a.period + '교시' : '', a.doc ? '서류 ' + a.doc : '', a.memo].filter(Boolean).join(' · '))), UB.icon('right')));
+          })) : list.length ? h('div.scroll', h('table.t', h('thead', h('tr', h('th', '날짜'), h('th', '학생'), h('th', '구분'), h('th', '교시 · 서류'), h('th', '메모 (선생님만)'), h('th', ''))), h('tbody', rows)))
             : h('p.empty', '이 달 기록이 없습니다 (모두 출석)'),
           h('p.small', '학생 · 학부모는 자기 기록만 봅니다 (메모는 선생님만).')), r[2].waiting ? null : reqCard(r[2]), neisCard(list, ym));
     });
@@ -2103,13 +2125,15 @@
   }
   /** 중요 표시 */
   function star(t) { return t && t.important ? h('span.star', UB.icon('star', '중요')) : ''; }
+  /** 줄 앞의 시각 : 휴대폰은 자리가 좁아 16:30 처럼 */
+  function whenWord(t) { return phone.matches ? t : timeWord(t); }
   function itemRow(x) {
     if (x.t) {
       return h('button.row.irow', { type: 'button', onclick: function () { openItem(x); } }, h('span.when', x.t.due ? '종일' : ''),
         h('div.t', h('b', star(x.t), x.t.title), x.t.memo ? h('span.small', '자세히 있음') : null));
     }
     var e = x.e;
-    return h('button.row.irow', { type: 'button', onclick: function () { openItem(x); } }, h('span.when', e.time ? timeWord(e.time) : '종일'),
+    return h('button.row.irow', { type: 'button', onclick: function () { openItem(x); } }, h('span.when', e.time ? whenWord(e.time) : '종일'),
       h('div.t', h('b', e.title), h('span.small', kindTag(e), e.by ? ' · ' + e.by : '', e.body && e.kind !== '학교' ? ' · 자세히 있음' : '')));
   }
   /** 일정을 누르면 : 자세히 (주소는 누르면 열림) · [고치기] [✓ 완료] [지우기]
@@ -2646,7 +2670,7 @@
     var mine = x.t || (x.e.id && x.e.kind !== '학교' && x.e.kind !== '상담');
     var tmp = x.t ? /^tmp/.test(x.t.id) : !!x.e.tmp;
     var box = mine ? h('input.todo-box', { type: 'checkbox', checked: false, disabled: tmp, 'aria-label': '완료', title: '완료 : 달력에서 빠지고 [완료한 일]에 남습니다', onchange: function () { completeItem(x); } }) : h('span.todo-gap');
-    var when = x.t ? (x.t.due ? '종일' : '') : x.e.time ? timeWord(x.e.time) : '종일';
+    var when = x.t ? (x.t.due ? '종일' : '') : x.e.time ? whenWord(x.e.time) : '종일';
     var date = x.t ? x.t.due : x.e.date;
     var late = mine && date && (x.t ? date : (x.e.end || x.e.date)) < UB.today();
     var meta = [late ? h('span.late', UB.md(date) + ' 지남') : null, x.e ? kindTag(x.e) : h('span.tag.yel', '나만'), x.e && x.e.end ? '~ ' + UB.md(x.e.end) : null,
@@ -2773,6 +2797,7 @@
   }
   /** 한 달 칸 (UB.monthCells) + 끌어서 날짜 옮기기 */
   function monthCells(ym, o) {
+    o.tapDay = function () { return phone.matches; };   // 휴대폰은 일정 한 줄이 손가락보다 작다 : 누르면 그날 것을 모두 보인다
     var grid = UB.monthCells(ym, o);
     grid.addEventListener('touchmove', function (ev) { if (drag && drag.on) ev.preventDefault(); }, { passive: false });   // 끄는 동안 화면이 같이 밀리지 않게
     grid.addEventListener('contextmenu', function (ev) { if (drag) ev.preventDefault(); });
@@ -2780,10 +2805,10 @@
   }
   var calTitle = UB.calTitle;
   var DRAG_WORD = UB.coarse ? '내 일정을 꾹 눌러 끌면 날짜 옮기기' : '내 일정을 끌면 날짜 옮기기';
-  function legend(text, mode) {
+  function legend(text, mode, err) {
     mode = mode || 'all';
     return h('p.small.legend', mode !== 'cls' ? h('span.it.me', '나만') : null, mode !== 'nb' && featOn('classcal') ? h('span.it.cls', '학급 달력') : null, mode !== 'cls' && featOn('counsel') ? h('span.it.cns', '상담') : null,
-      h('span.it.sch', '학교'), text ? ' ' + text : null);
+      h('span.it.sch', '학교'), err ? ' · ' + err : null, text ? h('span.lgw', ' ' + text) : null);
   }
   function calView(cal, td) {
     var box = h('div.nbbody');
@@ -2948,10 +2973,10 @@
       var booked = up.filter(function (c) { return c.sid; }).length;
       page(cnsTabs('#counsel'), h('div.cols.calcols',
         h('div.card.calcard', calTitle(ym, function (n) { go2(addMonth(ym, n)); }, function () { go2(today.slice(0, 7)); }), grid,
-          h('p.small.legend', h('span.it.cns', '예약됨'), h('span.it.free', '빈칸'), h('span.it.rec', '상담 기록'), ' · 날을 누르면 그날 상담을 보고 시간을 엽니다. 이름을 누르면 상담 기록을 적습니다.')),
-        card('상담 시간 열기', null, counselForm(''),
+          h('p.small.legend', h('span.it.cns', '예약됨'), h('span.it.free', '빈칸'), h('span.it.rec', '상담 기록'), h('span.lgw', ' · 날을 누르면 그날 상담을 보고 시간을 엽니다. 이름을 누르면 상담 기록을 적습니다.'))),
+        fold('#counsel', 'clock', '상담 시간 열기', card('상담 시간 열기', null, counselForm(''),
           r.on ? h('p.small', '학생은 홈 [상담 예약]에서 빈 시간을 고릅니다. 먼저 예약한 사람이 쓰고, 상담 시각 전까지 바꾸거나 취소할 수 있습니다. 한꺼번에 몰리면 선생님 알림은 모아서 보냅니다.')
-            : h('p.err', '설정 "상담 예약"이 꺼져 있어 학생이 예약할 수 없습니다.'))),
+            : h('p.err', '설정 "상담 예약"이 꺼져 있어 학생이 예약할 수 없습니다.')))),
         counselWaits(r.waits),
         card('다가오는 상담', h('span.tag' + (booked ? '' : '.gray'), '예약 ' + booked + ' · 빈 시간 ' + (up.length - booked)),
           counselStarts(up),
@@ -3358,7 +3383,7 @@
       var put = function (x, word) { closeModals(); UB.toast(word); UB.save('t.praises', x); UB.stale('t.home', 't.one'); dots(null, null, x.wait.length); if (location.hash === '#praise') soft(); };
       var act = function (btn, ids, kind, word, why) { return UB.busy(btn, UB.api('t.praiseDo', { ids: ids, act: kind, why: why || '' })).then(function (x) { put(x, word); }).catch(function (e) { UB.stale('t.praises'); UB.oops(e); }); };
       var B = function (cls, text, fn) { var b = h('button.btn.small' + cls, { type: 'button', onclick: function () { fn(b); } }, text); return b; };
-      var head = function (p) { return h('div.prhead', h('b', p.toName + '에게'), h('span.small', p.from + (p.anon ? '' : ' 씀')), p.anon ? h('span.tag.gray', '익명으로 보임') : null); };
+      var head = function (p) { return h('div.prhead', h('b', p.toName + '에게'), h('span.small', p.from + ' 씀'), p.anon ? h('span.tag.gray', '익명으로 보임') : null); };
       var back = function (p) {
         var why = h('input', { type: 'text', maxLength: 100, placeholder: '예 : 친구가 부끄러워할 수 있어요' });
         var ok = h('button.btn', { type: 'submit' }, '올리지 않기');
@@ -3384,6 +3409,7 @@
         return h('li', head(p), h('div.prtext', UB.para(p.text)), p.why ? h('p.small', '학생에게 보인 말 : ' + p.why) : null, h('div.btns', B('.ghost', '보드에 올리기', function (b) { act(b, [p.id], 'show', '보드에 올렸습니다'); }),
           B('.danger.ghost', '지우기', function (b) { sure(b, '한 번 더 누르면 지웁니다', function () { UB.busy(b, UB.api('t.praiseDel', { id: p.id })).then(function (x) { put(x, '지웠습니다'); }).catch(UB.oops); }); })));
       })))) : null;
+      if (phone.matches) return page(wait, board, none, off);
       page(h('div.cols.prcols', h('div', wait, none, off), board));
     });
   }
@@ -3750,7 +3776,7 @@
     if (!r.list.length) pasteCard.classList.add('todo1');
     var jump = function (el, icon, text) { return h('button.qpill', { type: 'button', onclick: function () { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, UB.icl(icon, text)); };
     var leftC = leftCard(left);
-    page(namesCard(r.list.concat(a.list)), pasteCard, r.list.length ? h('div.jump', jump(classCard, 'class', '우리 반 ' + r.list.length + '명'), jump(accCard, 'book', '교과 계정' + (a.on ? ' ' + a.list.length + '명' : '')), leftC ? jump(leftC, 'person', '전출 · 자퇴 ' + left.length + '명') : null) : null, classCard, accCard, leftC);
+    page(namesCard(r.list.concat(a.list)), r.list.length ? fold('#students', 'person', '명단 넣기 · 고치기', pasteCard, location.hash.split('/')[1] === 'xls' || (UB.names.on() && r.list.concat(a.list).some(function (s) { return UB.names.blank(s.sid); }))) : pasteCard, r.list.length ? h('div.jump', jump(classCard, 'class', '우리 반 ' + r.list.length + '명'), jump(accCard, 'book', '교과 계정' + (a.on ? ' ' + a.list.length + '명' : '')), leftC ? jump(leftC, 'person', '전출 · 자퇴 ' + left.length + '명') : null) : null, classCard, accCard, leftC);
     var to = { acc: accCard, xls: pasteCard }[(location.hash.split('/')[1] || '')];
     if (to && to.scrollIntoView) setTimeout(function () { to.scrollIntoView({ block: 'start' }); }, 50);
   }
@@ -4127,27 +4153,28 @@
         .concat(HOME_CARDS.filter(function (x) { return homeCardsOn(x[0]) && order.indexOf(x[0]) < 0; }).map(function (x) { return [x[1], false]; }));
     };
     /* 아이패드는 칸과 차례를 따로 정한다 (2026-12-24). 아이패드 쪽을 손대기 전까지는 PC 를 따라간다 (교과 업무만 맨 앞) */
-    var lists = { pc: listOf('pc'), mid: listOf('mid') }, padOwn = !!me.homePad, items;
+    var lists = { pc: listOf('pc'), mid: listOf('mid'), one: listOf('one') }, padOwn = !!me.homePad, phoneOwn = !!me.homePhone, items;
     var so = soonOpt();
     /** 저장할 글 : 뺀 칸은 앞에 '-' (다음에 새 칸이 생겨도 뺀 것이 되살아나지 않게) */
     var listText = function (l) { return l.map(function (x) { return (x[1] ? '' : '-') + x[0]; }).join(', '); };
     var picked = quickOrder(), able = quickOrder(QUICKS.map(function (q) { return q[0]; }));
     var quicks = picked.map(function (q) { return [q[0], true]; }).concat(able.filter(function (q) { return picked.indexOf(q) < 0; }).map(function (q) { return [q[0], false]; }));
-    var z = homeSizes(), view = { dev: here === 'mid' || here === 'two' ? 'mid' : 'pc' }, can = here !== 'one';
+    var z = homeSizes(), view = { dev: here === 'mid' || here === 'two' ? 'mid' : here }, can = here !== 'one';
     items = lists[view.dev];
     var names = function (l) { return l.filter(function (x) { return x[1]; }).map(function (x) { return x[0]; }); };
     var idOf = homeId;
     var sel = null, bento = null, scale = 1;
 
     var save = h('button.btn', { type: 'button', disabled: true, onclick: function () {
-      if (!names(lists.pc).length || !names(lists.mid).length) return UB.toast('칸을 하나는 남겨 주세요', true);
-      saveLook({ '홈 칸': listText(lists.pc), '홈 칸 아이패드': padOwn ? listText(lists.mid) : '', '홈 크기': sizeText(z), '빠른 실행': names(quicks).join(', '), '다가오는 일정': so.n + '개, 휴일 ' + (so.off ? '빼기' : '넣기') }, save, function () { UB.toast('홈을 바꿨습니다'); });
+      if (!names(lists.pc).length || !names(lists.mid).length || !names(lists.one).length) return UB.toast('칸을 하나는 남겨 주세요', true);
+      saveLook({ '홈 칸': listText(lists.pc), '홈 칸 아이패드': padOwn ? listText(lists.mid) : '', '홈 칸 휴대폰': phoneOwn ? listText(lists.one) : '', '홈 크기': sizeText(z), '빠른 실행': names(quicks).join(', '), '다가오는 일정': so.n + '개, 휴일 ' + (so.off ? '빼기' : '넣기') }, save, function () { UB.toast('홈을 바꿨습니다'); });
     } }, '홈 저장');
-    var reset = h('button.btn.gray', { type: 'button', onclick: function () { saveLook({ '홈 칸': '', '홈 칸 아이패드': '', '홈 크기': '', '빠른 실행': '', '다가오는 일정': '' }, reset, function () { UB.toast('홈을 처음대로 되돌렸습니다'); }); } }, '처음대로');
+    var reset = h('button.btn.gray', { type: 'button', onclick: function () { saveLook({ '홈 칸': '', '홈 칸 아이패드': '', '홈 칸 휴대폰': '', '홈 크기': '', '빠른 실행': '', '다가오는 일정': '' }, reset, function () { UB.toast('홈을 처음대로 되돌렸습니다'); }); } }, '처음대로');
     var changed = function () { save.disabled = false; main.dataset.dirty = '1'; };
     /** 칸 · 차례를 바꿨다 */
     var moved = function () {
       if (items === lists.mid) padOwn = true;
+      else if (items === lists.one) phoneOwn = true;
       else if (!padOwn) { var on = padFirst(names(lists.pc)); lists.mid = on.map(function (n) { return [n, true]; }).concat(lists.pc.filter(function (x) { return !x[1]; }).map(function (x) { return [x[0], false]; })); }
       changed();
     };
@@ -4166,7 +4193,7 @@
     };
     var drawBar = function () {
       bar.textContent = '';
-      if (!can) { bar.appendChild(h('p.small', '휴대폰에서는 모두 한 줄로 보입니다. 칸 크기는 PC · 아이패드에서 바꿀 수 있습니다.')); return; }
+      if (!can) { bar.appendChild(h('p.small', '휴대폰 홈의 차례만 바뀝니다 (PC · 아이패드는 그대로). 휴대폰에서는 모두 한 줄로 보입니다.')); return; }
       var x = sel && shownIds().indexOf(sel) >= 0 ? spanOf(sel) : null;
       if (!x) { bar.appendChild(h('p.small', UB.coarse ? '칸을 꾹 눌러 끌면 자리가 바뀌고, 오른쪽 · 아래 보라색 손잡이를 끌면 크기가 바뀝니다. 칸을 누르면 단추로도 바꿀 수 있습니다.' : '칸을 끌면 자리가 바뀌고, 오른쪽 · 아래 보라색 손잡이를 끌면 크기가 바뀝니다. 칸을 누르면 단추로도 바꿀 수 있습니다.')); return; }
       var card = bento.querySelector('[data-hc="' + sel + '"]'), tall = x.h || card.offsetHeight;
@@ -4447,8 +4474,15 @@
       return h('div', h('label.f', x[1]), inputs[x[0]], x[2] ? h('div.small', x[2]) : null);
     })), h('div.btns', save));
   }
+  /** 위 줄의 이름 : 휴대폰은 지금 보는 화면 이름 (아래 메뉴에 없는 화면도 어디인지 알게) */
+  function topName() {
+    var top = (location.hash || '#home').split('/'), k = top[0] === '#subj' ? top.slice(0, 2).join('/') : { '#push': '#n', '#collect': '#n', '#one': '#students' }[top[0]] || top[0], name = '';
+    MENU.forEach(function (g) { g[1].forEach(function (m) { if (m[0] === k && k !== '#home') name = m[2]; }); });
+    $('appname').textContent = phone.matches && name ? name : (me.app || '우리 반') + ' · 선생님';
+  }
+  if (phone.addEventListener) phone.addEventListener('change', function () { if (me) topName(); });
   function showName() {
-    $('appname').textContent = (me.app || '우리 반') + ' · 선생님';
+    topName();
     $('who').textContent = me.cls && (me.app || '').indexOf(me.cls) < 0 ? me.cls : '';
   }
   /** 학생 · 학부모 앱 주소 (선생님 화면 주소의 바로 위) */
