@@ -32,9 +32,9 @@
    *  · 선생님 앱에서 받아 둔 내용(명단 · 상담 · 출결 …)은 모두 이 창에만 둔다 → 창을 닫으면 사라진다
    *  · 학생 · 학부모 앱도 대화 · 출결 · 상담 · 자리표(친구 이름) · 글 내용은 이 창에만. 기기에는 처음 화면을 바로 띄울 것만 남긴다 (홈은 출결 · 상담을 빼고) */
   var PS = UB.view ? LS : (function () { try { return self.sessionStorage; } catch (e) { return memStore(); } })();
-  var PRIV = /^(chat|att|counsel|contacts|post|board|seats|notice(\{|$))/;
-  var VIEW_READ = ['hello', 'me', 'home', 'notices', 'notice', 'calendar', 'board', 'post', 'seats', 'attendance', 'contacts', 'file', 'many', 'chat', 'attReqs', 'counsel'];
-  var VIEW_DO = ['answer', 'chatSend', 'attReqSend', 'attReqCancel', 'counselBook', 'counselCancel', 'counselWait', 'calSave', 'calDel', 'password'];
+  var PRIV = /^(chat|att|counsel|praise|contacts|post|board|seats|notice(\{|$))/;
+  var VIEW_READ = ['hello', 'me', 'home', 'notices', 'notice', 'calendar', 'board', 'post', 'seats', 'attendance', 'contacts', 'file', 'many', 'chat', 'attReqs', 'counsel', 'praise'];
+  var VIEW_DO = ['answer', 'chatSend', 'attReqSend', 'attReqCancel', 'counselBook', 'counselCancel', 'counselWait', 'calSave', 'calDel', 'password', 'praiseSend', 'praiseCancel'];
 
   /* ───────── F12 (개발자 도구) 막기 (2026-12-28 선생님 요청) ─────────
    * F12 · Ctrl+Shift+I/J/C(맥은 ⌘⌥) · 소스 보기(Ctrl+U) · 페이지 저장(Ctrl+S)을 막는다. 학생 · 학부모 화면은 마우스 오른쪽 단추(검사)도 막는다.
@@ -1079,6 +1079,7 @@
     link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
     clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
     star: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z',
+    heart: 'M12 20.500l-7.600-7.400a4.900 4.900 0 0 1 6.900-6.900l.7.7.7-.7a4.900 4.900 0 0 1 6.900 6.900z',
     pin: 'M9 3h6l-1 6 4 4H6l4-4zM12 13v8',
     clip: 'M20 11.500l-8.300 8.300a5 5 0 0 1-7-7l8.700-8.700a3.300 3.300 0 0 1 4.700 4.700L9.600 17.200a1.600 1.600 0 0 1-2.300-2.300L15 7.300',
     call: 'M6.600 3h3l1.600 4.600-2 1.500a12 12 0 0 0 5.700 5.700l1.500-2 4.600 1.600v3a2 2 0 0 1-2.200 2A17.500 17.500 0 0 1 4.600 5.200 2 2 0 0 1 6.600 3z',

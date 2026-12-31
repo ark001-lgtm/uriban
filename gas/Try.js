@@ -161,7 +161,7 @@ function tryPassword_(req, who) {
 
 /**
  * { sid, as : s 학생 · p 학부모 · k 수업 학생, act, body } → { state, … }
- *  act : '' 지금 모습 · say 답장 · att 출결 확인 · notice 연습 공지 · slots 연습 상담 시간 · clear 연습 지우기
+ *  act : '' 지금 모습 · say 답장 · att 출결 확인 · notice 연습 공지 · slots 연습 상담 시간 · praise 쓴 칭찬 올리기 · 돌려주기 · praised 친구가 이 학생을 칭찬한 것으로 · clear 연습 지우기
  */
 function tTry_(req, who) {
   var as = req.as === 'p' ? 'p' : 's', sid = str_(req.sid, 20), act = str_(req.act, 20), body = req.body && typeof req.body === 'object' ? req.body : {}, out = {};
@@ -173,6 +173,8 @@ function tTry_(req, who) {
   else if (act === 'att') out = tAttReqDo_({ id: body.id, ok: body.ok === true, how: body.how, reply: body.reply });
   else if (act === 'notice') out = tryNotice_(req.as === 'k', who);
   else if (act === 'slots') out = trySlots_();
+  else if (act === 'praise') tPraiseDo_({ ids: [body.id], act: body.ok === true ? 'show' : 'back' });
+  else if (act === 'praised') tryPraised_(sid);
   else if (act) fail_('알 수 없는 연습입니다. 앱을 새로 고쳐 주세요.');
   out.state = tryState_(sid, as);
   return out;
@@ -184,6 +186,14 @@ function tryNotice_(k, who) {
   return { notice: tNoticeSave_({ notice: k
     ? { kind: '공지', title: '[연습] 다음 시간 준비물', body: '계산기와 자를 가져오세요.\n읽었으면 [확인했습니다]를 눌러 주세요.', target: SUBJ_TGT_ + subs[0], ack: '확인', important: true }
     : { kind: '가정통신문', title: '[연습] 현장체험학습 참가 동의서', body: '날짜와 장소를 읽고 동의 여부를 골라 주세요.', target: '전체', ack: '동의', due: addDays_(today_(), 3), important: true } }, who).notice };
+}
+/** 친구가 이 학생을 칭찬했고 선생님이 올린 것으로 */
+function tryPraised_(sid) {
+  if (!feat_('praise')) fail_('[칭찬합니다]를 숨겨 두었습니다. [설정 → 기능 켜고 끄기]에서 켜세요.');
+  var id = withLock_(function () {
+    return insert_('praises', { at: stamp_(), sid: PR_DEMO_[0].sid, name: PR_DEMO_[0].name, to: sid, toName: label_(student_(sid)), text: '모둠 활동 때 다른 친구 의견을 끝까지 들어 주고 정리해 줘서 고마웠어요.', anon: 'O', state: PR_WAIT_, shownAt: '', why: '' }).id;
+  });
+  tPraiseDo_({ ids: [id], act: 'show' });
 }
 /** 연습 상담 시간 : 다음 평일 16:00 부터 20분씩 3개 (그날 이미 연 시간과 겹치면 그다음 평일) */
 function trySlots_() {
@@ -211,6 +221,7 @@ function tryState_(sid, as) {
     free: rows_('counsel').filter(function (c) { return !c.sid && slotComing_(c); }).length, counsel: counselOn_(),
     answers: Object.keys(reads).map(function (id) { var o = reads[id], n = find_('notices', o.nid); return { id: id, who: o.who, answer: o.answer, at: o.at, title: n ? n.title : '' }; }).sort(function (x, y) { return x.at < y.at ? 1 : -1; }),
     cal: (b.t.events ? b.t.events.add : []).filter(function (e) { return e.by === sid; }).map(function (e) { return { id: e.id, date: e.date, time: e.time, title: e.title }; }),
+    praise: feat_('praise'), praises: as === 's' ? mine('praises').map(prOut_) : [],
     room: w, any: !!(b.log.length || Object.keys(b.t).length || Object.keys(b.p).some(function (k) { return k.indexOf('trypw:') === 0; })),
   };
 }

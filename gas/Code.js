@@ -7,7 +7,7 @@
  *  · 비밀 값(서명 열쇠 · 알림 열쇠 · 비밀번호 잠근 값 · OTP 키)은 스크립트 속성에만 둔다. 시트에는 두지 않는다.
  *
  *  파일 : Code.js(입구 · 공통) · Data.js(시트) · Auth.js(로그인) · Room.js(학급 기능) · Teacher.js(선생님 기능) · School.js(교과 앱 잇기)
- *         Class.js(1:1 대화 · 출결 신청 · 상담 예약 · 학급 달력 지정인) · Care.js(상담 기록 · 한 명 모아 보기 · 제출함) · Year.js(새 학기 · 새 학년 준비) · Past.js(지난 학기 열어 보기) · Token.js(이름 보호)
+ *         Class.js(1:1 대화 · 출결 신청 · 상담 예약 · 학급 달력 지정인) · Care.js(상담 기록 · 한 명 모아 보기 · 제출함) · Year.js(새 학기 · 새 학년 준비) · Past.js(지난 학기 열어 보기) · Token.js(이름 보호) · Praise.js(칭찬합니다)
  *         Notify.js(휴대폰 알림) · Push.js(알림 서명) · Seats.js(자리 바꾸기) · Neis.js(나이스 학사일정 · 급식)
  *  주의 : Apps Script 는 0n 같은 BigInt 글자, ?. · ?? · ** 를 쓰지 않는다 (시험으로 막아 둠).
  */
@@ -139,7 +139,7 @@ function ok_(o) { o = o || {}; o.ok = true; return o; }
  * 같은 요청이 두 번 와도 한 번만 : 인터넷이 끊겨 답을 못 받으면 화면이 같은 요청을 다시 보낸다 (번호 rid 가 같다).
  * 앞의 것이 이미 됐으면 그때의 답을 그대로 준다 → 대화가 두 번 가거나 알림이 두 번 울리지 않게.
  */
-var ONCE_ = ['chatSend', 'attReqSend', 'calSave', 't.chatSend', 't.save', 't.send', 't.noticeSave', 't.remind', 't.counselOpen', 't.crecSave', 't.collectSave', 't.collectRemind', 't.termStart', 't.yearStart'];
+var ONCE_ = ['chatSend', 'attReqSend', 'calSave', 'praiseSend', 't.chatSend', 't.save', 't.send', 't.noticeSave', 't.remind', 't.counselOpen', 't.crecSave', 't.collectSave', 't.collectRemind', 't.termStart', 't.yearStart'];
 function once_(req, who, act, fn) {
   var rid = str_(req.rid, 24);
   if (!/^[a-z0-9]{12,24}$/.test(rid)) return fn(req, who) || {};   // 예전 화면은 번호가 없다
@@ -164,16 +164,16 @@ function once_(req, who, act, fn) {
  * 읽기만 하는 요청만 된다 (공지 열기처럼 '읽음'을 남기는 것은 안 됨). 구글은 한 번 부를 때마다 1초 넘게 걸려서 묶는다.
  */
 var MANY_ = {
-  s: ['me', 'home', 'notices', 'calendar', 'board', 'post', 'seats', 'attendance', 'contacts', 'chat', 'attReqs', 'counsel'],
+  s: ['me', 'home', 'notices', 'calendar', 'board', 'post', 'seats', 'attendance', 'contacts', 'chat', 'attReqs', 'counsel', 'praise'],
   t: ['me', 'home', 'calendar', 'seats', 'post', 't.home', 't.notices', 't.noticeStatus', 't.contacts', 't.list', 't.board', 't.students', 't.accounts',
-    't.settings', 't.acadFeats', 't.devices', 't.sends', 't.rooms', 't.attReqs', 't.counsel', 't.doneList', 't.crecs', 't.collects', 't.one', 't.year'],
+    't.settings', 't.acadFeats', 't.devices', 't.sends', 't.rooms', 't.attReqs', 't.counsel', 't.doneList', 't.crecs', 't.collects', 't.one', 't.year', 't.praises'],
 };
 /** 선생님의 학생 · 학부모 화면 보기 표로 할 수 있는 것. 읽기 말고는 모두 연습으로만 남는다 (Try.js, 2026-12-28 선생님 요청) */
-var VIEW_OK_ = MANY_.s.concat(['notice', 'file', 'answer', 'chatSend', 'attReqSend', 'attReqCancel', 'counselBook', 'counselCancel', 'counselWait', 'calSave', 'calDel', 'password']);
+var VIEW_OK_ = MANY_.s.concat(['notice', 'file', 'answer', 'chatSend', 'attReqSend', 'attReqCancel', 'counselBook', 'counselCancel', 'counselWait', 'calSave', 'calDel', 'password', 'praiseSend', 'praiseCancel']);
 /** 수업만 듣는 학생('k')이 할 수 있는 것 : 내 정보 · 교과 앱 열기 · 비밀번호 바꾸기 · 선생님과 대화 · 듣는 과목의 공지 · 그 알림 받기 (12-22) */
 var K_OK_ = ['me', 'subject', 'password', 'chat', 'chatSend', 'notices', 'notice', 'answer', 'file', 'subscribe', 'unsubscribe', 'pushTest'];
 function many_(req, who) {
-  var calls = Object.prototype.toString.call(req.calls) === '[object Array]' ? req.calls.slice(0, 16) : [];
+  var calls = Object.prototype.toString.call(req.calls) === '[object Array]' ? req.calls.slice(0, 20) : [];
   var allowed = who.r === 'k' ? ['me', 'chat', 'notices'] : MANY_[who.r === 't' ? 't' : 's'];
   var results = calls.map(function (c) {
     var a = str_(c && c[0], 40);

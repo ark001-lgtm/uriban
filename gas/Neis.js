@@ -292,15 +292,16 @@ function todoPush_() {
     .sort(function (a, b) { return (b.due === day) - (a.due === day) || (b.important === 'O') - (a.important === 'O') || (a.due < b.due ? 1 : a.due > b.due ? -1 : 0); });   // 오늘까지 → 중요한 것 → 얼마 안 지난 것
   var ev = rows_('events', true).filter(function (e) { return e.date === day && e.target === '선생님' && e.done !== 'O'; })
     .sort(function (a, b) { return (a.time || '') < (b.time || '') ? -1 : 1; });
-  if (!due.length && !ev.length) return;
+  var pr = feat_('praise') ? prWait_().length : 0;   // 올리기를 기다리는 칭찬
+  if (!due.length && !ev.length && !pr) return;
   var hide = str_(settings_()['선생님 알림 내용']) !== '보임', names = hide ? knownNames_() : [];
   var short = function (s, n) { s = str_(s); names.forEach(function (x) { s = s.split(x).join(x.charAt(0) + '○○'); }); return s.length > n ? s.slice(0, n - 1).trim() + '…' : s; };
   var all = ev.map(function (e) { return (e.time ? e.time + ' ' : '') + short(e.title, 22); })
-    .concat(due.map(function (t) { return short(t.title, 22) + (t.due < day ? '(' + daysPast_(t.due, day) + '일 지남)' : ''); }));
+    .concat(due.map(function (t) { return short(t.title, 22) + (t.due < day ? '(' + daysPast_(t.due, day) + '일 지남)' : ''); })).concat(pr ? ['칭찬 ' + pr + '개 확인'] : []);
   var body = '', n = 0;
   while (n < all.length && (body + ' / ' + all[n]).length <= 100) body += (n ? ' / ' : '') + all[n++];
   if (n < all.length) body += ' 외 ' + (all.length - n) + '개';
-  pushTeacher_('오늘 ' + [ev.length ? '일정 ' + ev.length : '', due.length ? '할 일 ' + due.length : ''].filter(String).join(' · '), body, '#todos', '', true);
+  pushTeacher_('오늘 ' + [ev.length ? '일정 ' + ev.length : '', due.length ? '할 일 ' + due.length : '', pr && !ev.length && !due.length ? '칭찬 ' + pr : ''].filter(String).join(' · '), body, ev.length || due.length ? '#todos' : '#praise', '', true);
 }
 function daysPast_(from, to) { return Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000); }
 /** 알림에서 가릴 이름 : 우리 반과 교과 계정의 학생 (긴 이름부터) */

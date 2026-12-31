@@ -49,7 +49,7 @@
     if (!me) return Promise.resolve();
     var ym = UB.today().slice(0, 7);
     var calls = [['me'], ['t.home'], ['t.notices'], featOn('chat') ? ['t.rooms'] : null, ['t.list', { tab: 'todos' }], ['t.list', { tab: 'notes' }],
-      ['t.students'], ['t.accounts'], ['calendar', monthBody(ym)], ['calendar', agendaBody()], featOn('att') ? ['t.attReqs'] : null, featOn('counsel') ? ['t.counsel'] : null, featOn('counsel') ? ['t.crecs'] : null, featOn('collect') ? ['t.collects'] : null,
+      ['t.students'], ['t.accounts'], ['calendar', monthBody(ym)], ['calendar', agendaBody()], featOn('att') ? ['t.attReqs'] : null, featOn('counsel') ? ['t.counsel'] : null, featOn('counsel') ? ['t.crecs'] : null, featOn('collect') ? ['t.collects'] : null, featOn('praise') ? ['t.praises'] : null,
       featOn('att') ? ['t.list', attBody(ym)] : null, ['t.settings'], ['t.devices'], featOn('push') ? ['t.sends'] : null].filter(Boolean);
     return UB.prefetch(calls).then(function () {
       var st = UB.saved('t.students');
@@ -207,6 +207,7 @@
     ['담임 업무', [['#n', 'notice', '공지 · 알림'], ['#chat', 'talk', '대화'], ['#att', 'att', '출결'], ['#counsel', 'clock', '상담'],
       ['#cal', 'cal', '학급 달력'], ['#todos', 'note', '교무수첩']]],
     ['교과 업무', [['#lessons', 'screen', '수업 자료']].concat(SUBJ.map(function (a) { return ['#subj/' + a[0], a[1], a[2]]; }))],
+    ['학급 특색 활동 업무', [['#praise', 'heart', '칭찬합니다']]],   // 2026-12-31 선생님 요청. 앞으로 [20일 챌린지] 같은 활동을 여기에 더한다
     ['학생 · 보호자', [['#students', 'person', '학생 명단 · 계정'], ['#view', 'eye', '학생 · 학부모 화면 보기']]],
     ['시스템', [['#past', 'past', '지난 학기'], ['#settings', 'set', '설정']]],   // 지난 학기는 열어 볼 것이 있을 때만
   ];
@@ -214,7 +215,7 @@
   var MENU_OLD = { '공지 · 가정통신문': '공지 · 알림', '알림 보내기': '공지 · 알림', '걷을 것': '공지 · 알림', '제출함': '공지 · 알림',
     '에세이 수행평가': '수행평가', '실험 수행평가': '수행평가' };
   /** 메뉴를 꾸민 뒤에 새로 생긴 메뉴 : 끈 적이 없으면(저장된 이름 앞에 '-') 보인다 */
-  var MENU_NEW = ['수업 자료'];
+  var MENU_NEW = ['수업 자료', '칭찬합니다'];
   function menuPick(v) {
     var l = menuNames(v);
     MENU_NEW.forEach(function (n) { if (l.indexOf(n) < 0 && l.indexOf('-' + n) < 0) l.push(n); });
@@ -225,12 +226,13 @@
   var FEATS = [['chat', '대화', '학생 · 학부모 · 수업 학생과 1:1 대화'], ['att', '출결', '출결 기록 · 학생 · 학부모가 대화창에서 알린 결석 · 지각 · 학부모가 보는 우리 아이 출결'],
     ['counsel', '상담', '상담 시간 열기 · 학생 · 학부모 상담 예약 · 상담 기록'],
     ['collect', '제출함', '[공지 · 알림] 안의 제출함 : 누가 냈는지 표시하고 안 낸 사람에게만 알림'], ['classcal', '학급 달력', '학생 · 학부모가 보는 학급 일정 (학교 학사일정은 그대로)'],
+    ['praise', '칭찬합니다', '학생이 친구를 칭찬하는 글을 쓰고, 선생님이 올린 것만 우리 반 칭찬 보드에 보임'],
     ['meal', '급식', '선생님 · 학생 홈의 급식'], ['lesson', '수업 자료', '수업 때 쓰는 화면 (학생 화면의 수업 자료도)'], ['subj', '교과 업무', '학업 관리 · 수행평가 (학생 화면의 수업 칸도)'],
     ['push', '알림 보내기', '[공지 · 알림] 안의 알림 보내기 (선생님만)'], ['view', '화면 보기', '학생 · 학부모 화면 보기 (선생님 메뉴만)']];
-  var FEAT_OF = { '#chat': 'chat', '#att': 'att', '#counsel': 'counsel', '#collect': 'collect', '#cal': 'classcal', '#push': 'push', '#view': 'view', '#lessons': 'lesson',
+  var FEAT_OF = { '#chat': 'chat', '#att': 'att', '#counsel': 'counsel', '#collect': 'collect', '#cal': 'classcal', '#push': 'push', '#view': 'view', '#lessons': 'lesson', '#praise': 'praise',
     '#subj/academic': 'subj', '#subj/assess': 'subj', '#subj/essay': 'subj', '#subj/experiment': 'subj' };
   var SHORT = { '#n': '공지', '#chat': '대화', '#att': '출결', '#counsel': '상담', '#collect': '제출함', '#cal': '달력', '#todos': '교무수첩', '#students': '학생', '#view': '화면 보기',
-    '#push': '알림', '#lessons': '수업', '#subj/academic': '학업', '#subj/assess': '수행평가' };
+    '#push': '알림', '#lessons': '수업', '#praise': '칭찬', '#subj/academic': '학업', '#subj/assess': '수행평가' };
   function featOn(id) { return !(me && me.off && me.off.indexOf(id) >= 0); }
   function hrefOn(href) { var f = FEAT_OF[href]; return !f || featOn(f); }
   function splitList(v) { return String(v || '').split(/\s*[,，]\s*/).map(function (x) { return x.trim(); }).filter(String); }
@@ -286,7 +288,7 @@
         box.appendChild(head);
       }
       g[1].forEach(function (m) {
-        var dot = m[0] === '#chat' ? h('span.dot#dotC', { hidden: true }) : m[0] === '#att' ? h('span.dot#dotA', { hidden: true }) : null;
+        var dot = m[0] === '#chat' ? h('span.dot#dotC', { hidden: true }) : m[0] === '#att' ? h('span.dot#dotA', { hidden: true }) : m[0] === '#praise' ? h('span.dot#dotP', { hidden: true }) : null;
         box.appendChild(h('a', { href: m[0], 'data-k': m[0], title: m[2], onclick: function () { if (!wide.matches) drawer(false); } }, UB.icon(m[1]), h('span.lb', m[2]), dot));
       });
       side.appendChild(box);
@@ -507,6 +509,7 @@
       st.log.forEach(function (l) { seen[l.id] = 1; });
       drawTalk(st); drawCame(st);
       slotB.hidden = as === 'k' || !st.counsel;
+      heartB.hidden = as !== 's' || !st.praise;
       clearB.disabled = !st.any;
       if (mine) {
         news(fresh.filter(function (l) { return l.r === to && l.u === s.sid; })[0] || null);
@@ -540,6 +543,11 @@
         .concat(st.waits.map(function (w) { return row('상담 기다림', '.yel', w + '이 빈 시간을 기다립니다'); }))
         .concat(st.answers.map(function (a) { return row(a.answer === '읽음' ? '공지 읽음' : '공지 답', a.answer === '읽음' ? '.gray' : '.green', (a.answer === '읽음' ? '' : a.answer + ' · ') + a.title, a.who); }))
         .concat(st.cal.map(function (c) { return row('학급 달력', '', UB.md(c.date) + (c.time ? ' ' + c.time : '') + ' ' + c.title, '학생이 넣은 일정'); }));
+      var prs = (st.praises || []).filter(function (p) { return p.state === '기다림'; }).map(function (p) {   // 쓴 칭찬 : 진짜처럼 올려 볼 수 있다
+        var b = function (cls, text, ok, word) { var x = h('button.btn.small' + cls, { type: 'button', onclick: function () { UB.busy(x, call('praise', { id: p.id, ok: ok })).then(function () { UB.toast(word); }).catch(UB.oops); } }, text); return x; };
+        return h('li', h('div.t', h('div', h('span.tag.yel', '칭찬'), ' ', h('b', p.toName + '에게')), UB.para(p.text), h('span.small', p.from + (p.anon ? ' (친구들에게는 익명)' : ''))), h('div.btns', b('', '보드에 올리기', true, '올렸습니다. ' + scr + '의 칭찬 보드를 보세요'), b('.gray', '올리지 않기', false, '올리지 않았습니다')));
+      });
+      list = prs.concat(list);
       var logs = st.log.slice(0, 8).map(function (l) { return row(l.r === 't' ? '선생님께' : l.r === 'p' ? '학부모께' : '학생에게', l.r === 't' ? '' : '.gray', l.body, l.at.slice(11, 16) + ' · ' + l.title); });
       came.textContent = '';
       if (list.length) { came.appendChild(h('h3', '들어온 것')); came.appendChild(h('ul.list', list)); }
@@ -551,11 +559,14 @@
     var slotB = h('button.btn.small.ghost', { type: 'button', hidden: true, onclick: function () {
       UB.busy(slotB, call('slots')).then(function (r) { UB.toast('연습 상담 시간 ' + r.made + '개를 열었습니다 (' + UB.md(r.date) + ' 16:00부터)'); }).catch(UB.oops);
     } }, UB.icl('clock', '연습 상담 시간 열기'));
+    var heartB = h('button.btn.small.ghost', { type: 'button', hidden: true, onclick: function () {
+      UB.busy(heartB, call('praised')).then(function () { UB.toast('친구가 칭찬한 것으로 했습니다. ' + scr + '의 [전체 → 칭찬합니다]를 보세요'); }).catch(UB.oops);
+    } }, UB.icl('heart', '칭찬받아 보기'));
     var clearB = h('button.btn.small.gray', { type: 'button', disabled: true, onclick: function () {
       UB.busy(clearB, call('clear')).then(function () { UB.toast('연습한 것을 모두 지웠습니다'); clearB.disabled = true; again(); }).catch(UB.oops);
     } }, '연습 지우기');
     el.appendChild(h('div.card.chatcard.trycard', h('div.head', h('h2', '선생님 쪽'), clearB),
-      h('p.small', scr + '에서 보내면 선생님께 이렇게 옵니다. 답장하면 그 화면에 바로 보입니다.'), talk, h('div.btns.trybtns', noticeB, slotB), came));
+      h('p.small', scr + '에서 보내면 선생님께 이렇게 옵니다. 답장하면 그 화면에 바로 보입니다.'), talk, h('div.btns.trybtns', noticeB, slotB, heartB), came));
     talk.appendChild(UB.wait());
     setTimeout(pull, 0);
     var timer = setInterval(function () {
@@ -787,10 +798,11 @@
   }
   /** 빨간 숫자 : c 안 읽은 대화 · a 확인 기다리는 출결 알림 (숫자가 아니면 그대로 둔다) */
   var dotVals = { c: 0, a: 0 };
-  function dots(c, a) {
+  function dots(c, a, p) {
+    if (typeof p === 'number') dotVals.p = p;
     if (typeof c === 'number') dotVals.c = c;
     if (typeof a === 'number') dotVals.a = a;
-    [['dotC', dotVals.c], ['dotNC', dotVals.c], ['dotA', dotVals.a], ['dotT', dotVals.c + dotVals.a]].forEach(function (x) { var d = $(x[0]); if (d) { d.textContent = x[1]; d.hidden = !x[1]; } });
+    [['dotC', dotVals.c], ['dotNC', dotVals.c], ['dotA', dotVals.a], ['dotP', dotVals.p || 0], ['dotT', dotVals.c + dotVals.a]].forEach(function (x) { var d = $(x[0]); if (d) { d.textContent = x[1]; d.hidden = !x[1]; } });
   }
   function route() {
     if (leaveHook) { leaveHook(); leaveHook = null; }   // 쓰던 메모는 저장하고 옮긴다
@@ -824,7 +836,7 @@
     }
     ({ '#home': home, '#n': function () { return id ? noticeStatus(id) : notices(); }, '#push': pushPage, '#att': attendance,
       '#chat': function () { return chatPage(parts[1] || '', parts[2] || ''); }, '#contacts': function () { return chatPage('', ''); }, '#counsel': function () { return parts[1] === 'rec' ? recsPage(parts[2] || '') : counselPage(); },
-      '#one': function () { return onePage(id); }, '#collect': function () { return collectPage(id); },
+      '#one': function () { return onePage(id); }, '#collect': function () { return collectPage(id); }, '#praise': praisePage,
       '#cal': classCal, '#todos': todos, '#students': students, '#settings': settings,
       '#past': function () { return UB.past({ list: me.past, parts: parts.map(decodeURIComponent), page: page }); },
       '#view': function () { return viewAs(parts.slice(1).join('/')); },
@@ -1099,7 +1111,7 @@
     return c;
   }
   function drawHome(r, cached) {
-    dots(r.chatNew || 0, r.attNew || 0);
+    dots(r.chatNew || 0, r.attNew || 0, r.praiseNew || 0);
     if (!cached && r.me && me) Object.assign(me, r.me);   // 다른 기기에서 바꾼 홈 꾸미기를 바로 따른다
     var keep = hmParts && hmParts.memo && main.contains(hmParts.memo) ? hmParts.memo : null;
     hmParts = { cal: h('div'), memo: keep };
@@ -1160,6 +1172,7 @@
             h('span.small', r.counselNext && r.counselNext.length ? UB.md(r.counselNext[0].date) + ' ' + r.counselNext[0].time + ' · ' + stName(r.counselNext[0]) + (r.counselNext[0].by === '학부모' ? ' 학부모' : '') : '예약 없음')), r.counselWait ? h('span.tag.yel', '기다림 ' + r.counselWait + '명') : null)) : null,
           featOn('collect') && r.collects && (r.collects.n || r.collects.docs) ? h('li', h('a.row', { href: '#collect' + (r.collects.first ? '' : '/docs') }, h('span.mic', UB.icon('task')), h('div.t', h('b', '제출함'), h('span.small', collectWord(r.collects))),
             r.collects.first ? h('span.tag.yel', r.collects.first.left + '명 남음') : h('span.tag.yel', r.collects.docs + '명'))) : null,
+          featOn('praise') && r.praiseNew ? h('li', h('a.row', { href: '#praise' }, h('span.mic', UB.icon('heart')), h('div.t', h('b', '올리기를 기다리는 칭찬')), h('span.tag.red', r.praiseNew + '개'))) : null,
         ].filter(Boolean);
         var c = card('오늘의 업무', null, h('p.sub', asOf), rows.length ? h('ul.list', rows) : h('p.empty', '챙길 업무가 없습니다'));
         c.classList.add('s4'); return c;
@@ -3188,6 +3201,8 @@
       if (r.hand) right.push(card('아직 안 낸 것', featOn('collect') ? h('a.small', { href: '#collect' }, '제출함') : null, r.hand.length ? h('ul.list', r.hand.map(function (x) {
         return h('li', h('a.row', { href: x.nid ? '#n/' + x.nid : '#collect/' + (x.doc ? 'docs' : x.id) }, h('div.t', h('b', x.title), x.note ? h('span.small', x.note) : null), x.due ? UB.ddTag(x.due) : null));
       })) : h('p.empty', '모두 냈습니다')));
+      if (r.praise) right.push(card('받은 칭찬 ' + r.praise.got.length + '개', h('a.small', { href: '#praise' }, '칭찬 보드'), r.praise.sent ? h('p.small', '친구를 칭찬한 글 ' + r.praise.sent + '개') : null,
+        r.praise.got.length ? h('ul.list', r.praise.got.slice(0, 20).map(function (p) { return h('li', h('div.t', UB.para(p.text), h('span.small', p.from + (p.anon ? ' (익명)' : '') + ' · ' + UB.md(p.shownAt.slice(0, 10))))); })) : h('p.empty', '아직 없습니다')));
       var asks = [];   // 학생도 학부모도 답을 안 한 공지는 한 줄로
       (r.asks || []).forEach(function (x) {
         var same = asks.filter(function (a) { return a.id === x.id; })[0];
@@ -3334,6 +3349,42 @@
       if (phone.matches && side) page(h('p', h('a', { href: '#collect' }, '← 제출함')), side);
       else if (phone.matches || !side) page(noticeTabs('#collect'), list);
       else page(noticeTabs('#collect'), h('div.cols.colcols', list, side));
+    });
+  }
+  /* ───────── 학급 특색 활동 : 칭찬합니다 (2026-12-31 선생님 요청) ─────────
+   * 학생이 쓴 칭찬은 여기서 [보드에 올리기]를 눌러야 학생들에게 보인다. 익명이어도 선생님은 누가 썼는지 본다 */
+  function praisePage() {
+    show('t.praises', null, function (r) {
+      var put = function (x, word) { closeModals(); UB.toast(word); UB.save('t.praises', x); UB.stale('t.home', 't.one'); dots(null, null, x.wait.length); if (location.hash === '#praise') soft(); };
+      var act = function (btn, ids, kind, word, why) { return UB.busy(btn, UB.api('t.praiseDo', { ids: ids, act: kind, why: why || '' })).then(function (x) { put(x, word); }).catch(function (e) { UB.stale('t.praises'); UB.oops(e); }); };
+      var B = function (cls, text, fn) { var b = h('button.btn.small' + cls, { type: 'button', onclick: function () { fn(b); } }, text); return b; };
+      var head = function (p) { return h('div.prhead', h('b', p.toName + '에게'), h('span.small', p.from + (p.anon ? '' : ' 씀')), p.anon ? h('span.tag.gray', '익명으로 보임') : null); };
+      var back = function (p) {
+        var why = h('input', { type: 'text', maxLength: 100, placeholder: '예 : 친구가 부끄러워할 수 있어요' });
+        var ok = h('button.btn', { type: 'submit' }, '올리지 않기');
+        modal('올리지 않기', h('form', { onsubmit: function (e) { e.preventDefault(); act(ok, [p.id], 'back', '올리지 않았습니다', why.value); } }, h('p', p.toName + '에게 쓴 칭찬을 올리지 않습니다. 칭찬받은 학생은 알지 못합니다.'), h('label.f', '쓴 학생에게 보일 말 (선택)'), why, h('div.btns', ok)), { focus: why });
+      };
+      var wait = card('올리기를 기다리는 칭찬' + (r.wait.length ? ' ' + r.wait.length : ''), r.wait.length > 1 ? B('.ghost', '모두 올리기', function (b) { sure(b, '한 번 더 누르면 ' + r.wait.length + '개 올리기', function () { act(b, r.wait.map(function (p) { return p.id; }), 'show', '모두 올렸습니다'); }); }) : null,
+        r.wait.length ? h('ul.list.prwait', r.wait.map(function (p) {
+          return h('li', head(p), h('div.prtext', UB.para(p.text)), h('div.btns', B('', '보드에 올리기', function (b) { act(b, [p.id], 'show', '보드에 올렸습니다. 칭찬받은 학생에게 알림이 갑니다.'); }), B('.gray', '올리지 않기', function () { back(p); }), h('span.small', UB.when(p.at))));
+        })) : h('p.empty', r.list.length ? '모두 확인했습니다' : '학생이 앱의 [전체 → 칭찬합니다]에서 친구를 칭찬하면 여기에 옵니다. 올리기 전에는 아무에게도 보이지 않습니다.'));
+      var more = 24, grid = h('div.prboard'), rest = B('.gray', '더 보기', function () { more += 48; draw(); });
+      var draw = function () {
+        grid.textContent = '';
+        r.list.slice(0, more).forEach(function (p) {
+          grid.appendChild(h('div.prcard', h('div.prto', UB.icon('heart'), h('b', p.toName + '에게')), h('div.prtext', UB.para(p.text)), h('div.prfoot', h('span.small', p.from + (p.anon ? ' (익명)' : '') + ' · ' + UB.md(p.shownAt.slice(0, 10))),
+            B('.ghost', '내리기', function (b) { sure(b, '한 번 더', function () { act(b, [p.id], 'hide', '보드에서 내렸습니다'); }); }))));
+        });
+        rest.hidden = r.list.length <= more;
+      };
+      draw();
+      var board = card('칭찬 보드' + (r.list.length ? ' ' + r.list.length : ''), null, r.list.length ? [grid, rest] : h('p.empty', '아직 올린 칭찬이 없습니다'));
+      var none = r.students ? card('아직 칭찬을 받지 못한 학생' + (r.none.length ? ' ' + r.none.length + '명' : ''), null, r.none.length ? h('div.qpills.peoplep', r.none.map(function (s) { return h('a.qpill', { href: '#one/' + s.sid }, s.name); })) : h('p.empty', '모두 한 번 이상 받았습니다')) : null;
+      var off = r.off.length ? card(null, null, h('details', h('summary', '내린 것 · 올리지 않은 것 ' + r.off.length + '개'), h('ul.list', r.off.map(function (p) {
+        return h('li', head(p), h('div.prtext', UB.para(p.text)), p.why ? h('p.small', '학생에게 보인 말 : ' + p.why) : null, h('div.btns', B('.ghost', '보드에 올리기', function (b) { act(b, [p.id], 'show', '보드에 올렸습니다'); }),
+          B('.danger.ghost', '지우기', function (b) { sure(b, '한 번 더 누르면 지웁니다', function () { UB.busy(b, UB.api('t.praiseDel', { id: p.id })).then(function (x) { put(x, '지웠습니다'); }).catch(UB.oops); }); })));
+      })))) : null;
+      page(h('div.cols.prcols', h('div', wait, none, off), board));
     });
   }
   /** inNotice : 공지 화면 안에서 (제목 · 고치기는 공지에 있다) */

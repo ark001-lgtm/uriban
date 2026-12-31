@@ -89,6 +89,7 @@ function tOne_(req) {
     });
   }
   if (feat_('collect')) out.hand = handOf_({ r: p.k ? 'k' : 's', sid: p.sid, ku: p.k ? ku : null }, true);
+  if (!p.k && feat_('praise')) out.praise = { got: prBoard_().filter(function (x) { return x.to === p.sid; }).map(prOut_), sent: rows_('praises').filter(function (x) { return x.sid === p.sid && x.state === SHOW_; }).length };
   // 답을 받는 공지 가운데 아직 답이 없는 것
   var ans = {};
   rows_('reads').forEach(function (r) { if (r.sid === p.sid && r.answer && r.answer !== '읽음') ans[r.nid + '|' + r.who] = 1; });

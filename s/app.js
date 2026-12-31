@@ -78,7 +78,7 @@
   function viewIn() { me = viewMe; viewMe = null; if (!me) return; location.hash = '#home'; enter(); }
   /** 선생님 쪽 칸에서 답장 · 확인 · 연습 공지를 했을 때 : 지금 화면을 바로 새로 (쓰던 글이 있으면 그대로 두고 다음 차례에) */
   function viewNews(note) {
-    UB.stale('me', 'home', 'notices', 'notice', 'calendar', 'attendance', 'attReqs', 'chat', 'counsel');
+    UB.stale('me', 'home', 'notices', 'notice', 'calendar', 'attendance', 'attReqs', 'chat', 'counsel', 'praise');
     if (note) UB.viewNote(note.title, note.body, note.url);
     if (!me) return;
     if (!(UB.chatPull && UB.chatPull()) && !UB.dirty()) soft();   // 대화를 펴 두었으면 새 말만 받아 온다 (치던 말은 그대로)
@@ -231,9 +231,9 @@
     if (me.role === 'k') return ({ '#more': more, '#pw': password, '#priv': privacy, '#lessons': off('lesson') ? kHome : lessons, '#chat': me.contact ? chat : kHome, '#alerts': alerts, '#n': function () { return id ? notice(id) : notices(); } }[top] || kHome)();
     var view = {
       '#home': home, '#n': function () { return id ? notice(id) : notices(); }, '#cal': calendar,
-      '#more': more, '#att': attendance, '#chat': chat, '#contacts': chat, '#counsel': counsel, '#alerts': alerts, '#priv': privacy, '#pw': password, '#lessons': me.role === 's' ? lessons : home,
+      '#more': more, '#att': attendance, '#chat': chat, '#contacts': chat, '#counsel': counsel, '#alerts': alerts, '#priv': privacy, '#pw': password, '#lessons': me.role === 's' ? lessons : home, '#praise': me.role === 's' ? praise : home,
     }[top] || home;
-    var feat = { '#att': 'att', '#chat': 'chat', '#contacts': 'chat', '#counsel': 'counsel', '#lessons': 'lesson' }[top];
+    var feat = { '#att': 'att', '#chat': 'chat', '#contacts': 'chat', '#counsel': 'counsel', '#lessons': 'lesson', '#praise': 'praise' }[top];
     if (feat && off(feat)) view = home;   // 선생님이 숨긴 기능 : 없는 것처럼
     view();
   }
@@ -983,6 +983,7 @@
     page(card(null, null, h('ul.list',
       !off('att') ? item('#att', 'att', (me.att ? '출결 알리기 · ' : '') + (s ? '내 출결' : '우리 아이 출결'), me.att ? '오늘 · 내일 결석 · 지각 · 조퇴 · 결과' : null) : null,
       me.counsel ? item('#counsel', 'clock', '상담 예약') : null,
+      s && !off('praise') ? item('#praise', 'heart', '칭찬합니다', '친구 칭찬하기 · 칭찬 보드') : null,
       s && !off('lesson') ? item('#lessons', 'screen', '수업 자료', '수업 때 쓴 화면') : null,
       item('#alerts', 'bell', '알림'),
       s ? item('#pw', 'lock', '비밀번호 바꾸기') : null,
@@ -990,6 +991,50 @@
     card('화면 밝기', null, UB.theme.picker()),
     UB.installCard(),
     card(null, null, h('p.small', me.app, ' · ', me.cls, me.teacher ? ' · ' + me.teacher : ''), out));
+  }
+
+  /* ───────── 학급 특색 활동 : 칭찬합니다 (2026-12-31 선생님 요청) ─────────
+   * 쓰면 '선생님 확인 전'이 되고, 선생님이 올려야 보드에 보인다. 익명은 친구들에게만 익명이다 (선생님은 안다). 우리 반 학생만 본다 */
+  var PR_STATE = { '기다림': ['.yel', '선생님 확인 전'], '보임': ['.green', '보드에 올라감'], '돌려줌': ['.gray', '올리지 않음'], '숨김': ['.gray', '보드에서 내림'] };
+  function praise() { show('praise', null, function (r) { drawPraise(r, false); }, { always: true }); }
+  function drawPraise(r, writing) {
+    var put = function (x) { UB.cleared(); drawPraise(UB.save('praise', x), false); };
+    var write = h('button.btn.wide', { type: 'button', disabled: !r.left, onclick: function () { drawPraise(r, true); var f = main.querySelector('form select, form input'); if (f && !UB.coarse) f.focus(); } }, UB.icl('heart', '친구 칭찬하기'));
+    var board = r.list.length ? h('div.prboard', r.list.map(function (p) {
+      return h('div.prcard' + (p.me ? '.me' : ''), h('div.prto', UB.icon('heart'), h('b', p.me ? '나에게' : p.to + '에게')), h('div.prtext', UB.para(p.text)), h('div.small', (p.from || '익명') + ' · ' + UB.md(p.at)));
+    })) : UB.state('empty', '아직 올라온 칭찬이 없어요', '첫 칭찬을 써 보세요.');
+    var mine = r.mine.length ? card('내가 쓴 칭찬', null, h('ul.list', r.mine.map(function (p) {
+      var st = PR_STATE[p.state] || PR_STATE['기다림'];
+      var no = p.state === '기다림' ? h('button.btn.small.ghost', { type: 'button', onclick: function () {
+        if (!no.dataset.sure) { no.dataset.sure = 1; no.textContent = '한 번 더 누르면 지움'; return; }
+        UB.busy(no, UB.api('praiseCancel', { id: p.id })).then(function (x) { UB.toast('지웠습니다'); put(x); }).catch(UB.oops);
+      } }, '지우기') : null;
+      return h('li', h('div.prhead', h('b', p.to + '에게'), h('span.small', UB.md(p.at) + (p.anon ? ' · 익명' : ' · 이름 밝힘')), h('span.tag' + st[0], st[1])), h('div.prtext', UB.para(p.text)), p.why ? h('p.small', h('b', '선생님 : '), p.why) : null, no ? h('div.btns', no) : null);
+    }))) : null;
+    page(back(), card('칭찬합니다', null, writing ? praiseForm(r, put) : h('div', h('p.sub', '친구의 고마운 점, 멋진 점을 적어 주세요. 선생님이 확인한 뒤 우리 반 칭찬 보드에 올라갑니다.'), write,
+      r.left ? null : h('p.small', '오늘은 ' + r.day + '개를 모두 썼어요. 내일 또 쓸 수 있어요.'))),
+      card('칭찬 보드' + (r.total ? ' ' + r.total : ''), null, board), mine);
+  }
+  function praiseForm(r, put) {
+    var who = r.hak ? h('input', { type: 'text', inputMode: 'numeric', maxLength: 10, autocomplete: 'off', placeholder: '친구의 학번' })
+      : h('select', h('option', { value: '' }, '친구를 고르세요'), r.friends.map(function (f) { return h('option', { value: f.k }, (f.no ? f.no + '번 ' : '') + f.name); }));
+    var text = h('textarea', { maxLength: r.max, rows: 4, placeholder: '예 : 청소 시간에 아무도 안 볼 때도 분리수거를 끝까지 해 줬어요.' }), anon = null;
+    var kinds = h('div.seg.bigseg.two', [['name', '이름 밝히기'], ['anon', '익명으로']].map(function (x) {
+      return h('label', h('input', { type: 'radio', name: 'pranon', onchange: function () { anon = x[0] === 'anon'; main.dataset.dirty = '1'; } }), x[1]);
+    }));
+    var btn = h('button.btn', { type: 'submit' }, '선생님께 보내기'), none = r.hak ? false : !r.friends.length;
+    if (none) return UB.state('empty', '아직 반 명단이 없어요', '선생님이 명단을 넣으면 쓸 수 있어요.');
+    return h('form.prform', { onsubmit: function (e) {
+      e.preventDefault();
+      if (!who.value.trim()) return UB.toast(r.hak ? '친구의 학번을 넣어 주세요' : '칭찬할 친구를 골라 주세요', true);
+      if (text.value.trim().length < 5) return UB.toast('어떤 점을 칭찬하는지 조금 더 적어 주세요', true);
+      if (anon === null) return UB.toast('이름을 밝힐지, 익명으로 할지 골라 주세요', true);
+      var body = { text: text.value, anon: anon };
+      body[r.hak ? 'hak' : 'to'] = who.value.trim();
+      UB.busy(btn, UB.api('praiseSend', body)).then(function (x) { UB.toast('보냈어요. 선생님이 확인하면 보드에 올라갑니다.'); put(x); }).catch(UB.oops);
+    } }, h('label.f', '누구를 칭찬하나요?'), who, h('label.f', '어떤 점이 고맙거나 멋졌나요?'), text, h('label.f', '보드에 내 이름을'), kinds,
+      h('p.small', UB.icon('info'), ' 익명을 골라도 선생님은 누가 썼는지 봅니다. 친구들에게는 [익명]으로만 보여요.'),
+      h('div.btns', btn, h('button.btn.gray', { type: 'button', onclick: function () { UB.cleared(); drawPraise(r, false); } }, '그만두기')));
   }
 
   function attRow(a) {

@@ -6,7 +6,7 @@
  *      ① 아래 PAST_OK_ 에 있는 요청만 받고  ② 잠금(쓰기)을 얻지 못하고  ③ 없는 탭 · 열을 만들지 않는다.
  *  · 선생님만 본다. 학생 · 학부모에게는 열지 않는다 (2026-12-24 선생님 결정).
  */
-var PAST_OK_ = ['past', 'calendar', 'notice', 'file', 't.notices', 't.noticeStatus', 't.list', 't.students', 't.rooms', 't.chat', 't.doneList', 't.crecs', 't.collects', 't.one', 't.counsel', 't.attReqs'];
+var PAST_OK_ = ['past', 'calendar', 'notice', 'file', 't.notices', 't.noticeStatus', 't.list', 't.students', 't.rooms', 't.chat', 't.doneList', 't.crecs', 't.collects', 't.one', 't.counsel', 't.attReqs', 't.praises'];
 
 /** 지금 : 지난 학기를 볼 때는 그 학기를 저장한 때 (그날 보던 모습 그대로 보이게) */
 function now_() { return MEMO_.past ? MEMO_.past.at : Date.now(); }

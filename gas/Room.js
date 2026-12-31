@@ -12,6 +12,7 @@ function userActions_() {
     seats: seats_, subscribe: subscribe_, unsubscribe: unsubscribe_, pushTest: pushTest_, password: password_, subject: subject_,
     chat: chat_, chatSend: chatSend_, attReqs: attReqs_, attReqSend: attReqSend_, attReqCancel: attReqCancel_,
     counsel: counsel_, counselBook: counselBook_, counselCancel: counselCancel_, counselWait: counselWait_, calSave: calSave_, calDel: calDel_,
+    praise: praise_, praiseSend: praiseSend_, praiseCancel: praiseCancel_,
   };
 }
 function whoWord_(r) { return r === 'p' ? '학부모' : '학생'; }

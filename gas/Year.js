@@ -45,7 +45,7 @@ function cleanLabel_(v) { return str_(v, 40).replace(/[\\\/:*?"<>|]/g, ' ').trim
 function sheetUrl_(id) { return 'https://docs.google.com/spreadsheets/d/' + id + '/edit'; }
 function bookCounts_() {
   var n = function (k) { return rows_(k).length; };
-  return [['학생', roster_().length + left_().length], ['출결', n('attendance')], ['상담 기록', tCrecs_().total], ['대화', n('chat')], ['공지', n('notices')], ['제출함', n('collects')]];
+  return [['학생', roster_().length + left_().length], ['출결', n('attendance')], ['상담 기록', tCrecs_().total], ['대화', n('chat')], ['공지', n('notices')], ['제출함', n('collects')], ['칭찬', n('praises')]];
 }
 function tYear_() {
   return {
@@ -277,6 +277,7 @@ function termData_(req, day) {
     attreq: reqs, attendance: read('attendance').filter(function (a) { return req.att === true || atts[a.id]; }),
     counsel: read('counsel').filter(function (c) { return slotComing_(c) || (req.recs !== false && c.sid && c.memo); }), cwait: read('cwait'),
     crecs: req.recs === false ? [] : read('crecs'), chat: req.chat === false ? [] : read('chat'),
+    praises: read('praises').filter(function (p) { return p.state === PR_WAIT_; }),   // 보드는 새로 시작하고, 아직 보지 않은 칭찬만
   };
 }
 

@@ -1103,3 +1103,20 @@ body.lessonopen { overflow: hidden; }
 .seg.bigseg.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 form.inline { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
 form.inline input { flex: 1 1 260px; margin: 0; }
+
+/* ───────── 2026-12-31 : 칭찬합니다 ───────── */
+.prboard { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.prcard { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: var(--r-btn); background: var(--highlight); min-width: 0; }
+.prcard.me { outline: 2px solid var(--action); outline-offset: -2px; }
+.prto { display: flex; align-items: center; gap: 8px; color: var(--main); }
+.prto .ic { width: 20px; height: 20px; }
+.prtext { overflow-wrap: anywhere; flex: 1; }
+.prtext p { margin: 0; }
+.prfoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.prfoot .btn { flex: none; white-space: nowrap; }
+.prhead { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-bottom: 4px; }
+.prhead .tag { margin-left: auto; }
+.prwait > li { padding: 14px 0; }
+.prwait .btns { align-items: center; margin-top: 8px; }
+.prboard + .btn { margin-top: 12px; }
+@media (min-width: 1024px) { .teacher .prcols { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: start; } }

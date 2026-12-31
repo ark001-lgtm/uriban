@@ -137,6 +137,12 @@
     });
   }
 
+  function drawPraise(o) {
+    return ask(o.k, 't.praises').then(function (r) {
+      return [card('칭찬 보드 ' + r.list.length + '개', null, r.list.length ? h('ul.list', r.list.map(function (p) { return h('li', h('b', p.toName + '에게'), UB.para(p.text), h('div.small', p.from + (p.anon ? ' (익명)' : '') + ' · ' + UB.md(p.shownAt.slice(0, 10)))); })) : none('올린 칭찬이 없습니다'))];
+    });
+  }
+
   function drawNotes(o) {
     return ask(o.k, 't.list', { tab: 'notes' }).then(function (r) {
       return [card('메모와 링크 ' + r.list.length + '개', null, r.list.length ? h('ul.list', r.list.map(function (n) { return h('li', h('b', n.title || '제목 없음'), n.body ? UB.para(n.body) : null, h('div.small', UB.when(n.updated))); })) : none('메모가 없습니다'))];
@@ -161,7 +167,7 @@
   }
 
   var TABS = [['n', 'notice', '공지', drawNotices], ['cal', 'cal', '달력', drawCal], ['att', 'att', '출결', drawAtt], ['rec', 'note', '상담 기록', drawRecs], ['chat', 'talk', '대화', drawChat],
-    ['col', 'task', '제출함', drawCols], ['one', 'person', '학생 모아 보기', drawOne], ['memo', 'link', '메모 · 링크', drawNotes]];
+    ['col', 'task', '제출함', drawCols], ['pr', 'heart', '칭찬', drawPraise], ['one', 'person', '학생 모아 보기', drawOne], ['memo', 'link', '메모 · 링크', drawNotes]];
 
   /** o = { list(me.past), page, parts(주소를 / 로 나눈 것) } */
   UB.past = function (o) {

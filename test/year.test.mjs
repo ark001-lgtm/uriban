@@ -36,7 +36,7 @@ test('새 학년 : 미리 보기와 잘못 넣은 것 막기 (아무것도 바�
   const { srv, T, s1, oldId } = lived();
   const y = ok(srv.call('t.year', {}, T));
   assert.equal(y.label, '2026학년도 2학년 3반', '3월에 누르면 지난 학년도'); assert.equal(y.students, 4); assert.deepEqual(y.years, []);
-  assert.deepEqual(Object.fromEntries(y.counts), { '학생': 4, '출결': 1, '상담 기록': 1, '대화': 2, '공지': 1, '제출함': 0 });
+  assert.deepEqual(Object.fromEntries(y.counts), { '학생': 4, '출결': 1, '상담 기록': 1, '대화': 2, '공지': 1, '제출함': 0, '칭찬': 0 });
   no(srv.call('t.yearStart', { ...START, grade: '' }, T), /학년과 반/);
   no(srv.call('t.yearStart', { ...START, text: '이상한 글' }, T), /새 명단/);
   no(srv.call('t.yearStart', { ...START, text: NEW + '\n번호만 5' }, T), /읽지 못한 줄/);

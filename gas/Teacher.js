@@ -20,6 +20,7 @@ function teacherActions_() {
     't.counsel': tCounsel_, 't.counselOpen': tCounselOpen_, 't.counselDel': tCounselDel_, 't.counselMemo': tCounselMemo_, 't.counselStart': tCounselStart_, 't.counselUnwait': tCounselUnwait_, 't.calEditor': tCalEditor_,
     't.crecs': tCrecs_, 't.crecSave': tCrecSave_, 't.crecDel': tCrecDel_, 't.one': tOne_,
     't.collects': tCollects_, 't.collectSave': tCollectSave_, 't.collectMark': tCollectMark_, 't.collectState': tCollectState_, 't.collectDel': tCollectDel_, 't.collectRemind': tCollectRemind_, 't.attDoc': tAttDoc_,
+    't.praises': tPraises_, 't.praiseDo': tPraiseDo_, 't.praiseDel': tPraiseDel_,
     't.year': tYear_, 't.termStart': tTermStart_, 't.yearStart': tYearStart_, 't.yearBack': tYearBack_, 't.pastDel': tPastDel_, 't.purgeAdd': tPurgeAdd_,
   };
 }
@@ -54,6 +55,7 @@ function tHome_(req, who) {
   Object.keys(far.ord).forEach(function (d) { out.ord[d] = far.ord[d]; });
   out.notices = tNotices_().list.slice(0, 3);
   if (feat_('collect')) out.collects = collectSum_();
+  if (feat_('praise')) out.praiseNew = prWait_().length;
   out.students = roster.length;
   out.devices = {
     s: roster.filter(function (s) { return dc.s[s.sid]; }).length,
