@@ -446,6 +446,22 @@ function counselLate_() {
   if (props_().getProperty('cnsLate') === late) props_().deleteProperty('cnsLate');
 }
 
+/** 저녁 7시 (tick) : 내일 상담을 예약한 학생 · 학부모에게 그 시각을. 예약한 사람에게만 가고, 이야기할 것(주제)은 적지 않는다 (2026-12-31) */
+function counselTomorrow_() {
+  var day = addDays_(today_(), 1), all = { sent: 0, failed: 0, results: [] };
+  rows_('counsel', true).filter(function (c) { return c.sid && c.date === day; }).sort(slotSort_).forEach(function (c) {
+    var r = tell_(match_({ roles: [byWord_(c) === '학부모' ? 'p' : 's'], sids: [c.sid] }), '내일 (' + mdS_(day) + ') ' + c.time + ' 선생님과 상담이 있습니다' + (c.place ? ' · 장소 : ' + str_(c.place, 30) : ''), '#counsel');
+    all.sent += r.sent; all.failed += r.failed; all.results = all.results.concat(r.results);
+  });
+  if (all.results.length) logSend_(appName_(), '내일 (' + mdS_(day) + ') 상담 알림', '상담을 예약한 사람 (저절로)', all);
+}
+/** 아침 알림에 적을 상담 이름 : 숨김이면 성만, 이름 보호를 켰으면 이름 없이 */
+function counselWho_(c, hide) {
+  var st = person_(c.sid), n = str_(st ? st.name : c.name, 20), pa = byWord_(c) === '학부모';
+  if (!n || n.charAt(0) === '@') return pa ? '학부모' : '학생';
+  return (hide ? n.charAt(0) + '○○' : n) + (pa ? ' 학부모' : '');
+}
+
 function counselT_(c) {
   var st = c.sid ? person_(c.sid) : null;
   return { by: c.sid ? byWord_(c) : '', id: c.id, date: c.date, time: c.time, end: c.end, place: c.place, sid: c.sid, no: st ? st.no : 0, name: c.sid ? (st ? st.name : c.name) : '', topic: c.topic, bookedAt: c.bookedAt, memo: c.memo,

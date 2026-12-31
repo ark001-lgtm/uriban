@@ -4771,9 +4771,9 @@
     feat: featCard, claude: inboxCard, home: homeLookCard, menu: menuLookCard, link: linkCard, neis: neisSet, priv: privSet,
     alert: function (r) {
       var rows = [featOn('att') ? setSwitch('출결 신청', '대화창 출결 알림', '학생 · 학부모가 대화창이나 홈에서 결석 · 지각 · 조퇴 · 결과를 알리면 출결 표에 저절로 적힙니다 (오늘 · 내일 것만)', r) : null,
-        featOn('counsel') ? setSwitch('상담 예약', '상담 예약', '선생님이 연 상담 시간에 학생 · 학부모가 예약합니다', r) : null,
+        featOn('counsel') ? setSwitch('상담 예약', '상담 예약', '선생님이 연 상담 시간에 학생 · 학부모가 예약합니다. 예약한 사람에게는 상담 전날 저녁 7시에 알립니다', r) : null,
         featOn('classcal') ? setSwitch('내일 일정 알림', '내일 일정 알림', '공유한 일정이 다음 날 있으면 저녁 7시에 학생 · 학부모에게 알립니다', r) : null,
-        setSwitch('할 일 아침 알림', '아침 알림', '오늘 할 일과 일정을 아침 7시 30분에 짧게 적어 알립니다. 예 : 10:00 교무회의 / 생기부 점검', r),
+        setSwitch('할 일 아침 알림', '아침 알림', '오늘 상담 · 일정 · 할 일을 아침 7시 30분에 짧게 적어 알립니다. 예 : 10:00 교무회의 / 15:30 김○○ 상담 / 생기부 점검', r),
         setSwitch('선생님 알림 내용', '알림에 이름 · 내용 보이기', '끄면 대화 · 출결 · 상담 알림에 학생 이름과 내용이 보이지 않습니다. 아침 알림은 할 일이 보이고 학생 이름만 김○○처럼 가립니다', r, '보임', '숨김')];
       var c = card('알림과 예약', null, h('p.small', '누르면 바로 바뀝니다.'), h('ul.list', rows));
       c.id = 'alert';

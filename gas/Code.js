@@ -11,7 +11,7 @@
  *         Notify.js(휴대폰 알림) · Push.js(알림 서명) · Seats.js(자리 바꾸기) · Neis.js(나이스 학사일정 · 급식)
  *  주의 : Apps Script 는 0n 같은 BigInt 글자, ?. · ?? · ** 를 쓰지 않는다 (시험으로 막아 둠).
  */
-var VERSION = '1.23.0';
+var VERSION = '1.23.1';
 var SHELL_URL = 'https://ark001-lgtm.github.io/uriban/';
 var PARENT_URL = SHELL_URL + 'p/';   // 학부모 앱 (2026-12-24 선생님 요청 : 학생과 주소를 따로)
 var TZ = 'Asia/Seoul';
@@ -239,7 +239,7 @@ function installTick_() {
 }
 
 /**
- * 15분마다 : 예약 공지 올리기 · 저녁 7시 내일 일정 알림 · 아침 7시 30분 할 일 알림 (선생님) · 새벽 나이스 새로 받기
+ * 15분마다 : 예약 공지 올리기 · 저녁 7시 내일 일정과 상담 알림 · 아침 7시 30분 할 일 알림 (선생님) · 새벽 나이스 새로 받기
  * 하루 한 번 하는 일은 날짜를 적어 두어 두 번 하지 않는다.
  */
 function tick() {
@@ -253,13 +253,15 @@ function tick() {
   var hm = +fmt_(now, 'H') * 60 + +fmt_(now, 'm');
   var day = today_();
   var cfg = settings_();
+  // 하루 한 번. 하기 전에 적어 두고(겹쳐 돌아도 두 번 보내지 않게), 실패하면 '날짜#실패한 횟수'로 고쳐 15분 뒤에 다시 한다. 다섯 번까지 (12-31)
   var once = function (name, fn) {
-    var k = 'daily:' + name;
-    if (props_().getProperty(k) === day) return;
+    var k = 'daily:' + name, was = String(props_().getProperty(k) || ''), miss = was.indexOf(day + '#') === 0 ? +was.slice(day.length + 1) || 0 : 0;
+    if (was === day || miss >= 5) return;
     props_().setProperty(k, day);
-    try { fn(); } catch (e) { console.error(name, e); }
+    try { fn(); } catch (e) { console.error(name, e); props_().setProperty(k, day + '#' + (miss + 1)); }
   };
   if (hm >= 19 * 60 && hm < 21 * 60 && on_(cfg['내일 일정 알림'])) once('tomorrow', tomorrowPush_);
+  if (hm >= 19 * 60 && hm < 21 * 60 && feat_('counsel')) once('counsel', counselTomorrow_);
   if (hm >= 7 * 60 + 30 && hm < 11 * 60 && on_(cfg['할 일 아침 알림'])) once('todos', todoPush_);
   if (hm >= 4 * 60 && hm < 6 * 60) once('clean', function () { if (years_().length) withLock_(yearClean_); });   // 보관한 시트에 남은 보안 정보 (Year.js)
   if (hm >= 4 * 60 && hm < 6 * 60) once('accts', function () { if (props_().getProperty('acctCut')) withLock_(schoolClean_); });   // 지난 학년의 교과 계정 (School.js)

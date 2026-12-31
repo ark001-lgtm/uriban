@@ -290,18 +290,31 @@ function todoPush_() {
   var day = today_();
   var due = rows_('todos', true).filter(function (t) { return t.done !== 'O' && t.due && t.due <= day; })
     .sort(function (a, b) { return (b.due === day) - (a.due === day) || (b.important === 'O') - (a.important === 'O') || (a.due < b.due ? 1 : a.due > b.due ? -1 : 0); });   // 오늘까지 → 중요한 것 → 얼마 안 지난 것
-  var ev = rows_('events', true).filter(function (e) { return e.date === day && e.target === '선생님' && e.done !== 'O'; })
-    .sort(function (a, b) { return (a.time || '') < (b.time || '') ? -1 : 1; });
+  var shared = feat_('classcal');
+  var ev = rows_('events', true).filter(function (e) { return e.done !== 'O' && (e.target === '선생님' || shared) && nthDay_(e, day); });
+  var cs = feat_('counsel') ? rows_('counsel', true).filter(function (c) { return c.sid && c.date === day; }) : [];
   var pr = feat_('praise') ? prWait_().length : 0;   // 올리기를 기다리는 칭찬
-  if (!due.length && !ev.length && !pr) return;
+  if (!due.length && !ev.length && !cs.length && !pr) return;
   var hide = str_(settings_()['선생님 알림 내용']) !== '보임', names = hide ? knownNames_() : [];
   var short = function (s, n) { s = str_(s); names.forEach(function (x) { s = s.split(x).join(x.charAt(0) + '○○'); }); return s.length > n ? s.slice(0, n - 1).trim() + '…' : s; };
-  var all = ev.map(function (e) { return (e.time ? e.time + ' ' : '') + short(e.title, 22); })
+  // 일정과 상담은 시각 차례로 (시각 없는 것 먼저)
+  var today = ev.map(function (e) { var n = nthDay_(e, day); return { time: n > 1 ? '' : e.time || '', text: short(e.title, 22) + (n > 1 ? '(' + n + '일째)' : '') }; })
+    .concat(cs.map(function (c) { return { time: c.time, text: counselWho_(c, hide) + ' 상담' }; }))
+    .sort(function (a, b) { return a.time < b.time ? -1 : a.time > b.time ? 1 : 0; });
+  var all = today.map(function (x) { return (x.time ? x.time + ' ' : '') + x.text; })
     .concat(due.map(function (t) { return short(t.title, 22) + (t.due < day ? '(' + daysPast_(t.due, day) + '일 지남)' : ''); })).concat(pr ? ['칭찬 ' + pr + '개 확인'] : []);
   var body = '', n = 0;
   while (n < all.length && (body + ' / ' + all[n]).length <= 100) body += (n ? ' / ' : '') + all[n++];
   if (n < all.length) body += ' 외 ' + (all.length - n) + '개';
-  pushTeacher_('오늘 ' + [ev.length ? '일정 ' + ev.length : '', due.length ? '할 일 ' + due.length : '', pr && !ev.length && !due.length ? '칭찬 ' + pr : ''].filter(String).join(' · '), body, ev.length || due.length ? '#todos' : '#praise', '', true);
+  pushTeacher_('오늘 ' + [cs.length ? '상담 ' + cs.length : '', ev.length ? '일정 ' + ev.length : '', due.length ? '할 일 ' + due.length : '', pr && !today.length && !due.length ? '칭찬 ' + pr : ''].filter(String).join(' · '), body,
+    due.length || ev.length ? '#todos' : cs.length ? '#counsel' : '#praise', '', true);
+}
+/** 오늘이 그 일정의 며칠째인가 (아니면 0). 7일보다 긴 일정(방학 등)은 첫날과 마지막 날만 : 아침마다 울리지 않게 */
+function nthDay_(e, day) {
+  if (!isDay_(e.date) || e.date > day) return 0;
+  var end = isDay_(e.end) && e.end > e.date ? e.end : e.date;
+  if (day > end || (daysPast_(e.date, end) >= 7 && day !== e.date && day !== end)) return 0;
+  return daysPast_(e.date, day) + 1;
 }
 function daysPast_(from, to) { return Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000); }
 /** 알림에서 가릴 이름 : 우리 반과 교과 계정의 학생 (긴 이름부터) */
