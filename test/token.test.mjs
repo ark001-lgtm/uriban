@@ -92,7 +92,7 @@ test('이름 보호 : 교과 앱 계정도 토큰으로 (학번 · 반만 받고
   assert.equal(JSON.parse(srv.school.auth.data.find((r) => r[0] === 'edu_tok')[1]), '2027', '세 앱에 알림');
   no(srv.call('t.accountsSave', { how: 'add', list: [{ sid: '10301', name: '새학생', subjects: [] }] }, T), /이름을 서버로 보내지 않/);
   const s = ok(srv.call('login', { sid: '20301', h: clientHash('20301', '1234'), first: '1234' })); assert.ok(s.me.subjects.length, '교과 앱 단추');
-  assert.match(ok(srv.call('subject', { app: 'essay' }, s.token)).url, new RegExp('#sso=sso1\\.essay\\.' + toks['20301'] + '\\.'));
+  assert.match(ok(srv.call('subject', { app: 'essay' }, s.token)).url, new RegExp('#sso=sso1\\.assess\\.' + toks['20301'] + '\\.'));
   const k0 = ok(srv.call('login', { sid: '10102', h: 'x', sh: sha('1234') })); assert.equal(k0.me.first, true); const k1 = ok(srv.call('password', { sh: sha('kk-pass-77') }, k0.token)).token;
   assert.match(row('10102')['비밀번호'], /^h1\$/); ok(srv.call('login', { sid: '10102', h: 'x', sh: sha('kk-pass-77') })); assert.ok(ok(srv.call('subject', { app: 'academic' }, k1)).url.includes('.' + toks['10102'] + '.'));
   // 고치기(학번으로도 토큰으로도) · 새 계정 · 1234 · 전출 · 지우기

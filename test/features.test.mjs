@@ -117,7 +117,7 @@ test('예시 학생 : 모든 교과를 듣는 것으로, 열면 테스트 학생
   withSchool(srv, { key: 'abc123teacherhash' });
   const v = ok(srv.call('t.viewAs', { sid: 'demo', as: 's' }, T)).viewToken;
   const me = ok(srv.call('me', {}, v)).me;
-  assert.deepEqual(me.subjects.map((a) => a.id).sort(), ['academic', 'essay', 'experiment']);
+  assert.deepEqual(me.subjects.map((a) => a.id).sort(), ['academic', 'assess']);
   assert.ok(me.subjects.every((a) => a.test));
   const r = ok(srv.call('subject', { app: 'essay' }, v));
   assert.equal(r.test, true);

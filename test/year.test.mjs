@@ -76,7 +76,7 @@ test('새 학년 : 지난 기록은 한 글자도 안 바뀌고, 새 반은 빈 
   ok(srv.call('t.noticeSave', { notice: { title: '물리 공지', body: 'x', target: '수업:물리학' } }, T)); assert.deepEqual(ok(srv.call('notices', {}, n1.token)).list, []);
   assert.equal(ok(srv.call('t.accounts', {}, T)).list.find((x) => x.sid === '20301').other, '새하나');
   ok(srv.call('t.accountsSave', { how: 'set', list: [{ sid: '20301', name: '새하나', subjects: ['물리학'] }] }, T));
-  assert.equal(ok(srv.call('me', {}, n1.token)).me.subjects.length, 3, '교과 계정을 새 학생으로 고치면 이어진다'); assert.equal(ok(srv.call('notices', {}, n1.token)).list.length, 1);
+  assert.equal(ok(srv.call('me', {}, n1.token)).me.subjects.length, 2, '교과 계정을 새 학생으로 고치면 이어진다'); assert.equal(ok(srv.call('notices', {}, n1.token)).list.length, 1);
   // 새로 쓰는 것은 새 시트에만
   ok(srv.call('chatSend', { text: '새 대화' }, n1.token)); assert.equal(srv.books.get(oldId).getSheetByName('대화').data.length, 3); assert.equal(srv.books.get(nid).getSheetByName('대화').data.length, 2);
   assert.deepEqual(srv.triggers.filter((t) => t.fn === 'onSheetEdit').map((t) => t.n), [nid, nid], '시트를 고치면 알아채는 것도 새 시트에');

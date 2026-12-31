@@ -8,6 +8,12 @@
 <link rel="icon" href="icons/icon-192.png">
 <style>
 html, body { margin: 0; height: 100%; background: #F8F7FC; font: 16px/1.6 system-ui, sans-serif; color: #716C80; }
+iframe[hidden] { display: none !important; }
+body.two { display: flex; flex-direction: column; }
+body.two iframe { flex: 1; height: auto; min-height: 0; }
+#kinds { display: flex; gap: 8px; padding: 8px 16px; background: #fff; border-bottom: 1px solid #E8E4F0; }
+#kinds button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: none; font: inherit; font-weight: 600; color: #292535; cursor: pointer; }
+#kinds button[aria-pressed="true"] { background: #EDE7FA; }
 iframe { display: block; border: 0; width: 100%; height: 100vh; height: 100dvh; background: #fff; }
 #msg { min-height: 100vh; min-height: 100dvh; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; font-weight: 600; color: #292535; }
 #msg.wait::before { content: ""; width: 44px; height: 44px; box-sizing: border-box; border-radius: 50%; border: 5px solid #E8E4F0; border-top-color: #6B4BA6; animation: r .9s linear infinite; }
@@ -21,21 +27,38 @@ iframe { display: block; border: 0; width: 100%; height: 100vh; height: 100dvh; 
 // 교과 앱을 새 창으로 볼 때 쓰는 빈 창. 우리 반 앱이 연 창에서만 주소를 받는다 (주소 줄 · 기기 저장소에 남기지 않음).
 // 구글 로그인 정보를 보내지 않는 틀에 띄운다 : 구글 계정이 여러 개여도 "현재 파일을 열 수 없습니다"가 나오지 않게.
 var got = false;
-window.ubShow = function (url, name, names) {
-  if (got || !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?/.test(url)) return;
+// 수행평가는 종류(에세이 · 실험)마다 틀이 하나씩이다 : { now, test, list: [{ id, name, url }] }. 선생님은 그 화면의 왼쪽 메뉴로, 테스트 학생은 위쪽 단추로 바꾼다
+window.ubShow = function (what, name, names) {
+  var list = typeof what === 'string' ? [{ id: '', name: name, url: what }] : what.list, OK = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?/, VIEW = /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/;
+  if (got || !list.length || !list.every(function (x) { return OK.test(x.url); })) return;
   got = true;
   document.title = name;
-  var f = document.createElement('iframe');
-  f.title = name;
-  f.referrerPolicy = 'no-referrer';
-  f.setAttribute('credentialless', '');
-  f.src = url;
   document.getElementById('msg').remove();
-  document.body.appendChild(f);
+  var tabs = null, now = what.now || '';
+  if (what.test) { tabs = document.createElement('div'); tabs.id = 'kinds'; document.body.appendChild(tabs); document.body.classList.add('two'); }
+  list.forEach(function (x) {
+    x.f = document.createElement('iframe');
+    x.f.title = name + (x.id ? ' · ' + x.name : '');
+    x.f.referrerPolicy = 'no-referrer';
+    x.f.setAttribute('credentialless', '');
+    x.f.src = x.url;
+    document.body.appendChild(x.f);
+    if (!tabs) return;
+    x.b = document.createElement('button'); x.b.type = 'button'; x.b.textContent = x.name; x.b.onclick = function () { show(x.id); }; tabs.appendChild(x.b);
+  });
+  function show(id) { now = id; list.forEach(function (x) { x.f.hidden = x.id !== id; if (x.b) x.b.setAttribute('aria-pressed', String(x.id === id)); }); }
+  show(list.some(function (x) { return x.id === now; }) ? now : list[0].id);
+  function from(e) { for (var s = e.source, i = 0; s && i < 8 && s !== s.parent; i++, s = s.parent) for (var j = 0; j < list.length; j++) if (s === list[j].f.contentWindow) return list[j]; return null; }
+  function pick(x) { if (x.w && x.pick) { try { x.w.postMessage({ hub: 'pick', key: x.pick }, x.o); } catch (e) { /* 처음 평가가 보인다 */ } x.pick = ''; } }
+  if (list.length > 1) window.addEventListener('message', function (e) {
+    var d = e.data, x = d && (d.hub === 'ready' || d.hub === 'kind') && VIEW.test(e.origin) ? from(e) : null;
+    if (!x) return;
+    if (d.hub === 'ready') { x.w = e.source; x.o = e.origin; return pick(x); }
+    list.forEach(function (y) { if (y.id === d.kind) { y.pick = String(d.key || '').slice(0, 60); show(y.id); pick(y); } });
+  });
   // 이름 보호를 켠 학년 : 이 틀 안의 교과 앱이 물으면 이름표를 건넨다 (이 창 안에서만, 저장하지 않음)
   if (names) window.addEventListener('message', function (e) {
-    if (!e.data || e.data.hub !== 'names?' || !/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin)) return;
-    for (var s = e.source, i = 0; s && i < 8 && s !== s.parent; i++, s = s.parent) if (s === f.contentWindow) return e.source.postMessage(names, e.origin);
+    if (e.data && e.data.hub === 'names?' && VIEW.test(e.origin) && from(e)) e.source.postMessage(names, e.origin);
   });
   window.opener = null;
 };

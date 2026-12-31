@@ -580,12 +580,13 @@ test('교과 앱 잇기 : 우리 반 학생은 로그인 한 번으로 교과 �
   withSchool(srv, { key: 'abc123teacherhash' });
   const kim = studentLogin(srv, '20301').token;
   const me = ok(srv.call('me', {}, kim)).me;
-  assert.deepEqual(me.subjects.map((s) => s.id), ['academic', 'essay', 'experiment']);
-  assert.ok(ok(srv.call('home', {}, kim)).me.subjects.length === 3, '홈에도');
+  assert.deepEqual(me.subjects.map((s) => s.id), ['academic', 'assess']);
+  assert.ok(ok(srv.call('home', {}, kim)).me.subjects.length === 2, '홈에도');
   const r = ok(srv.call('subject', { app: 'essay' }, kim));
-  assert.match(r.url, /^https:\/\/ark001-lgtm\.github\.io\/student\/essay\/#sso=sso1\.essay\.20301\./);
+  assert.match(r.url, /^https:\/\/ark001-lgtm\.github\.io\/student\/assess\/#sso=sso1\.assess\.20301\./);
+  assert.match(ok(srv.call('subject', { app: 'assess' }, kim)).url, /sso1\.assess\.20301\./);
   const p = schoolCheck(r.url.split('#sso=')[1], hubKey('abc123teacherhash'), srv.now);
-  assert.deepEqual([p.length, p[0], p[1], p[2]], [6, 'sso1', 'essay', '20301']);
+  assert.deepEqual([p.length, p[0], p[1], p[2]], [6, 'sso1', 'assess', '20301']);
   const lee = studentLogin(srv, '20302').token;   // 계정 시트에 없는 우리 반 학생
   assert.deepEqual(ok(srv.call('me', {}, lee)).me.subjects, []);
   no(srv.call('subject', { app: 'essay' }, lee), /교과 앱 계정이 없습니다/);
@@ -609,7 +610,7 @@ test('교과 앱 잇기 : 수업만 듣는 학생은 교과 앱 계정으로 로
   assert.equal(k.me.role, 'k');
   assert.equal(k.me.name, '최수업');
   assert.equal(k.me.first, false);
-  assert.equal(k.me.subjects.length, 3);
+  assert.equal(k.me.subjects.length, 2);
   srv.run(`EDU_PEPPER_ = ${JSON.stringify(PEPPER)}`); ok(srv.call('subject', { app: 'experiment' }, k.token)); srv.run("EDU_PEPPER_ = ''");   // 입장 링크에는 비밀 열쇠가 꼭 있어야 한다
   assert.deepEqual(ok(srv.call('notices', {}, k.token)).list, [], '과목별 공지만 (여기서는 없음)');
   for (const a of ['home', 'calendar', 'board', 'seats', 'attendance', 'contact', 'attReqs', 'attReqSend', 'counsel', 'counselBook', 'read']) no(srv.call(a, {}, k.token), /우리 반 학생만/);

@@ -171,7 +171,7 @@
     if (!p) {
       return o.page(card('지난 학기', null, h('p.small', '보고 싶은 학기를 고르세요. 그 학기의 마지막 모습 그대로이고, 보기만 됩니다.'),
         h('ul.list.pastlist', list.map(function (x) { return h('li', h('a.row', { href: '#past/' + x.k }, h('span.mic', UB.icon('past')), h('div.t', h('b', x.name), h('span.small', '저장한 날 ' + stamp(x))))); })),
-        h('p.small', '학업 관리 · 에세이 · 실험은 여기에 들어 있지 않습니다. 지난 성적과 세특은 학업 관리의 [생활기록부 보관함]에서 봅니다.')));
+        h('p.small', '학업 관리 · 수행평가는 여기에 들어 있지 않습니다. 지난 성적과 세특은 학업 관리의 [생활기록부 보관함]에서 봅니다.')));
     }
     var gen = UB.gen, to = function (t, d) { return '#past/' + k + '/' + t + (d ? '/' + d : ''); };
     var bar = h('div.card.pastbar', { role: 'note' }, UB.icon('past'), h('div.t', h('b', p.name), h('span.small', stamp(p) + ' 저장 · 보기만 됩니다')),

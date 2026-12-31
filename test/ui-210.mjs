@@ -115,11 +115,11 @@ if (!ONLY || ONLY === '아이패드') {
   const o = make(); ev(o, '2027-03-05', '교과 협의회');
   let p = await open(o.srv, 't', IPAD, '#home', o.T); await p.waitForSelector('.subjcard .qpill'); await p.waitForTimeout(600);
   check((await home(p))[0] === 'subj', '아이패드 : 교과 업무가 맨 앞 (' + (await home(p)).join() + ')'); check(await p.evaluate(() => document.querySelector('.bento [data-hc=subj]').style.gridColumnEnd === 'span 12'), '교과 업무 칸은 한 줄 가득');
-  check((await p.$$eval('.stile', (l) => l.map((x) => x.getAttribute('href')))).join() === '#lessons,#subj/academic,#subj/essay,#subj/experiment', '바로가기 넷'); check((await p.$$eval('.subjcard .qpill', (l) => l.map((x) => x.textContent))).join() === '물리학,역학과 에너지,전자기와 양자', '과목 바로 열기');
+  check((await p.$$eval('.stile', (l) => l.map((x) => x.getAttribute('href')))).join() === '#lessons,#subj/academic,#subj/assess', '바로가기 셋'); check((await p.$$eval('.subjcard .qpill', (l) => l.map((x) => x.textContent))).join() === '물리학,역학과 에너지,전자기와 양자', '과목 바로 열기');
   await shot(p, 'c1-홈-아이패드', true);
   await p.click('.subjcard .qpill:has-text("역학과 에너지")'); await p.waitForSelector('.lessons[data-sub=energy] .lgo'); await p.click('.lgo:has-text("소단원 2")'); await p.waitForSelector('#lessonbox iframe'); await p.goBack(); await p.waitForTimeout(200); await p.evaluate(() => { location.hash = '#home'; });
   await p.waitForSelector('.srecent .row'); check(/02 역학과 에너지 소단원 2/.test(await text(p, '.srecent')), '최근에 연 수업 (' + (await text(p, '.srecent')).replace(/\s+/g, ' ') + ')'); await shot(p, 'c2-홈-최근수업-아이패드'); await p.click('.srecent .row'); check(await until(async () => !!(await p.$('#lessonbox iframe'))), '누르면 바로 그 수업');
-  await p.goto(HH + 't/#home'); await p.reload(); await p.waitForSelector('.stile'); await p.click('.stile[href="#subj/experiment"]'); await p.waitForSelector('#sframes iframe:not([hidden])'); check(true, '실험 수행평가 바로 열기');
+  await p.goto(HH + 't/#home'); await p.reload(); await p.waitForSelector('.stile'); await p.click('.stile[href="#subj/assess"]'); await p.waitForSelector('#sframes iframe:not([hidden])'); check(true, '수행평가 바로 열기');
   // 돌려도 (세로) 같은 차례, PC 는 다른 차례
   await p.evaluate(() => { location.hash = '#home'; }); await p.waitForSelector('.stile'); await p.setViewportSize(TALL); await p.waitForTimeout(400); check((await home(p))[0] === 'subj' && await overlap(p, '.bento > .card') === 0, '세로로 돌려도'); await shot(p, 'c3-홈-아이패드세로');
   await p.setViewportSize(PC); check(await until(async () => (await home(p))[0] === 'cal'), '넓은 화면이 되면 PC 차례로'); await p.setViewportSize(IPAD); check(await until(async () => (await home(p))[0] === 'subj'), '다시 좁아지면 아이패드 차례로');
@@ -183,7 +183,7 @@ if (!ONLY || ONLY === '교과') {
   await p.click('button:has-text("새로 고침")'); check(await until(async () => (await src()) !== seen[3]), '[새로 고침]은 언제나'); await end(p, '교과');
   // 기기가 잠든 사이 받은 링크 : 화면이 꺼진 동안에는 미리 열지 않는다
   const q = await open(o.srv, 't', IPAD, '#home', o.T); await q.waitForSelector('.stile'); await q.waitForTimeout(1500); await q.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
-  await q.waitForTimeout(300); await q.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); }); await q.waitForTimeout(500); await q.click('.stile[href="#subj/essay"]'); check(await until(async () => /hub=essay/.test(await q.$eval('#sframes iframe:not([hidden])', (f) => f.src))), '껐다 켠 뒤에도 바로 열림'); await end(q, '교과 (다시 켬)');
+  await q.waitForTimeout(300); await q.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); }); await q.waitForTimeout(500); await q.click('.stile[href="#subj/assess"]'); check(await until(async () => /hub=(essay|experiment)/.test(await q.$eval('#sframes iframe:not([hidden])', (f) => f.src))), '껐다 켠 뒤에도 바로 열림'); await end(q, '교과 (다시 켬)');
 }
 await b.close();
 console.log(fail.length ? '실패 ' + fail.length + '개' : '모두 통과'); process.exitCode = fail.length ? 1 : 0;

@@ -1,5 +1,5 @@
 /**
- * School.js — 교과 앱(학업 관리 · 에세이 · 실험 수행평가) 잇기 (2026-12-21)
+ * School.js — 교과 앱(학업 관리 · 수행평가) 잇기 (2026-12-21, 에세이와 실험은 12-31 에 수행평가 앱 하나로)
  *
  *  · 선생님 : 교사 관리 사이트와 똑같은 서명 링크(?hub=앱.teacher.만료.난수.서명, 3분 안에 한 번)로 교사 화면을 연다.
  *            교과 앱은 고치지 않아도 이 링크를 받아 준다.
@@ -14,11 +14,12 @@
  */
 var SCHOOL_APPS_ = [
   { id: 'academic', name: '학업 관리', desc: '수업 자료실 · 과제 · 성적', icon: 'book', student: 'https://ark001-lgtm.github.io/student/academic/' },
-  { id: 'essay', name: '에세이 수행평가', desc: '에세이 쓰기', icon: 'note', student: 'https://ark001-lgtm.github.io/student/essay/' },
-  { id: 'experiment', name: '실험 수행평가', desc: '실험 계획서 · 보고서 · 동료평가', icon: 'flask', student: 'https://ark001-lgtm.github.io/student/experiment/' },
+  { id: 'assess', name: '수행평가', desc: '에세이 · 실험 보고서 · 동료평가', icon: 'task', student: 'https://ark001-lgtm.github.io/student/assess/' },
 ];
-/** 선생님 메뉴 : 계정 관리는 학업 관리의 '계정 및 과목 관리' 화면 (세 앱이 같은 계정을 쓴다) */
-var SCHOOL_TEACHER_ = SCHOOL_APPS_.concat([{ id: 'accounts', name: '학생 계정', app: 'academic', view: 'users' }]);
+/** 수행평가 앱 안의 종류 (School 저장소 apps/assess/kinds.json 과 같게). 선생님 화면은 종류마다 한 틀, 학생은 한 번 들어가서 고른다 */
+var ASSESS_KINDS_ = [{ id: 'essay', name: '에세이' }, { id: 'experiment', name: '실험' }];
+/** 선생님 메뉴 : 계정 관리는 학업 관리의 '계정 및 과목 관리' 화면 (두 앱이 같은 계정을 쓴다) */
+var SCHOOL_TEACHER_ = [SCHOOL_APPS_[0]].concat(ASSESS_KINDS_, [{ id: 'accounts', name: '학생 계정', app: 'academic', view: 'users' }]);
 var SCHOOL_DEFAULT_HASH_ = '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4';   // 1234 (교과 앱과 같은 SHA-256)
 var SCHOOL_LINK_MS_ = 180000;   // 링크는 3분 안에
 
@@ -225,11 +226,13 @@ function schoolIds_() {
 
 function subject_(req, who) {
   if (who.r !== 's' && who.r !== 'k') fail_('학생만 열 수 있습니다.');
-  var a = SCHOOL_APPS_.filter(function (x) { return x.id === str_(req.app, 20); })[0];
+  var id = str_(req.app, 20);
+  if (ASSESS_KINDS_.some(function (k) { return k.id === id; })) id = 'assess';   // 합치기 전 화면이 부른 것
+  var a = SCHOOL_APPS_.filter(function (x) { return x.id === id; })[0];
   if (!a) fail_('알 수 없는 앱입니다.');
   if (who.sid === DEMO_SID_) {   // 선생님의 화면 보기 (예시 학생) : 교과 앱의 테스트 학생 화면으로 (실제 학생 계정은 쓰지 않는다)
     if (!who.ro) fail_('알 수 없는 학생입니다.');
-    var t = tSchool_({ app: a.id, role: 'test' }, who);
+    var t = tSchool_({ app: a.id === 'assess' ? ASSESS_KINDS_[0].id : a.id, role: 'test' }, who);
     return { url: t.url, name: a.name, test: true };
   }
   var acct = schoolUser_(who.sid, true);
@@ -262,10 +265,10 @@ function tSchool_(req, who) {
   // skin=ub : 우리 반 앱 안에서 열 때 우리 반 앱과 같은 모양으로 (교과 앱이 읽는다)
   return { url: url + '?hub=' + encodeURIComponent(payload + '.' + schoolSign_(payload)) + (tab.view ? '&view=' + tab.view : '') + '&skin=ub', name: tab.name };
 }
-/** 교과 업무 미리 열기 : 세 앱의 교사 화면 링크를 한 번에 (홈이 뜬 뒤 화면 뒤에서 미리 띄워 둔다) */
+/** 교과 업무 미리 열기 : 학업 관리와 수행평가(종류마다)의 교사 화면 링크를 한 번에 (홈이 뜬 뒤 화면 뒤에서 미리 띄워 둔다) */
 function tSchoolAll_(req, who) {
   var links = {};
-  SCHOOL_APPS_.forEach(function (a) { links[a.id] = tSchool_({ app: a.id }, who).url; });
+  SCHOOL_TEACHER_.forEach(function (a) { if (!a.view) links[a.id] = tSchool_({ app: a.id }, who).url; });
   return { links: links };
 }
 /** 선생님 메뉴에 보일 교과 앱 (설정이 없으면 빈 목록) */

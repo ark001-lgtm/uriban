@@ -488,7 +488,7 @@
       return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: te.encode('uriban/pw/v1|' + String(sid).trim()), iterations: 200000 }, key, 256);
     }).then(b64url);
   };
-  /** 교과 앱(학업 관리 · 에세이 · 실험)과 같은 비밀번호 값 : 글자 그대로 SHA-256, 16진수 (수업만 듣는 학생 로그인 · 비밀번호 바꾸기) */
+  /** 교과 앱(학업 관리 · 수행평가)과 같은 비밀번호 값 : 글자 그대로 SHA-256, 16진수 (수업만 듣는 학생 로그인 · 비밀번호 바꾸기) */
   UB.schoolHash = function (pw) {
     return crypto.subtle.digest('SHA-256', te.encode(String(pw))).then(function (buf) {
       return Array.prototype.map.call(new Uint8Array(buf), function (b) { return (b < 16 ? '0' : '') + b.toString(16); }).join('');

@@ -69,9 +69,9 @@ if (!ONLY || ONLY === '홈') {
   check(q.w > 0 && n.w > 0, '칸 자리 잼');
   // 빠른 실행 고르기
   const qr = (t) => p.locator('#home .lookcols > div:last-child .olist li', { hasText: t }).first().locator('input');
-  await qr('화면 보기').uncheck(); await qr('교무수첩').check(); await qr('실험 수행평가').check(); await p.waitForTimeout(300);
+  await qr('화면 보기').uncheck(); await qr('교무수첩').check(); await qr('수행평가').check(); await p.waitForTimeout(300);
   const pv = await p.$$eval('.pv .qrun .qact', (l) => l.map((x) => x.textContent.trim()));
-  check(!pv.includes('화면 보기') && pv.includes('교무수첩') && pv.includes('실험 수행평가'), '빠른 실행 고르기가 미리보기에 바로 보임 (' + pv.join(', ') + ')');
+  check(!pv.includes('화면 보기') && pv.includes('교무수첩') && pv.includes('수행평가'), '빠른 실행 고르기가 미리보기에 바로 보임 (' + pv.join(', ') + ')');
   check(val('홈 크기') === '' && val('빠른 실행') === '', '저장하기 전에는 실제 홈이 그대로');
   await p.click('button:has-text("홈 저장")');
   check(await until(() => /달력:6/.test(val('홈 크기')) && /메모:5x\d+/.test(val('홈 크기'))), '저장 : 홈 크기 (' + val('홈 크기') + ')');
@@ -149,9 +149,9 @@ if (!ONLY || ONLY === '일정') {
   check(await until(() => p.innerText('.qpill.lock').then((t) => /공유 꺼짐/.test(t))), '넣고 나면 다시 꺼짐');
   // 옆 메뉴 묶음 접기
   await p.click('#side button.grp:has-text("교과 업무")');
-  check(!(await p.locator('#side a[href="#subj/essay"]').isVisible()) && await p.getAttribute('#side button.grp:has-text("교과 업무")', 'aria-expanded') === 'false', '묶음 제목을 누르면 접힘');
-  await p.reload(); await p.waitForSelector('#side button.grp'); check(!(await p.locator('#side a[href="#subj/essay"]').isVisible()), '다시 열어도 접힌 채');
-  await p.click('#side button.grp:has-text("교과 업무")'); check(await p.locator('#side a[href="#subj/essay"]').isVisible(), '다시 누르면 펼쳐짐');
+  check(!(await p.locator('#side a[href="#subj/assess"]').isVisible()) && await p.getAttribute('#side button.grp:has-text("교과 업무")', 'aria-expanded') === 'false', '묶음 제목을 누르면 접힘');
+  await p.reload(); await p.waitForSelector('#side button.grp'); check(!(await p.locator('#side a[href="#subj/assess"]').isVisible()), '다시 열어도 접힌 채');
+  await p.click('#side button.grp:has-text("교과 업무")'); check(await p.locator('#side a[href="#subj/assess"]').isVisible(), '다시 누르면 펼쳐짐');
   await p.click('#menuBtn'); check(await until(() => p.evaluate(() => document.getElementById('side').offsetWidth < 100)), '[메뉴 접기] : 옆 메뉴 전체가 좁아짐'); await p.click('#menuBtn');
   // 겹치는 것 없음
   check(await p.locator('a[href="#subj/academic"]').count() === 1, '학업 관리는 옆 메뉴에 하나만');

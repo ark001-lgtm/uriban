@@ -193,8 +193,15 @@
   /* ───────── 메뉴 : PC 는 왼쪽 옆 메뉴(접기), 휴대폰 · 태블릿은 아래 메뉴 + [메뉴] 서랍 ───────── */
 
   /** 교과 업무 : [id, 아이콘, 이름, 설명]. 학생 계정(세 앱이 같은 계정)은 [학생 명단 · 계정] 한 화면에서 (2026-12-22) */
-  var SUBJ = [['academic', 'book', '학업 관리', '수업 자료실 · 과제 · 성적 · 세특'], ['essay', 'note', '에세이 수행평가', '에세이 과제 · 채점'],
-    ['experiment', 'flask', '실험 수행평가', '계획서 · 보고서 · 동료평가']];
+  var SUBJ = [['academic', 'book', '학업 관리', '수업 자료실 · 과제 · 성적 · 세특'], ['assess', 'task', '수행평가', '에세이 · 실험 보고서 · 동료평가']];
+  /** 수행평가 앱 안의 종류 (2026-12-31 : 에세이와 실험을 메뉴 하나로). 종류마다 틀이 하나씩이고, 어느 평가인지는 그 화면의 왼쪽 메뉴에서 고른다 */
+  var KINDS = [['essay', '에세이'], ['experiment', '실험']], kindNow = '';
+  try { kindNow = localStorage.getItem('ub-kind') || ''; } catch (e) { /* 처음 것으로 */ }
+  function isKind(id) { return KINDS.some(function (k) { return k[0] === id; }); }
+  if (!isKind(kindNow)) kindNow = KINDS[0][0];
+  function setKind(id) { kindNow = id; try { localStorage.setItem('ub-kind', id); } catch (e) { /* 이 창에서만 */ } }
+  /** 메뉴 하나가 쓰는 틀들 */
+  function frameIds(id) { return id === 'assess' ? KINDS.map(function (k) { return k[0]; }) : [id]; }
   var MENU = [
     [null, [['#home', 'home', '홈']]],
     ['담임 업무', [['#n', 'notice', '공지 · 알림'], ['#chat', 'talk', '대화'], ['#att', 'att', '출결'], ['#counsel', 'clock', '상담'],
@@ -204,7 +211,8 @@
     ['시스템', [['#past', 'past', '지난 학기'], ['#settings', 'set', '설정']]],   // 지난 학기는 열어 볼 것이 있을 때만
   ];
   /** 공지 · 가정통신문과 알림 보내기는 한 메뉴로 묶었다 (12-22 선생님 요청) : 옆 메뉴 설정에 저장된 예전 이름도 알아본다 */
-  var MENU_OLD = { '공지 · 가정통신문': '공지 · 알림', '알림 보내기': '공지 · 알림', '걷을 것': '공지 · 알림', '제출함': '공지 · 알림' };
+  var MENU_OLD = { '공지 · 가정통신문': '공지 · 알림', '알림 보내기': '공지 · 알림', '걷을 것': '공지 · 알림', '제출함': '공지 · 알림',
+    '에세이 수행평가': '수행평가', '실험 수행평가': '수행평가' };
   /** 메뉴를 꾸민 뒤에 새로 생긴 메뉴 : 끈 적이 없으면(저장된 이름 앞에 '-') 보인다 */
   var MENU_NEW = ['수업 자료'];
   function menuPick(v) {
@@ -217,12 +225,12 @@
   var FEATS = [['chat', '대화', '학생 · 학부모 · 수업 학생과 1:1 대화'], ['att', '출결', '출결 기록 · 학생 · 학부모가 대화창에서 알린 결석 · 지각 · 학부모가 보는 우리 아이 출결'],
     ['counsel', '상담', '상담 시간 열기 · 학생 · 학부모 상담 예약 · 상담 기록'],
     ['collect', '제출함', '[공지 · 알림] 안의 제출함 : 누가 냈는지 표시하고 안 낸 사람에게만 알림'], ['classcal', '학급 달력', '학생 · 학부모가 보는 학급 일정 (학교 학사일정은 그대로)'],
-    ['meal', '급식', '선생님 · 학생 홈의 급식'], ['lesson', '수업 자료', '수업 때 쓰는 화면 (학생 화면의 수업 자료도)'], ['subj', '교과 업무', '학업 관리 · 에세이 · 실험 (학생 화면의 수업 칸도)'],
+    ['meal', '급식', '선생님 · 학생 홈의 급식'], ['lesson', '수업 자료', '수업 때 쓰는 화면 (학생 화면의 수업 자료도)'], ['subj', '교과 업무', '학업 관리 · 수행평가 (학생 화면의 수업 칸도)'],
     ['push', '알림 보내기', '[공지 · 알림] 안의 알림 보내기 (선생님만)'], ['view', '화면 보기', '학생 · 학부모 화면 보기 (선생님 메뉴만)']];
   var FEAT_OF = { '#chat': 'chat', '#att': 'att', '#counsel': 'counsel', '#collect': 'collect', '#cal': 'classcal', '#push': 'push', '#view': 'view', '#lessons': 'lesson',
-    '#subj/academic': 'subj', '#subj/essay': 'subj', '#subj/experiment': 'subj' };
+    '#subj/academic': 'subj', '#subj/assess': 'subj', '#subj/essay': 'subj', '#subj/experiment': 'subj' };
   var SHORT = { '#n': '공지', '#chat': '대화', '#att': '출결', '#counsel': '상담', '#collect': '제출함', '#cal': '달력', '#todos': '교무수첩', '#students': '학생', '#view': '화면 보기',
-    '#push': '알림', '#lessons': '수업', '#subj/academic': '학업', '#subj/essay': '에세이', '#subj/experiment': '실험' };
+    '#push': '알림', '#lessons': '수업', '#subj/academic': '학업', '#subj/assess': '수행평가' };
   function featOn(id) { return !(me && me.off && me.off.indexOf(id) >= 0); }
   function hrefOn(href) { var f = FEAT_OF[href]; return !f || featOn(f); }
   function splitList(v) { return String(v || '').split(/\s*[,，]\s*/).map(function (x) { return x.trim(); }).filter(String); }
@@ -464,7 +472,7 @@
       if (e.origin !== location.origin || e.source !== frame.contentWindow || !e.data) return;
       if (e.data.type === 'ub-open-subj') {
         var a = SUBJ.filter(function (x) { return x[0] === e.data.app; })[0];
-        if (a) openSubj(function () { return subjLink(a[0], 'test'); }, a[2] + ' · 테스트 학생').then(function (link) {
+        if (a) openSubj(winLinks(a[0], 'test'), a[2] + ' · 테스트 학생').then(function (link) {
           if (link) { status.textContent = '창이 막혀서 열지 못했습니다. 눌러서 여세요 : '; status.appendChild(link); }
         }).catch(UB.oops);
         return;
@@ -557,7 +565,7 @@
     return { el: el, pull: pull };
   }
 
-  /* ───────── 교과 업무 (학업 관리 · 에세이 · 실험 · 학생 계정) ─────────
+  /* ───────── 교과 업무 (학업 관리 · 수행평가) ─────────
    * 교사 관리 사이트와 같은 서명 링크(3분 안에 한 번)를 서버에서 받아 이 화면 안에 띄운다 → 교과 앱에 따로 로그인하지 않는다.
    * 띄운 앱은 다른 메뉴에 다녀와도 그대로 (쓰던 것이 날아가지 않게). 로그아웃 · 로그인 만료면 닫는다. */
   var frames = {};
@@ -591,11 +599,22 @@
     f.setAttribute('credentialless', '');
     return f;
   }
+  /** 새 창에 줄 것 : 수행평가는 종류마다의 링크를 모두 (그 창 안에서 바꿀 수 있게). [{ id, name, url }] */
+  function winLinks(id, role) {
+    return function () {
+      var ids = frameIds(id);
+      if (role === 'test' && ids.length > 1) ids = ids.slice().sort(function (a, b) { return (b === kindNow) - (a === kindNow); });
+      return Promise.all(ids.map(function (k) { return subjLink(k, role); })).then(function (urls) {
+        if (urls.length === 1) return urls[0];
+        return { now: kindNow, test: role === 'test', list: KINDS.map(function (k) { return { id: k[0], name: k[1], url: urls[ids.indexOf(k[0])] }; }) };
+      });
+    };
+  }
   /** 새 창으로 열 때도 같은 틀 안에 (t/win.html). 창이 막히면 누를 링크를 돌려준다 */
   function openSubj(get, name, names) {
     var w = null;
     if (!(UB.isIOS && UB.standalone)) try { w = window.open('win.html', '_blank'); } catch (e) { w = null; }
-    if (!w) return UB.openLink(get, name + ' 열기');
+    if (!w) return UB.openLink(function () { return Promise.resolve().then(get).then(function (u) { return typeof u === 'string' ? u : u.list.filter(function (x) { return x.id === u.now; })[0].url; }); }, name + ' 열기');
     return Promise.resolve().then(get).then(function (url) {
       return new Promise(function (ok, no) {
         var n = 0;
@@ -614,16 +633,18 @@
   var preloading = false;
   function preloadSubj() {
     if (preloading || !me || !me.school || !featOn('subj') || innerWidth < 768 || document.visibilityState === 'hidden') return;
-    if (SUBJ.every(function (x) { return frames[x[0]]; })) return;
+    var all = [];
+    SUBJ.forEach(function (x) { frameIds(x[0]).forEach(function (id) { all.push([id, x[2]]); }); });
+    if (all.every(function (x) { return frames[x[0]]; })) return;
     preloading = true;
     var at = Date.now();
     UB.api('t.schoolAll').then(function (r) {
       if (Date.now() - at > LINK_OLD) { setTimeout(preloadSubj, 0); return; }   // 받는 사이 기기가 잠들었다 : 새 링크로
       var l = frameLayer();
-      SUBJ.forEach(function (x) {
+      all.forEach(function (x) {
         var id = x[0];
         if (frames[id] || !r.links || !r.links[id]) return;
-        var f = subjFrame(x[2]);
+        var f = subjFrame(x[1]);
         f.hidden = true;
         f.src = r.links[id];
         f.usedAt = Date.now();
@@ -641,6 +662,7 @@
       if (!f || frames[id] !== f) return;
       if (Date.now() - at > LINK_OLD && !(tries > 2)) return fillFrame(id, (tries || 0) + 1);
       f.old = false;
+      f.inW = null;
       f.src = url;
       f.usedAt = Date.now();
     });
@@ -669,14 +691,31 @@
   function giveNames(f) { try { f.askW.postMessage(UB.names.share(), f.askO); } catch (e) { /* 이미 닫힘 */ } }
   UB.names.changed = function () { Object.keys(frames).forEach(function (k) { if (frames[k].askW) giveNames(frames[k]); }); };
   window.addEventListener('message', function (e) {
-    if (!e.data || !me || (e.data.hub !== 'again' && e.data.hub !== 'names?')) return;
+    if (!e.data || !me || ['again', 'names?', 'kind', 'ready'].indexOf(e.data.hub) < 0) return;
     var id = frameOf(e.source);
     if (!id) return;
     if (e.data.hub === 'again') return reopenFrame(id);
+    if (e.data.hub === 'ready') { if (GAS_VIEW.test(e.origin)) { frames[id].inW = e.source; frames[id].inO = e.origin; pickNow(id); } return; }
+    if (e.data.hub === 'kind') {   // 수행평가 화면의 왼쪽 메뉴에서 다른 종류를 눌렀다
+      if (!isKind(id) || !isKind(e.data.kind) || (location.hash || '').indexOf('#subj/assess') !== 0) return;
+      setKind(e.data.kind);
+      picks[e.data.kind] = String(e.data.key || '').slice(0, 60);
+      subjPage('assess', true);
+      return pickNow(e.data.kind);
+    }
     if (!UB.names.on() || !GAS_VIEW.test(e.origin)) return;
     frames[id].askW = e.source; frames[id].askO = e.origin;
     giveNames(frames[id]);
   });
+  /** 그 종류의 창이 다 열렸으면 고른 평가를 알려 준다 (아직이면 열린 뒤에) */
+  var picks = {};
+  function pickNow(id) {
+    var f = frames[id];
+    if (!f || !f.inW || !picks[id]) return;
+    var key = picks[id];
+    delete picks[id];
+    try { f.inW.postMessage({ hub: 'pick', key: key }, f.inO); } catch (e) { /* 그 창의 처음 평가가 보인다 */ }
+  }
   /** 다시 볼 때 : 링크가 지났던 앱, 오래(5시간) 덮어 두어 로그인이 끝났을 앱을 새로 연다 */
   function wakeFrames(away) {
     Object.keys(frames).forEach(function (k) { if (frames[k].old || (away > 5 * 3600e3 && !frames[k].hidden)) reopenFrame(k); });
@@ -684,12 +723,13 @@
   function subjLink(id, role) { return UB.api('t.school', { app: id, role: role || 'teacher' }).then(function (r) { return r.url; }); }
   function subjPage(id, moved) {
     var a = SUBJ.filter(function (x) { return x[0] === id; })[0] || SUBJ[0];
-    id = a[0];
+    var app = a[0];
+    id = app === 'assess' ? kindNow : app;
     if (!moved && frames[id]) return;   // 다시 그리기(돌아오기 · 새로 고침)에서는 띄운 앱을 건드리지 않는다
     var slot = h('div.subjslot');
     var win = function (role, label, cls) {
       var b = h('button.btn.small' + (cls || ''), { type: 'button', onclick: function () {
-        UB.busy(b, openSubj(function () { return subjLink(id, role); }, a[2] + (role === 'test' ? ' · 테스트 학생' : ''), role !== 'test' && UB.names.on() ? UB.names.share() : null)).then(function (link) {
+        UB.busy(b, openSubj(winLinks(app, role), a[2] + (role === 'test' ? ' · 테스트 학생' : ''), role !== 'test' && UB.names.on() ? UB.names.share() : null)).then(function (link) {
           if (!link) return;
           slot.textContent = '';
           slot.appendChild(h('span.small', '창이 막혀서 열지 못했습니다. 눌러서 여세요 (3분 안에) : '));
@@ -789,7 +829,11 @@
       '#past': function () { return UB.past({ list: me.past, parts: parts.map(decodeURIComponent), page: page }); },
       '#view': function () { return viewAs(parts.slice(1).join('/')); },
       '#lessons': function () { return UB.lessons.view({ parts: parts, page: page, note: '학생 앱에도 같은 [수업 자료]가 있습니다. 듣는 과목이 먼저 보이고, [설정 → 기능 켜고 끄기]에서 끌 수 있습니다.' }); },
-      '#subj': function () { if (parts[1] === 'accounts') { location.replace('#students/acc'); return; } return subjPage(parts[1] || 'academic', moved); },
+      '#subj': function () {
+        if (parts[1] === 'accounts') { location.replace('#students/acc'); return; }
+        if (isKind(parts[1])) { setKind(parts[1]); location.replace('#subj/assess'); return; }   // 합치기 전의 주소
+        return subjPage(parts[1] || 'academic', moved);
+      },
     }[top] || home)();
   }
 
@@ -810,9 +854,9 @@
   var QUICKS = [['새 공지', '#n', 'notice'], ['알림 보내기', '#push', 'send'], ['출결 적기', '#att', 'att'], ['화면 보기', '#view', 'eye'], ['상담 열기', '#counsel', 'clock'], ['학생 명단', '#students', 'person'],
     ['상담 기록', '#counsel/rec', 'note'], ['제출함', '#collect', 'task'], ['학생 모아 보기', '#one', 'class'],
     ['대화', '#chat', 'talk'], ['학급 달력', '#cal', 'cal'], ['교무수첩', '#todos', 'note'], ['메모', '#todos/notes', 'note'], ['완료한 일', '#todos/done', 'ok'],
-    ['수업 자료', '#lessons', 'screen'], ['학업 관리', '#subj/academic', 'book'], ['에세이 수행평가', '#subj/essay', 'note'], ['실험 수행평가', '#subj/experiment', 'flask'], ['학생 앱 QR코드', '#settings/link', 'qr']];
+    ['수업 자료', '#lessons', 'screen'], ['학업 관리', '#subj/academic', 'book'], ['수행평가', '#subj/assess', 'task'], ['학생 앱 QR코드', '#settings/link', 'qr']];
   function quickOrder(pick) {
-    pick = pick || (me && me.quick ? splitList(me.quick).map(function (n) { return n === '걷을 것' ? '제출함' : n; }) : null);   // 예전 이름으로 저장해 둔 것
+    pick = pick || (me && me.quick ? splitList(me.quick).map(function (n) { return n === '걷을 것' ? '제출함' : /^(에세이|실험) 수행평가$/.test(n) ? '수행평가' : n; }) : null);   // 예전 이름으로 저장해 둔 것
     var on = QUICKS.filter(function (q) { return hrefOn(q[1].split('/').length > 1 && q[1].indexOf('#subj') !== 0 ? q[1].split('/')[0] : q[1]); });
     if (!pick || !pick.length) return on.filter(function (q) { return QUICKS.indexOf(q) < 6; });
     return on.filter(function (q) { return pick.indexOf(q[0]) >= 0; }).sort(function (a, b) { return pick.indexOf(a[0]) - pick.indexOf(b[0]); });
@@ -3378,7 +3422,7 @@
 
   /* ───────── 학생 명단 · 계정 (한 화면, 2026-12-22) ─────────
    * 위 : 우리 반 명단 — 우리 반 앱 로그인 · 학부모 링크 · 학급 달력 지정인, 그리고 그 학생의 교과 계정(수강 과목)
-   * 아래 : 교과 앱 계정 — 학업 관리 · 에세이 · 실험이 함께 쓰는 계정. 수강 과목 · 1234 로 되돌리기 · 더하기 · 지우기
+   * 아래 : 교과 앱 계정 — 학업 관리 · 수행평가이 함께 쓰는 계정. 수강 과목 · 1234 로 되돌리기 · 더하기 · 지우기
    * 두 명단은 따로 둔다 (합치지 않음). 한 화면에서 모두 고친다. */
   var accQ = '', accSub = '', accSel = {};
   function students() {
@@ -3617,7 +3661,7 @@
         (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { UB.toast('복사했습니다. 엑셀에 붙여 넣으세요.'); }, function () { UB.toast('복사하지 못했습니다', true); });
       } }, '목록 복사 (엑셀)');
       accCard = card('교과 앱 계정 ' + a.list.length + '명', copyAll,
-        h('p.small', '학업 관리 · 에세이 · 실험이 함께 쓰는 계정입니다. 수강 과목에 있는 과목의 수행평가 · 과제 명단에 들어갑니다. [관리]에서 이름 · 과목 수정, 전출 · 자퇴, 삭제를 합니다.'),
+        h('p.small', '학업 관리 · 수행평가이 함께 쓰는 계정입니다. 수강 과목에 있는 과목의 수행평가 · 과제 명단에 들어갑니다. [관리]에서 이름 · 과목 수정, 전출 · 자퇴, 삭제를 합니다.'),
         h('div.accbar', filt, q, countEl), bulk, listBox);
       accCard.id = 'acc';
       drawAcc();
@@ -3668,7 +3712,7 @@
       h('p.small', '파일에 있는 이름은 서버로 보내지 않고 이 기기에만 잠가서 저장합니다. 학생들의 기록과 비밀번호는 그대로입니다.'));
     var del = h('button.btn.small.gray', { type: 'button', onclick: function () { sure(del, '한 번 더 누르면 이 기기에서 지움', function () { UB.names.clear(); telBook = null; UB.toast('이 기기의 이름표를 지웠습니다'); again(students); }); } }, '이 기기에서 이름 지우기');
     return card('이름 보호 켜짐', del, h('p', '서버에는 이름 대신 토큰만 있습니다. 이름' + (st.n ? ' ' + st.n + '명' : '') + '과 학부모 전화는 ', h('b', '이 기기에만'), ' 있습니다.'),
-      h('p.small', st.kept ? '다른 기기에서 보거나 이름표가 지워졌을 때는 명단 엑셀 파일을 한 번 더 고르면 됩니다. 그 파일을 꼭 보관해 두세요. 학업 관리 · 에세이 · 실험도 이 앱 안에서 열면 이름이 보입니다.' : '지금은 이 창에만 있습니다. 로그아웃하고 다시 로그인한 뒤 명단 파일을 고르면 이 기기에 저장됩니다.'));
+      h('p.small', st.kept ? '다른 기기에서 보거나 이름표가 지워졌을 때는 명단 엑셀 파일을 한 번 더 고르면 됩니다. 그 파일을 꼭 보관해 두세요. 학업 관리 · 수행평가도 이 앱 안에서 열면 이름이 보입니다.' : '지금은 이 창에만 있습니다. 로그아웃하고 다시 로그인한 뒤 명단 파일을 고르면 이 기기에 저장됩니다.'));
   }
   var xlsWhich = 'cls';
   function rosterDone(x) {
@@ -4485,7 +4529,7 @@
   function countWord(r) { return r.counts.filter(function (x) { return x[1]; }).map(function (x) { return x[0] + ' ' + x[1]; }).join(' · '); }
   /** 학기가 바뀔 때마다 지우는 것 (2026-12-24 선생님 결정) */
   function yrWipe() { return yrItem('lock', '모두 지움', '학생 비밀번호 · 학부모 링크 · 로그인 · 알림 기기. 학생은 1234 로 다시 들어와 새 비밀번호를 정하고, 학부모께는 새 링크를 보내 드립니다. 사본에도 남기지 않습니다'); }
-  function yrAcct(r, changed) { return r.accounts ? yrCheck(true, '교과 계정 ' + r.accounts + '명의 비밀번호도 1234 로', '학업 관리 · 에세이 · 실험에 쓰는 비밀번호입니다. 과제 · 점수 · 글은 그대로입니다', changed) : null; }
+  function yrAcct(r, changed) { return r.accounts ? yrCheck(true, '교과 계정 ' + r.accounts + '명의 비밀번호도 1234 로', '학업 관리 · 수행평가에 쓰는 비밀번호입니다. 과제 · 점수 · 글은 그대로입니다', changed) : null; }
   /** 새 학기 : 학생은 그대로, 비밀번호와 학부모 링크는 새로 */
   function termCard(r) {
     var label = h('input', { type: 'text', maxLength: 40, value: r.term, 'aria-label': '끝나는 학기 이름' });
@@ -4615,10 +4659,10 @@
   function nextLi(href, icon, t, s) { return h('li', h('a.row', { href: href }, h('span.mic', UB.icon(icon)), h('div.t.wrap', h('b', t), h('span.small', s)))); }
   /** 교과 계정 비밀번호를 되돌린 결과. 안 되었으면 다시 하는 단추 */
   function acctLi(y) {
-    if (y.accounts > 0) return yrItem('ok', '교과 계정 ' + y.accounts + '명도 1234 로', '학업 관리 · 에세이 · 실험 비밀번호를 되돌렸습니다');
+    if (y.accounts > 0) return yrItem('ok', '교과 계정 ' + y.accounts + '명도 1234 로', '학업 관리 · 수행평가 비밀번호를 되돌렸습니다');
     if (y.accounts !== -1) return null;
     var li, b = h('button.btn.small', { type: 'button', onclick: function () { UB.busy(b, UB.api('t.accountsReset', { all: true })).then(function (x) { li.replaceWith(acctLi(x)); }).catch(UB.oops); } }, '다시 하기');
-    li = h('li', h('div.row', h('span.mic', UB.icon('info')), h('div.t.wrap', h('b', '교과 계정 비밀번호는 아직 그대로입니다'), h('span.small', '학업 관리 · 에세이 · 실험 비밀번호를 되돌리지 못했습니다')), b));
+    li = h('li', h('div.row', h('span.mic', UB.icon('info')), h('div.t.wrap', h('b', '교과 계정 비밀번호는 아직 그대로입니다'), h('span.small', '학업 관리 · 수행평가 비밀번호를 되돌리지 못했습니다')), b));
     return li;
   }
   function termNext(y) {
